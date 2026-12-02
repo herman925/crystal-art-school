@@ -95,7 +95,7 @@ class BuilderSortRuntime(unittest.TestCase):
         if course_save is not None:
             own = course_save == self.fx["courses"]["own"]
             published = course_save in (self.fx["courses"]["own"], self.fx["courses"]["publish_only"])
-            fields.update({"action": "tutor_update_course", "course_id": course_save, "post_title": "W1 sort must not partially save", "post_content": "W1 sort body must not partially save", "post_status": "publish" if published else "draft",
+            fields.update({"action": "tutor_update_course", "course_id": course_save, "post_author": self.owner, "post_title": "W1 sort must not partially save", "post_content": "W1 sort body must not partially save", "post_status": "publish" if published else "draft",
                            "course_level": "beginner", "pricing[type]": "paid", "course_price": "40" if own else "50", "course_sale_price": "31" if own else "0", "enable_qna": "no", "is_public_course": "no"})
         if extra:
             fields.update(extra)

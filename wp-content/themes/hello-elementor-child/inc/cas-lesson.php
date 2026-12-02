@@ -152,31 +152,8 @@ add_filter(
 	999
 );
 
-/**
- * A running time the way the prototype's runtimeStr() writes it: "1h 8m", "1h", "45m".
- *
- * The total is the sum of the lesson runtimes the phase list already shows, so the two
- * cannot disagree. A course whose lessons carry no runtime has no running time to show.
- *
- * @param int $seconds Total in seconds.
- *
- * @return string
- */
 function cas_lesson_total_runtime( $seconds ) {
-	$seconds = (int) $seconds;
-
-	if ( $seconds <= 0 ) {
-		return '';
-	}
-
-	$h = (int) floor( $seconds / 3600 );
-	$m = (int) round( ( $seconds % 3600 ) / 60 );
-
-	if ( $h ) {
-		return $m ? $h . 'h ' . $m . 'm' : $h . 'h';
-	}
-
-	return $m . 'm';
+	return cas_compact_video_duration( $seconds );
 }
 
 /**
@@ -246,51 +223,29 @@ function cas_lesson_outline( $course_id ) {
 	$public   = (bool) \TUTOR\Course_List::is_public( $course_id );
 	$author   = (int) $course_id > 0 && cas_lesson_author_course( get_queried_object_id() ) === (int) $course_id;
 	$statuses = $author ? array( 'publish', 'draft', 'pending', 'private', 'future', 'auto-draft' ) : 'publish';
-	$topics   = get_posts(
-		array(
-			'post_type'   => 'topics',
-			'post_status' => $statuses,
-			'post_parent' => $course_id,
-			'numberposts' => -1,
-			'orderby'     => 'menu_order',
-			'order'       => 'ASC',
-		)
-	);
-	$items    = array();
+	$times = cas_course_video_times( $course_id, $statuses );
+	$items = array();
 
-	foreach ( $topics as $ti => $topic ) {
-		$lessons = get_posts(
-			array(
-				'post_type'   => 'lesson',
-				'post_status' => $statuses,
-				'post_parent' => $topic->ID,
-				'numberposts' => -1,
-				'orderby'     => 'menu_order',
-				'order'       => 'ASC',
-			)
-		);
-
-		foreach ( $lessons as $lesson ) {
-			$video   = get_post_meta( $lesson->ID, '_video', true );
-			$runtime = is_array( $video ) && ! empty( $video['runtime'] ) ? (array) $video['runtime'] : array();
-			$preview = (bool) get_post_meta( $lesson->ID, '_is_preview', true );
+	foreach ( $times['topics'] as $ti => $topic ) {
+		foreach ( $topic['lessons'] as $lesson ) {
+			$preview = (bool) get_post_meta( $lesson['id'], '_is_preview', true );
 
 			$items[] = array(
-				'id'       => (int) $lesson->ID,
-				'title'    => get_the_title( $lesson ),
+				'id'       => (int) $lesson['id'],
+				'title'    => get_the_title( $lesson['id'] ),
 				'topic'    => (int) $ti,
-				'topic_t'  => get_the_title( $topic ),
-				'thumb'    => (int) get_post_thumbnail_id( $lesson->ID ),
-				'seconds'  => (int) ( $runtime['hours'] ?? 0 ) * 3600 + (int) ( $runtime['minutes'] ?? 0 ) * 60 + (int) ( $runtime['seconds'] ?? 0 ),
-				'open'     => $enrolled || $public || $preview || cas_lesson_can_open( $lesson->ID, $course_id ),
-				'done'     => $user_id && $enrolled && (bool) tutor_utils()->is_completed_lesson( $lesson->ID, $user_id ),
-				'url'      => get_permalink( $lesson ),
+				'topic_t'  => get_the_title( $topic['id'] ),
+				'thumb'    => (int) get_post_thumbnail_id( $lesson['id'] ),
+				'seconds'  => $lesson['seconds'],
+				'open'     => $enrolled || $public || $preview || cas_lesson_can_open( $lesson['id'], $course_id ),
+				'done'     => $user_id && $enrolled && (bool) tutor_utils()->is_completed_lesson( $lesson['id'], $user_id ),
+				'url'      => get_permalink( $lesson['id'] ),
 			);
 		}
 	}
 
 	return array(
-		'topics' => count( $topics ),
+		'topics' => count( $times['topics'] ),
 		'items'  => $items,
 	);
 }

@@ -31,3 +31,14 @@
 #tutor-course-builder div:nth-child(2):has(> div:only-child > .cas-outcomes-sidebar-marker:only-child) {
   display: none;
 }
+
+#tutor-course-builder .cas-course-durations { margin-top: 16px; min-width: 0; color: #263245; }
+.cas-course-durations table { width: 100%; border-collapse: collapse; font-size: 14px; background: white; }
+.cas-course-durations caption { text-align: left; font-size: 18px; font-weight: 600; padding-bottom: 12px; }
+.cas-course-durations caption span { display: block; margin-top: 4px; color: #525e6c; font-size: 13px; font-weight: 400; }
+.cas-course-durations :is(th,td) { padding: 8px 12px; border: 1px solid #d1d7de; text-align: left; overflow-wrap: anywhere; }
+.cas-course-durations tr > :nth-child(2) { width: 9em; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cas-course-durations th[scope="row"] { font-weight: 400; }
+.cas-course-durations thead, .cas-course-durations tfoot { background: #eaf0f6; }
+.cas-course-durations .cas-duration-topic, .cas-course-durations .cas-duration-subtotal { background: #f6f8fa; }
+.cas-course-durations :is(tfoot,.cas-duration-subtotal) :is(th,td) { font-weight: 600; }

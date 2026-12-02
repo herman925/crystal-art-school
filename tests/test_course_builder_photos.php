@@ -95,12 +95,31 @@ check( str_contains( cas_render_course_syllabus( array( 'items' => array( $items
 check( ! str_contains( cas_render_course_syllabus( array( 'items' => array( $items[0] ) ), true ), 'free preview' ), 'An enrolled visitor must see the normal unlocked syllabus.' );
 echo "PASS: lesson authoring guards, combined numbering, phase totals, detail disclosures, escaping and flat syllabuses\n";
 
-$fixture_outline = array( 'items' => array( array( 'seconds' => 9300 ), array( 'seconds' => 35 ) ) );
-function cas_lesson_outline( $id ) { global $fixture_outline; return $fixture_outline; }
+function get_posts( $args ) {
+	$topic = (object) array( 'ID' => 20, 'post_title' => 'Techniques', 'post_status' => 'publish' );
+	if ( 'topics' === $args['post_type'] ) { return array( $topic ); }
+	return array_map( static function ( $id ) {
+		return (object) array( 'ID' => $id, 'post_title' => 'Film', 'post_status' => 'publish', 'post_parent' => 20 );
+	}, array( 201, 202 ) );
+}
 require __DIR__ . '/../wp-content/themes/hello-elementor-child/inc/cas-courses.php';
-check( 9335 === cas_course_total_seconds( 34 ) && '2h 36m' === cas_course_runtime( 34 ), 'Course runtime must sum film seconds and round the displayed minutes.' );
-$fixture_outline = array( 'items' => array( array( 'seconds' => 3595 ) ) );
-check( '1h' === cas_course_runtime( 34 ), 'Rounded minutes must carry into hours.' );
-$fixture_outline = array( 'items' => array() );
-check( '' === cas_course_runtime( 34 ), 'A course with no timed films must not invent a duration.' );
-echo "PASS: runtime derives from actual films, rounds seconds, carries hours and handles empty courses\n";
+$film = array( 'source' => 'embedded', 'source_embedded' => '<iframe src="https://example.test/film"></iframe>' );
+$fixture_meta[201]['_video'] = $film + array( 'runtime' => array( 'hours' => 2, 'minutes' => 35 ) );
+$fixture_meta[202]['_video'] = $film + array( 'runtime' => array( 'seconds' => 35 ) );
+check( 9335 === cas_course_total_seconds( 34 ) && '2h 35m' === cas_course_runtime( 34 ), 'Each saved lesson record contributes its runtime, even with a shared film.' );
+$fixture_meta[201]['_video']['runtime'] = array( 'minutes' => 59, 'seconds' => 55 );
+unset( $fixture_meta[202]['_video'] );
+check( '59m' === cas_course_runtime( 34 ), 'Public labels must use the same whole minutes as the populated Tutor basket.' );
+$fixture_meta[201]['_video']['runtime'] = array( 'seconds' => 25 );
+check( '25s' === cas_course_runtime( 34 ), 'A known sub-minute duration must remain visible.' );
+$fixture_meta[34]['_course_duration'] = array( 'hours' => 9 );
+$fixture_meta[201]['_video'] = array( 'runtime' => array( 'hours' => 9 ) );
+check( 0 === cas_course_total_seconds( 34 ) && '' === cas_course_runtime( 34 ), 'Legacy course duration and orphaned runtime cannot supply missing films.' );
+function maybe_serialize( $data ) { return is_array( $data ) ? serialize( $data ) : $data; }
+$zero = array( 'hours' => 0, 'minutes' => 0, 'seconds' => 0 );
+$archived = array( '_course_duration' => array( serialize( array( 'hours' => 9 ) ) ), 'other_key' => array( 'preserved' ) );
+check( array( $zero ) === cas_course_duration_meta( null, 34, '_course_duration', false ), 'Tutor REST keeps its list of duration arrays, including a computed zero.' );
+$bulk = cas_course_duration_meta( $archived, 34, '', false );
+check( $zero === unserialize( $bulk['_course_duration'][0] ) && $bulk['other_key'] === $archived['other_key'], 'A bulk export can only see the computed value and keeps other metadata.' );
+check( true === cas_ignore_course_duration_write( null, 34, '_course_duration' ) && null === cas_ignore_course_duration_write( null, 34, '_video' ), 'Native writes ignore manual course duration and preserve independent video handling.' );
+echo "PASS: saved lesson runtimes alone determine duration, including empty courses\n";
