@@ -13,6 +13,8 @@ function get_current_user_id(){return 1;}
 function cas_content_is_user($id){return $GLOBALS["limited"];}
 function cas_builder_nonce_valid(){return $GLOBALS['nonce'];}
 function get_post($id){return (object)['post_type'=>'courses'];}
+function get_post_meta($id,$key,$single){return ['course_enrollment_period'=>'yes','enrollment_starts_at'=>'2027-01-02 00:00:00'];}
+function metadata_exists($type,$id,$key){return $id===34;}
 function wp_get_post_terms($id,$tax,$args){return $tax==='course-tag'?$GLOBALS['saved_tags']:['Ink & wash','Watercolour'];}
 function cas_page_url($name){return 'https://example.test/courses/';}
 function add_query_arg($key,$value,$url){return $url.'?'.http_build_query([$key=>$value]);}
@@ -27,7 +29,7 @@ $config=['visibility_control'=>['course_builder'=>['unrelated'=>'on']]];
 $filtered=$localize($config);
 foreach(['admin','instructor'] as $role){foreach(['general','content_drip','enrollment'] as $option){assert($filtered['visibility_control']['course_builder']['basics_options_'.$option.'_'.$role]==='off');}}
 assert($filtered['visibility_control']['course_builder']['unrelated']==='on');
-$limited=false;$filtered=$localize($config);assert(!isset($filtered['visibility_control']['course_builder']['basics_options_general_admin']));$limited=true;
+$limited=false;$config['settings']['enable_q_and_a_on_course']='on';$filtered=$localize($config);assert(!isset($filtered['visibility_control']['course_builder']['basics_options_general_admin']));$limited=true;
 assert(cas_course_media_label(34)==='Ink & wash & Watercolour');
 $terms=cas_course_medium_terms();
 assert($GLOBALS['post_query']['post_status']==='publish');
@@ -41,12 +43,22 @@ assert(str_contains($rail,'data-group="medium"'));
 assert(!str_contains($rail,'data-group="theme"'));
 foreach($terms as $slug=>$name){assert(str_contains($rail,'data-val="'.$slug.'"'));}
 assert(array_values($terms)===(count($terms)===1?['Watercolour']:['Ink & wash','Watercolour']));
-$_POST=['course_id'=>'34','course_tags'=>[999]];$_REQUEST=$_POST;
-cas_course_preserve_hidden_tags();assert($_POST['course_tags']===[7,9]&&$_REQUEST['course_tags']===[7,9]);
-$saved_tags=[];cas_course_preserve_hidden_tags();assert(!isset($_POST['course_tags'])&&!isset($_REQUEST['course_tags']));$saved_tags=[7,9];
-$nonce=false;$_POST['course_tags']=[999];cas_course_preserve_hidden_tags();assert($_POST['course_tags']===[999]);
-$nonce=true;$may_edit=false;cas_course_preserve_hidden_tags();assert($_POST['course_tags']===[999]);$may_edit=true;
-$_POST['course_id']='bad';cas_course_preserve_hidden_tags();assert($_POST['course_tags']===[999]);
+$_POST=['course_id'=>'34','course_tags'=>[999],'_tutor_attachments_main_edit'=>true,'tutor_attachments'=>[],'is_public_course'=>'no','course_settings'=>['pause_enrollment'=>'no','enable_content_drip'=>1,'enable_tutor_bp'=>1]];$_REQUEST=$_POST;
+cas_course_preserve_hidden_builder_fields();assert($_POST['course_tags']===[7,9]&&$_REQUEST['course_tags']===[7,9]);
+assert(!isset($_POST['is_public_course']) && !isset($_POST['_tutor_is_public_course']));
+$keep=$hooks['update_post_metadata'][array_key_last($hooks['update_post_metadata'])];
+assert($keep(null,34,'_tutor_is_public_course')===true && $keep(null,35,'_tutor_is_public_course')===null && $keep(null,34,'_tutor_course_level')===null);
+assert($_POST['course_settings']===['enable_tutor_bp'=>1]);
+assert(!isset($_POST['_tutor_attachments_main_edit']) && !isset($_POST['tutor_attachments']) && !isset($_REQUEST['_tutor_attachments_main_edit']));
+foreach(['admin','instructor'] as $role){assert($filtered['visibility_control']['course_builder']['additional_attachments_'.$role]==='off');}
+$saved_tags=[];cas_course_preserve_hidden_builder_fields();assert(!isset($_POST['course_tags'])&&!isset($_REQUEST['course_tags']));$saved_tags=[7,9];
+$_POST['post_status']='future';cas_course_preserve_hidden_builder_fields();
+assert($_POST['course_settings']['enrollment_starts_at']==='2027-01-02 00:00:00');
+$_POST['_tutor_course_settings']=$_POST['course_settings'];$hooks['tutor_save_course'][0](34);
+assert($_POST['_tutor_course_settings']===['enable_tutor_bp'=>1]);
+$nonce=false;$_POST['course_tags']=[999];cas_course_preserve_hidden_builder_fields();assert($_POST['course_tags']===[999]);
+$nonce=true;$may_edit=false;cas_course_preserve_hidden_builder_fields();assert($_POST['course_tags']===[999]);$may_edit=true;
+$_POST['course_id']='bad';cas_course_preserve_hidden_builder_fields();assert($_POST['course_tags']===[999]);
 function stripe_row($id,$course=34,$live=true){
  return ['order_id'=>$id,'course_id'=>$course,'order_type'=>'single_order','order_status'=>'completed','payment_status'=>'paid','total_price'=>'20.00','item_amount'=>'20.00','refund_amount'=>null,'payment_method'=>'stripe','transaction_id'=>'pi_'.$id,'payment_payloads'=>json_encode(['object'=>'payment_intent','id'=>'pi_'.$id,'status'=>'succeeded','amount_received'=>2000,'metadata'=>['order_id'=>(string)$id],'livemode'=>$live])];
 }

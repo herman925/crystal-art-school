@@ -123,7 +123,8 @@ add_action( 'admin_init', function () {
 		}
 		if ( 'tutor_update_course' === $action ) {
 			cas_builder_assert_course_sort( $id ); // Before any vendor handler can save the course row.
-			if ( 'yes' === ( $_POST['is_public_course'] ?? '' ) || 'yes' === ( $_POST['_tutor_is_public_course'] ?? '' ) ) {
+			if ( ( 'yes' === ( $_POST['is_public_course'] ?? '' ) || 'yes' === ( $_POST['_tutor_is_public_course'] ?? '' ) )
+				&& 'yes' !== get_post_meta( $id, '_tutor_is_public_course', true ) ) {
 				wp_send_json_error( array( 'message' => 'Paid courses cannot be made publicly accessible here.' ), 403 );
 			}
 		}

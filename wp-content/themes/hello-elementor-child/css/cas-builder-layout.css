@@ -11,8 +11,23 @@
   #tutor-course-builder .cas-builder-gallery-field { grid-column: auto; }
 }
 
-#tutor-course-builder.cas-builder-difficulty-enabled [data-cy="form-field-wrapper"]:has(input[name="course_level"]) { display: none; }
+#tutor-course-builder.cas-builder-difficulty-enabled [data-cy="form-field-wrapper"]:has(input[name="course_level"], input[name="_tutor_attachments_main_edit"]) { display: none; }
 #tutor-course-builder .cas-builder-difficulty { display: flex; flex-direction: column; gap: 8px; }
 #tutor-course-builder .cas-builder-difficulty label { font-size: 14px; }
 #tutor-course-builder .cas-builder-difficulty select { width: 100%; max-width: none; min-height: 40px; margin: 0; padding: 8px 12px; border: 1px solid #c3c4c7; border-radius: 6px; background-color: white; color: inherit; font: inherit; font-size: 14px; }
 #tutor-course-builder .cas-builder-difficulty select:focus-visible { outline: 2px solid #3e64de; outline-offset: 2px; }
+
+/* Only the native description follows the subtitle in the Course column. */
+#tutor-course-builder .cas-builder-photo-layout > :has(input[name="post_excerpt"]) + [data-cy="form-field-wrapper"] .wp-media-buttons,
+#tutor-course-builder.cas-builder-difficulty-enabled [data-cy="course-settings"] [data-cy="form-field-wrapper"]:has([name="is_public_course"]),
+#tutor-course-builder.cas-builder-difficulty-enabled [data-cy="course-settings"] [data-cy="form-field-wrapper"]:has([name="course_level"]) {
+  display: none;
+}
+
+/* Tutor reserves 338px even when Pro renders no fields in Additional's sidebar slot. */
+#tutor-course-builder div:has(> div:nth-child(2) > div:only-child > .cas-outcomes-sidebar-marker:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+#tutor-course-builder div:nth-child(2):has(> div:only-child > .cas-outcomes-sidebar-marker:only-child) {
+  display: none;
+}

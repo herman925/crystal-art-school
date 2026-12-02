@@ -194,12 +194,18 @@ add_action( 'tutor_course_builder_footer', function () {
 	wp_localize_script( 'cas-course-builder-photos', 'casCourseLessonFields', $lesson_fields );
 	wp_enqueue_script( 'cas-builder-layout', get_stylesheet_directory_uri() . '/js/cas-builder-layout.js', array( 'cas-course-builder-photos' ), filemtime( $dir . '/js/cas-builder-layout.js' ), true );
 	wp_enqueue_style( 'cas-builder-layout', get_stylesheet_directory_uri() . '/css/cas-builder-layout.css', array(), filemtime( $dir . '/css/cas-builder-layout.css' ) );
-	if ( function_exists( 'cas_content_is_user' ) && cas_content_is_user( get_current_user_id() ) ) {
+	if ( current_user_can( 'manage_cas_content' ) ) {
 		wp_localize_script( 'cas-builder-layout', 'casBuilderDifficulty', array( 'options' => tutor_utils()->course_levels(), 'value' => (string) get_post_meta( $id, '_tutor_course_level', true ) ?: 'all_levels' ) );
 	}
 } );
 
 add_filter( 'tutor_course_details_response', function ( $data ) {
+	// The builder converter sends an attachment-edit marker even for an empty list.
+	if ( current_user_can( 'manage_cas_content' ) ) { $data['_tutor_attachments_main_edit'] = '0'; }
+	// Tutor's native General control hydrates an unset admin course as Intermediate.
+	if ( '' === ( $data['course_level'] ?? null ) && current_user_can( 'manage_options' ) ) {
+		$data['course_level'] = 'intermediate';
+	}
 	$data['_cas_course_tag'] = cas_course_media_label( (int) $data['ID'] );
 	$data['_cas_home_course_source'] = cas_home_course_image_source( (int) $data['ID'] );
 	foreach ( cas_course_image_fields() as $key => $label ) {
