@@ -163,16 +163,20 @@ function cas_builder_sort_compatible( $course, $needs_widening ) {
 	$header = get_file_data( $root . 'tutor.php', array( 'Version' => 'Version' ) );
 	if ( $needs_widening && '4.1.3' !== ( $header['Version'] ?? '' ) ) { return false; }
 	try {
-		// shortcut: exact Tutor 4.1.3 package pins; re-review before supporting a different vendor build.
-		foreach ( array(
-			\TUTOR\Course::class => array( 'classes/Course.php', 'ff2420312a655fda5c853d4e8fa5e270ec8fed835f369117b2adba7544855467' ),
-			\TUTOR\Utils::class => array( 'classes/Utils.php', 'b5fbf74b3747b742f5f75abb3ce9043ca566670aead26fa5908087f4cacf4cf9' ),
-		) as $class => $pin ) {
-			$file = realpath( $root . $pin[0] );
-			$reflection = new ReflectionClass( $class );
-			$loaded_file = $reflection->getFileName();
-			if ( ! $file || ! is_string( $loaded_file ) || realpath( $loaded_file ) !== $file || hash_file( 'sha256', $file ) !== $pin[1] ) { return false; }
+		// Exact stock and site-patched pairs from tutor-4.1.3-native-order-ids.json.
+		$pairs = array(
+			'ff2420312a655fda5c853d4e8fa5e270ec8fed835f369117b2adba7544855467' => 'b5fbf74b3747b742f5f75abb3ce9043ca566670aead26fa5908087f4cacf4cf9',
+			'8fea417a3670ee47be0b153f0e04b5703f500e55ab6504df573e1a1387283517' => 'c6e88307ccc5670928dd8c993925a577caf8ed612b3f85f7022bbf50ae2af484',
+		);
+		$hashes = array();
+		foreach ( array( \TUTOR\Course::class => 'classes/Course.php', \TUTOR\Utils::class => 'classes/Utils.php' ) as $class => $relative ) {
+			$file = realpath( $root . $relative );
+			$loaded = ( new ReflectionClass( $class ) )->getFileName();
+			if ( ! $file || ! is_string( $loaded ) || realpath( $loaded ) !== $file ) { return false; }
+			$hashes[ $class ] = hash_file( 'sha256', $file );
 		}
+		$expected_utils = $pairs[ $hashes[ \TUTOR\Course::class ] ] ?? null;
+		if ( $expected_utils !== $hashes[ \TUTOR\Utils::class ] ) { return false; }
 		foreach ( array( 'get_course_contents' => array( false, 1, 1 ), 'validate_course_content_order' => array( true, 2, 3 ),
 			'save_course_content_order' => array( true, 0, 1 ), 'save_course_meta' => array( false, 2, 2 ),
 			'ajax_update_course' => array( false, 0, 0 ), 'ajax_update_course_content_order' => array( false, 0, 0 ) ) as $name => $signature ) {
