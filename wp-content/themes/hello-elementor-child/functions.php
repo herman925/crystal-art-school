@@ -301,6 +301,11 @@ require_once get_stylesheet_directory() . '/inc/cas-blog.php';
  */
 
 require_once get_stylesheet_directory() . '/inc/cas-blog-templates.php';
+/*
+ * The Blog featured article (AE001). Loaded straight after the templates because it
+ * supplies the choice cas_blog_render_list() reads; it renders nothing itself.
+ */
+require_once get_stylesheet_directory() . '/inc/cas-blog-featured.php';
 require_once get_stylesheet_directory() . '/inc/cas-showcase.php';
 /*
  * Signed video addresses. Loaded before anything that prints a player, so the filter is
