@@ -68,3 +68,6 @@ docs-site/.htpasswd
 # Administrator guide source belongs in a private external directory.
 /docs-site/site/admin/
 /docs-site/site/public/guide-screenshots/
+
+# Built from an installed Tutor Free template during release staging.
+/wp-content/themes/hello-elementor-child/inc/tutor-overrides/account-4.1.3.php

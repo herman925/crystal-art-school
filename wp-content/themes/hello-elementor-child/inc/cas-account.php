@@ -1091,9 +1091,26 @@ function cas_account_dashboard_native_template( $template, $variables = array() 
 		return '';
 	}
 
+	// Restrict the override to this one student-panel render and the exact audited Tutor template.
+	$override = null;
+	if ( 'dashboard.account.settings.account' === $template && ( $variables['form_id'] ?? '' ) === 'cas-dashboard-profile-form' && cas_account_dashboard_should_render_studio() && function_exists( 'tutor' ) ) {
+		$native = tutor()->path . 'templates/dashboard/account/settings/account.php';
+		if ( is_readable( $native ) && 'e7108deaf2d8d182dc5476fc4f66974e8c77db95004b297cd1c131f0ee56883b' === hash_file( 'sha256', $native ) ) {
+			$override = static function ( $path, $key ) use ( $native ) {
+				return 'dashboard/account/settings/account' === $key && $native === $path ? get_stylesheet_directory() . '/inc/tutor-overrides/account-4.1.3.php' : $path;
+			};
+			add_filter( 'tutor_get_template_path', $override, 10, 2 );
+		}
+	}
 	ob_start();
-	tutor_load_template( $template, $variables );
-	return (string) ob_get_clean();
+	try {
+		tutor_load_template( $template, $variables );
+		return (string) ob_get_clean();
+	} finally {
+		if ( $override ) {
+			remove_filter( 'tutor_get_template_path', $override, 10 );
+		}
+	}
 }
 
 /**

@@ -75,3 +75,23 @@ php tests/test_tutor_order_ids.php /path/to/tutor
 The test extracts the actual changed methods plus native order lookup/deletion from read-only vendor inputs and supplies synthetic persistence/platform boundaries. Original source reproduces 16 failures out of 26 checks; fixed source passes all26. Test only in an isolated environment with no external network, no real credentials/data, read-only inputs and bounded resources.
 
 Stage/lint every file before replacing any, preserve originals privately, check exact current preimages, and verify all postimages. Preserve the two earlier refund/billing patches. This source change does not migrate or delete historical metadata, orders, enrolments or earnings. Upgrade review must account for all three version-pinned patches. See [Payments: qualify native order ID safety before launch](https://github.com/herman925/crystal-art-school/issues/258).
+
+## Dashboard phone field (Tutor Free 4.1.3)
+
+The child theme's Account loader uses a site-specific phone hint and validation rule.
+Before packaging the loader, generate its companion in a **new staging path** from
+the installed Tutor Free template. The generator checks the source and result digests.
+It refuses to overwrite an existing output.
+
+```sh
+mkdir -p "$STAGE/wp-content/themes/hello-elementor-child/inc/tutor-overrides"
+form="$STAGE/wp-content/themes/hello-elementor-child/inc/tutor-overrides/account-4.1.3.php"
+python3 tools/vendor-patches/build-account-override.py \
+  "$TUTOR_ROOT/templates/dashboard/account/settings/account.php" "$form"
+php -l "$form"
+node tests/test_dashboard_phone.cjs "$form"
+```
+
+Package the generated file together with `inc/cas-account.php`. The expected form
+SHA-256 is `4db1b09d8285e3f532e47b5306ab2a013868982f906a90c6fa05e65754f3392c`.
+Review the form again when upgrading Tutor.
