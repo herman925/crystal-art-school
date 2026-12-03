@@ -5,7 +5,7 @@ defined( 'ABSPATH' ) || exit;
 function cas_builder_sale_may_edit( $id ) {
 	return ( current_user_can( 'manage_options' ) || current_user_can( 'manage_cas_content' ) )
 		&& 'courses' === get_post_type( $id ) && current_user_can( 'edit_post', $id )
-		&& ( current_user_can( 'manage_options' ) || (int) get_post_field( 'post_author', $id ) === get_current_user_id() || cas_content_is_owner( get_current_user_id() ) );
+		&& ( current_user_can( 'manage_options' ) || (int) get_post_field( 'post_author', $id ) === get_current_user_id() || ( function_exists( 'cas_content_shared_editor' ) && cas_content_shared_editor( get_current_user_id() ) ) );
 }
 
 function cas_builder_sale_nonce_action( $id, $price, $legacy = false ) {
@@ -58,6 +58,9 @@ final class CAS_Builder_Sale {
 		$raw = $_POST['_cas_builder_sale'];
 		$control = is_string( $raw ) ? json_decode( wp_unslash( $raw ), true ) : null;
 		$version = is_array( $control ) && is_string( $control['version'] ?? null ) ? $control['version'] : '';
+		// Old PHP rejects a tagged value. Here the original signed snapshot still
+		// determines the course, price, user and form generation.
+		if ( str_starts_with( $version, 'input:' ) ) { $version = substr( $version, 6 ); }
 		$current_form = wp_verify_nonce( $version, cas_builder_sale_nonce_action( $id, $old ) );
 		if ( ! $current_form && ! wp_verify_nonce( $version, cas_builder_sale_nonce_action( $id, $old, true ) ) ) {
 			self::error( 'The saved price changed. Reload this course before saving again.' );
@@ -67,7 +70,8 @@ final class CAS_Builder_Sale {
 			// Older forms cannot distinguish a blank native field from an entered zero.
 			$amount = '0.00' === $sale && '0.00' !== cas_price_sale_amount( $old ) ? '' : $sale;
 		}
-		if ( ( ! $current_form || ! isset( $control['amount'] ) ) && '0.00' === $amount ) {
+		if ( '0.00' === $amount && ( ! $current_form || ! isset( $control['amount'] )
+			|| ( '0.00' !== cas_price_sale_amount( $old ) && true !== ( $control['zeroEntered'] ?? false ) ) ) ) {
 			if ( '1' === ( $control['on'] ?? null ) && '0.00' !== $old['sale'] ) {
 				self::error( 'Reload the course builder and enter zero explicitly to start a free sale.' );
 			}
@@ -166,7 +170,7 @@ add_filter( 'tutor_course_details_response', static function ( $data ) {
 
 add_filter( 'tutor_localize_data', static function ( $data ) {
 	$id = isset( $_GET['course_id'] ) && is_scalar( $_GET['course_id'] ) ? absint( $_GET['course_id'] ) : 0;
-	if ( $id && cas_builder_can_edit_course( $id ) ) { $data['visibility_control']['course_builder']['basics_pricing_options_instructor'] = 'on'; }
+	if ( $id && cas_builder_owns_course( $id, true ) ) { $data['visibility_control']['course_builder']['basics_pricing_options_instructor'] = 'on'; }
 	return $data;
 }, 1002 );
 

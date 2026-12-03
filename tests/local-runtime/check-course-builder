@@ -5,6 +5,8 @@ if (( $# > 1 )); then echo "Usage: $0 [fast|integration]" >&2; exit 2; fi
 case "${1:-fast}" in
   fast)
     php tests/test_course_builder_photos.php
+    php tests/test_builder_sale.php
+    node tests/test_builder_sale_zero.js
     node --check wp-content/themes/hello-elementor-child/js/cas-course-duration.js
     python3 -B tests/local-runtime/test_preflight.py
     python3 tests/test_builder_sort_compat_unit.py

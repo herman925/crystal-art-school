@@ -258,7 +258,9 @@ function cas_private_guard_metadata( $check, $post_id, $key, $value ) {
 	$deleting = in_array( current_filter(), array( 'delete_post_metadata', 'delete_post_metadata_by_mid' ), true );
 	// Tutor calls its lesson saver for both full forms and partial row updates.
 	// Only an explicit cover field in the native lesson form can remove a cover.
-	if ( $deleting && doing_action( 'save_post_lesson' ) && cas_content_is_owner( get_current_user_id() ) ) {
+	// The deployed role's exact-account predicate originally lived in the Blog editor.
+	$owner_check = function_exists( 'cas_content_is_owner' ) ? 'cas_content_is_owner' : 'cas_elementor_blog_is_owner';
+	if ( $deleting && doing_action( 'save_post_lesson' ) && is_callable( $owner_check ) && $owner_check( get_current_user_id() ) && current_user_can( 'manage_cas_content' ) ) {
 		$lesson_form = 'tutor_save_lesson' === ( $_POST['action'] ?? '' );
 		if ( '_thumbnail_id' === $key && ( ! $lesson_form || ! array_key_exists( 'thumbnail_id', $_POST ) ) ) { return false; }
 		if ( '_tutor_attachments' === $key && ! $lesson_form ) { return false; }
@@ -282,7 +284,7 @@ function cas_private_guard_metadata( $check, $post_id, $key, $value ) {
 		$course = cas_private_author_course( $post_id );
 		// Tutor resubmits (or clears) materials on ordinary content saves. A content
 		// edit on another author's course must preserve its protected list and binding.
-		if ( $course && (int) $course->post_author !== get_current_user_id() && cas_content_is_owner( get_current_user_id() ) ) {
+		if ( $course && (int) $course->post_author !== get_current_user_id() && ( function_exists( 'cas_content_shared_editor' ) && cas_content_shared_editor( get_current_user_id() ) ) ) {
 			$visible = $deleting ? array() : cas_private_reference_ids( $value );
 			$assigned = cas_private_reference_ids( get_post_meta( $post_id, $key, true ) );
 			if ( $deleting || ( is_array( $visible ) && ! array_diff( $visible, $assigned ?: array() ) ) ) {
@@ -342,14 +344,14 @@ add_filter( 'delete_post_metadata_by_mid', 'cas_private_guard_metadata_by_mid', 
 
 /** Editing a course row does not confer access to its protected file assignments. */
 function cas_private_can_edit_course_row( $course ) {
-	return cas_private_author_owns( $course ) || ( $course && cas_content_is_owner( get_current_user_id() ) && current_user_can( 'edit_post', (int) $course->ID ) );
+	return cas_private_author_owns( $course ) || ( $course && ( function_exists( 'cas_content_shared_editor' ) && cas_content_shared_editor( get_current_user_id() ) ) && current_user_can( 'edit_post', (int) $course->ID ) );
 }
 
 /** Content authors cannot take over courses or graft another course's material-bearing tree. */
 add_filter( 'wp_insert_post_data', function ( $data, $postarr ) {
 	if ( ! cas_private_is_content_user() || ! in_array( $data['post_type'], array( 'courses', 'topics', 'lesson' ), true ) ) { return $data; }
 	$id = (int) ( $postarr['ID'] ?? 0 );
-	$owner = cas_content_is_owner( get_current_user_id() );
+	$owner = ( function_exists( 'cas_content_shared_editor' ) && cas_content_shared_editor( get_current_user_id() ) );
 	$old = $id ? cas_private_author_course( $id, $owner ) : false;
 	if ( $owner && 'courses' === $data['post_type'] && $old && (int) $old->post_author !== get_current_user_id() ) {
 		// Tutor treats a missing primary instructor link as an ownership transfer,

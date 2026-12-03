@@ -46,6 +46,20 @@ const CAS_ELEMENTOR_BLOG_ALLOWED_ACTIONS = array(
 	'introduction_viewed'      => null,
 );
 
+const CAS_ELEMENTOR_BLOG_EVALUATED_USER = true;
+const CAS_ELEMENTOR_BLOG_OWNER_LOGIN = 'cas_owner';
+
+/** Keep the existing owner-only editor guard active with either role implementation.
+ * Foreign document access still requires the evaluated user's native object permission.
+ */
+function cas_elementor_blog_is_owner( $user_id ) {
+	if ( function_exists( 'cas_content_is_owner' ) ) { return cas_content_is_owner( $user_id ); }
+	if ( ! defined( 'CAS_CONTENT_ROLE' ) || ! defined( 'CAS_CONTENT_CAP' ) ) { return false; }
+	$user = get_userdata( (int) $user_id );
+	return $user && CAS_ELEMENTOR_BLOG_OWNER_LOGIN === $user->user_login && array( CAS_CONTENT_ROLE ) === array_values( $user->roles )
+		&& user_can( $user_id, CAS_CONTENT_CAP );
+}
+
 /** Shared by the request boundary and editor UI; never resolve a missing ID to the global post. */
 function cas_elementor_blog_can_edit( $user_id, $post_id ) {
 	$post = $post_id > 0 ? get_post( $post_id ) : null;
@@ -67,7 +81,8 @@ function cas_elementor_blog_request_post_id( $user_id, $is_ajax ) {
  * The outer field selects the autosave document; Page Manager uses settings.post_status for the
  * actual transition. Save Draft on a published post uses native revision autosave, not unpublish.
  */
-function cas_elementor_blog_save_status_allowed( $post_id, $data, $user_id ) {
+function cas_elementor_blog_save_status_allowed( $post_id, $data, $user_id = null ) {
+	$user_id = $user_id ?? get_current_user_id();
 	$status = $data['status'] ?? null;
 	if ( ! isset( $data['settings'] ) || ! is_array( $data['settings'] ) || $status !== ( $data['settings']['post_status'] ?? null ) ) {
 		return false;
@@ -87,7 +102,8 @@ function cas_elementor_blog_save_status_allowed( $post_id, $data, $user_id ) {
  * authorised post (or absent, for user-scoped actions). Any unknown, malformed or mismatched entry
  * denies the whole batch.
  */
-function cas_elementor_blog_batch_allowed( $post_id, $user_id ) {
+function cas_elementor_blog_batch_allowed( $post_id, $user_id = null ) {
+	$user_id = $user_id ?? get_current_user_id();
 	$raw = $_REQUEST['actions'] ?? ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$requests = is_string( $raw ) ? json_decode( wp_unslash( $raw ), true ) : null;
 	if ( ! is_array( $requests ) || empty( $requests ) ) {
@@ -138,7 +154,7 @@ function cas_elementor_blog_batch_allowed( $post_id, $user_id ) {
  */
 function cas_elementor_blog_allows_request( $user_id = null ) {
 	$user_id = $user_id ?? get_current_user_id();
-	if ( ! $user_id || ! cas_content_is_owner( $user_id ) ) {
+	if ( ! $user_id || ! cas_elementor_blog_is_owner( $user_id ) ) {
 		return false;
 	}
 	$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -162,7 +178,7 @@ function cas_elementor_blog_guard_widget_usage( $check, $object_id, $meta_key ) 
 
 // Some batched callbacks don't check edit_posts, so enforce the owner boundary before dispatch as well.
 add_action( 'wp_ajax_elementor_ajax', function () {
-	if ( ! cas_content_is_owner( get_current_user_id() ) ) {
+	if ( ! cas_elementor_blog_is_owner( get_current_user_id() ) ) {
 		return;
 	}
 	if ( cas_content_request_targets_closed_type() ) {
@@ -174,7 +190,7 @@ add_action( 'wp_ajax_elementor_ajax', function () {
 // UI only. None of these hooks grants or denies access to the builder.
 function cas_elementor_blog_row_actions( $actions, $post ) {
 	$user_id = get_current_user_id();
-	if ( cas_content_is_owner( $user_id ) && ! cas_elementor_blog_can_edit( $user_id, $post->ID ) ) {
+	if ( cas_elementor_blog_is_owner( $user_id ) && ! cas_elementor_blog_can_edit( $user_id, $post->ID ) ) {
 		unset( $actions['edit_with_elementor'] );
 	}
 	return $actions;
@@ -184,7 +200,7 @@ add_filter( 'page_row_actions', 'cas_elementor_blog_row_actions', 20, 2 );
 
 function cas_elementor_blog_editor_ui_allowed( $post_id ) {
 	$user_id = get_current_user_id();
-	return cas_content_is_owner( $user_id ) && cas_elementor_blog_can_edit( $user_id, (int) $post_id );
+	return cas_elementor_blog_is_owner( $user_id ) && cas_elementor_blog_can_edit( $user_id, (int) $post_id );
 }
 
 add_filter( 'elementor/document/config', function ( $config, $post_id ) {
@@ -220,7 +236,7 @@ add_action( 'elementor/editor/after_enqueue_scripts', function () {
 } );
 
 add_action( 'current_screen', function ( $screen ) {
-	if ( ! $screen || 'post' !== $screen->base || 'post' === $screen->post_type || ! cas_content_is_owner( get_current_user_id() ) || ! class_exists( '\Elementor\Plugin' ) ) {
+	if ( ! $screen || 'post' !== $screen->base || 'post' === $screen->post_type || ! cas_elementor_blog_is_owner( get_current_user_id() ) || ! class_exists( '\Elementor\Plugin' ) ) {
 		return;
 	}
 	$plugin = \Elementor\Plugin::$instance;
@@ -232,7 +248,7 @@ add_action( 'current_screen', function ( $screen ) {
 }, 20 );
 
 add_filter( 'elementor/frontend/admin_bar/settings', function ( $settings ) {
-	if ( ! cas_content_is_owner( get_current_user_id() ) || ! isset( $settings['elementor_edit_page'] ) ) {
+	if ( ! cas_elementor_blog_is_owner( get_current_user_id() ) || ! isset( $settings['elementor_edit_page'] ) ) {
 		return $settings;
 	}
 	if ( ! is_singular() || ! cas_elementor_blog_editor_ui_allowed( get_queried_object_id() ) || empty( $settings['elementor_edit_page']['href'] ) ) {

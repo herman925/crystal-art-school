@@ -1,5 +1,7 @@
 <?php
 /**
+ * CAS Editorial Workflow: shared-v1
+ *
  * #150: one content hub card per public page, linking to fixed page forms and native content lists.
  * The hub itself adds no role and writes nothing. Administrators get manage_cas_content at runtime.
  *
@@ -9,6 +11,7 @@
 defined( 'ABSPATH' ) || exit;
 
 const CAS_CONTENT_HUB_CAP = 'manage_cas_content';
+const CAS_HUB_STANDALONE_PAGES = true;
 
 /** Title case for project-owned UI labels; sentences and user content are not passed here. */
 function cas_admin_title( $text ) {
@@ -216,7 +219,7 @@ function cas_content_hub_cards() {
 			'view'  => null,
 			'items' => array(
 				$item( 'Site-Wide Edit: contact, social links, logo and signatures', admin_url( 'admin.php?page=cas-content-site-details' ), CAS_CONTENT_HUB_CAP ),
-				cas_content_is_owner( get_current_user_id() ) ? cas_content_hub_list_item( 'Standalone WordPress pages', 'page' ) : null,
+				( function_exists( 'cas_content_shared_editor' ) && cas_content_shared_editor( get_current_user_id() ) ) ? cas_content_hub_list_item( 'Standalone WordPress pages', 'page' ) : null,
 				$item( 'Privacy & Showcase settings', admin_url( 'admin.php?page=cas-privacy-settings' ), CAS_CONTENT_HUB_CAP ),
 				$item( 'Top menu labels and order (Appearance > Menus)', admin_url( 'nav-menus.php' ), 'edit_theme_options' ),
 			),

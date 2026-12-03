@@ -2,6 +2,8 @@
 /** One public course selection and Medium vocabulary for navigation and filters. */
 defined( 'ABSPATH' ) || exit;
 
+const CAS_MEDIUM_SHARED_COURSES = true;
+
 function cas_public_course_ids() {
 	static $ids;
 	if ( null === $ids ) {
@@ -134,7 +136,7 @@ function cas_medium_add_can_edit_course( $course_id, $user_id ) {
 	}
 	$post = get_post( $course_id );
 	return $post && 'courses' === $post->post_type && 'trash' !== $post->post_status
-		&& ( (int) $post->post_author === (int) $user_id || cas_content_is_owner( $user_id ) )
+		&& ( (int) $post->post_author === (int) $user_id || ( function_exists( 'cas_content_shared_editor' ) && cas_content_shared_editor( $user_id ) ) )
 		&& user_can( $user_id, 'edit_post', $post->ID );
 }
 

@@ -52,11 +52,16 @@ class ContentBuilderContract(unittest.TestCase):
         self.assertNotIn("update_option(", BUILDER)
 
     def test_initial_paid_state_requires_fresh_native_draft(self):
-        for check in ("cas_builder_fresh_course( $id )", "cas_builder_can_edit_course( $id )", "cas_builder_nonce_valid()",
-                      "'tutor_create_new_draft_course' !==", "metadata_exists( 'post', $id, CAS_PRICE_PENDING_META )"):
-            self.assertIn(check, GATE)
-        self.assertIn("'tutor_draft_course_created'", GATE)
-        self.assertIn("'paid'", GATE)
+        initialize = GATE.split("add_action( 'tutor_draft_course_created', function ( $id ) {", 1)[1].split("\n} );", 1)[0]
+        for check in ("cas_builder_fresh_course( $id )", "! cas_builder_owns_course( $id )", "cas_builder_nonce_valid()",
+                      "'tutor_create_new_draft_course' !==", "metadata_exists( 'post', $id, CAS_PRICE_PENDING_META )",
+                      "update_post_meta( $id, '_tutor_course_price_type', 'paid' )"):
+            self.assertIn(check, initialize)
+        self.assertNotIn("cas_builder_owns_course( $id, true )", initialize)
+        publish = GATE.split("function cas_price_assert_publishable( $id ) {", 1)[1].split("\n}", 1)[0]
+        update = GATE.split("add_action( 'wp_ajax_tutor_update_course', function () {", 1)[1].split("\n}", 1)[0]
+        for shared_operation in (publish, update):
+            self.assertIn("! cas_builder_owns_course( $id, true )", shared_operation)
         self.assertIn("'Set first price'", GATE)
         self.assertIn("'rest_pre_insert_courses'", GATE)
         self.assertIn("'wp_insert_post_data'", GATE)
