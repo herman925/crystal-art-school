@@ -256,11 +256,12 @@ add_filter( 'tutor_is_error_before_course_update', 'cas_private_validate_course_
 /** Stop guessed private IDs and security-meta/path rewrites before WordPress mutates anything. */
 function cas_private_guard_metadata( $check, $post_id, $key, $value ) {
 	$deleting = in_array( current_filter(), array( 'delete_post_metadata', 'delete_post_metadata_by_mid' ), true );
-	// The Tutor lesson save hook also runs during core Trash, Restore and Quick
-	// Edit. Those forms do not submit the lesson cover or its exercise files.
-	if ( $deleting && doing_action( 'save_post_lesson' ) && 'tutor_save_lesson' !== ( $_POST['action'] ?? '' )
-		&& in_array( $key, array( '_thumbnail_id', '_tutor_attachments' ), true ) && cas_content_is_owner( get_current_user_id() ) ) {
-		return false;
+	// Tutor calls its lesson saver for both full forms and partial row updates.
+	// Only an explicit cover field in the native lesson form can remove a cover.
+	if ( $deleting && doing_action( 'save_post_lesson' ) && cas_content_is_owner( get_current_user_id() ) ) {
+		$lesson_form = 'tutor_save_lesson' === ( $_POST['action'] ?? '' );
+		if ( '_thumbnail_id' === $key && ( ! $lesson_form || ! array_key_exists( 'thumbnail_id', $_POST ) ) ) { return false; }
+		if ( '_tutor_attachments' === $key && ! $lesson_form ) { return false; }
 	}
 	if ( ! $deleting && ! cas_private_internal_write() && '_tutor_attachments' === $key && is_array( $value ) ) {
 		foreach ( $value as $id ) {

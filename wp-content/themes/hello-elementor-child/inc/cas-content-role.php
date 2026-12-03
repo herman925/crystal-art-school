@@ -145,27 +145,81 @@ function cas_content_type_available( $type, $user_id ) {
 	return in_array( $type, CAS_CONTENT_POST_TYPES, true ) || ( 'page' === $type && cas_content_is_owner( $user_id ) );
 }
 
-/** Compare the existing markup, block attributes and shortcode tokens, allowing
- * changes to the text nodes. Classic prose and one unstyled Paragraph block
- * share the same layout when the native editor initializes a standalone page.
+const CAS_PAGE_FIXED_CLASS = '(?:^|[\s_-])(?:eyebrow|kicker|overline|section-head|section-heading|section-title|btn|button)(?:$|[\s_-])';
+
+/** Mask only the fields a Media Library replacement changes. Bind the block ID,
+ * URL and wp-image class to the same public attachment and requested image size.
  */
+function cas_content_mask_page_image( $html, $id, $size ) {
+	if ( ! is_int( $id ) || ! cas_about_photos_attachment_ok( $id ) || ! is_string( $size ) || ! $size
+		|| null !== $html->get_attribute( 'srcset' ) || null !== $html->get_attribute( 'sizes' )
+		|| strpbrk( (string) $html->get_attribute( 'alt' ), '[]' ) !== false ) { return false; }
+	$status = get_post_status_object( get_post_status( $id ) );
+	if ( ! $status || ! $status->public ) { return false; }
+	$parent = wp_get_post_parent_id( $id );
+	if ( $parent && '' !== get_post_field( 'post_password', $parent ) ) { return false; }
+	$url = wp_get_attachment_image_url( $id, $size );
+	if ( ! $url || $html->get_attribute( 'src' ) !== $url ) { return false; }
+	preg_match_all( '/(?:^|\s)wp-image-(\d+)(?=\s|$)/', (string) $html->get_attribute( 'class' ), $classes );
+	if ( $classes[1] && array( (string) $id ) !== $classes[1] ) { return false; }
+	$html->set_attribute( 'src', '' );
+	$html->remove_attribute( 'alt' );
+	$html->remove_class( 'wp-image-' . $id );
+	return true;
+}
+
+/** Preserve markup, block settings and protected copy when comparing two Page bodies. */
 function cas_content_page_structure( $content ) {
-	if ( ! has_blocks( $content ) ) {
+	$image_slots = array();
+	$classic = ! has_blocks( $content );
+	if ( $classic ) {
 		$content = '' === trim( $content ) ? '<p></p>' : wpautop( $content );
 	} else {
 		$blocks = parse_blocks( trim( $content ) );
 		if ( 1 === count( $blocks ) && 'core/paragraph' === $blocks[0]['blockName'] && ! $blocks[0]['attrs'] && ! $blocks[0]['innerBlocks'] ) {
 			$content = $blocks[0]['innerHTML'];
+		} elseif ( has_block( 'core/image', $content ) ) {
+			$content = traverse_and_serialize_blocks( $blocks, static function ( &$block ) use ( &$image_slots ) {
+				if ( 'core/image' !== $block['blockName'] ) { return ''; }
+				$img = new WP_HTML_Tag_Processor( $block['innerHTML'] );
+				$valid = ! $block['innerBlocks'] && $img->next_tag( 'IMG' )
+					&& cas_content_mask_page_image( $img, $block['attrs']['id'] ?? 0, $block['attrs']['sizeSlug'] ?? 'full' )
+					&& ! $img->next_tag( 'IMG' );
+				$image_slots[] = $valid;
+				if ( $valid ) {
+					$block['attrs']['id'] = 0;
+					$block['innerContent'] = array( $img->get_updated_html() );
+				}
+				return '';
+			} );
 		}
 	}
-	$html = new WP_HTML_Tag_Processor( $content );
+	$html = WP_HTML_Processor::create_fragment( $content );
+	$locked_depth = 0;
+	$structure = '';
 	while ( $html->next_token() ) {
-		if ( '#text' === $html->get_token_type() ) {
+		$depth = $html->get_current_depth();
+		if ( $locked_depth && ( $depth < $locked_depth || ( $depth === $locked_depth && ! $html->is_tag_closer() ) ) ) { $locked_depth = 0; }
+		if ( ! $locked_depth && ! $html->is_tag_closer() && '#tag' === $html->get_token_type() ) {
+			$class = (string) $html->get_attribute( 'class' );
+			if ( in_array( $html->get_tag(), array( 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BUTTON', 'NAV' ), true ) || 'heading' === $html->get_attribute( 'role' )
+				|| preg_match( '/' . CAS_PAGE_FIXED_CLASS . '/i', $class ) ) {
+				$locked_depth = $depth;
+			} elseif ( $classic && 'IMG' === $html->get_tag() ) {
+				preg_match( '/(?:^|\s)wp-image-(\d+)(?:$|\s)/', $class, $id );
+				preg_match( '/(?:^|\s)size-([\w-]+)(?:$|\s)/', $class, $size );
+				$attachment = isset( $id[1] ) ? (int) $id[1] : attachment_url_to_postid( (string) $html->get_attribute( 'src' ) );
+				$image_slots[] = cas_content_mask_page_image( $html, $attachment, $size[1] ?? 'full' );
+			}
+		}
+		if ( ! $locked_depth && '#text' === $html->get_token_type() ) {
 			preg_match_all( '/\[[^\]]*\]/', $html->get_modifiable_text(), $tokens );
-			$html->set_modifiable_text( implode( '', $tokens[0] ) );
+			$structure .= esc_html( implode( '', $tokens[0] ) );
+		} else {
+			$structure .= $html->serialize_token();
 		}
 	}
-	return $html->paused_at_incomplete_token() ? null : $html->get_updated_html();
+	return $html->get_last_error() || $html->paused_at_incomplete_token() ? null : array( $structure, $image_slots );
 }
 
 function cas_content_page_layout_error( $previous, $content, $parent, $order ) {
@@ -175,7 +229,7 @@ function cas_content_page_layout_error( $previous, $content, $parent, $order ) {
 		$structure = cas_content_page_structure( $old );
 		if ( null !== $structure && $structure === cas_content_page_structure( $content ) ) { return null; }
 	}
-	return new WP_Error( 'cas_page_layout', 'Edit the words within the existing page layout. Layout and page hierarchy changes require the webmaster.', array( 'status' => 403 ) );
+	return new WP_Error( 'cas_page_layout', 'Edit the body copy or replace a content image from the Media Library. Section headings, layout and page hierarchy are managed by the webmaster.', array( 'status' => 403 ) );
 }
 
 add_filter( 'rest_pre_insert_page', static function ( $prepared, $request ) {
@@ -199,6 +253,19 @@ add_filter( 'block_editor_settings_all', static function ( $settings, $context )
 	}
 	return $settings;
 }, 10, 2 );
+
+add_action( 'enqueue_block_editor_assets', static function () {
+	if ( 'page' !== get_current_screen()->post_type || ! cas_content_is_owner( get_current_user_id() ) ) { return; }
+	$pattern = wp_json_encode( CAS_PAGE_FIXED_CLASS );
+	wp_add_inline_script( 'wp-block-editor', "
+		wp.hooks.addFilter('editor.BlockEdit', 'cas/fixed-page-labels', BlockEdit => props => {
+			const fixed = ['core/heading', 'core/button', 'core/navigation'].includes(props.name)
+				|| new RegExp($pattern, 'i').test(props.attributes.className || '');
+			wp.blockEditor.useBlockEditingMode(fixed ? 'disabled' : undefined);
+			return wp.element.createElement(BlockEdit, props);
+		});
+	" );
+} );
 
 /** Core Quick Edit and some native savers supply the acting user as author. */
 add_filter( 'wp_insert_post_data', static function ( $data, $input, $raw, $update ) {
@@ -300,6 +367,53 @@ function cas_content_author_lesson_course( $lesson_id, $user_id, $editor = false
 	return $course && ( (int) $course->post_author === (int) $user_id || ( $editor && cas_content_is_owner( $user_id ) ) ) && user_can( $user_id, 'edit_post', (int) $course->ID ) ? (int) $course->ID : 0;
 }
 
+/** Trash is an internal status. Keep the visibility of the stored pre-Trash status. */
+function cas_content_private_record( $post ) {
+	$statuses = 'trash' === $post->post_status ? get_post_meta( $post->ID, '_wp_trash_meta_status', false ) : array( $post->post_status );
+	return (bool) array_intersect( get_post_stati( array( 'private' => true ) ), $statuses );
+}
+
+/** Native lists and REST collections select rows before they ask about individual actions. */
+function cas_content_visibility_sql( $types ) {
+	global $wpdb;
+	$user_id = get_current_user_id();
+	if ( ! $types || ! cas_content_is_owner( $user_id ) ) { return ''; }
+	$restricted = array();
+	foreach ( $types as $type ) {
+		if ( ! user_can( $user_id, get_post_type_object( $type )->cap->read_private_posts ) ) { $restricted[] = $type; }
+	}
+	if ( ! $restricted ) { return ''; }
+	$private = array_values( get_post_stati( array( 'private' => true ) ) );
+	$types_sql = implode( ',', array_fill( 0, count( $restricted ), '%s' ) );
+	$status_sql = implode( ',', array_fill( 0, count( $private ), '%s' ) );
+	return $wpdb->prepare(
+		" AND NOT ({$wpdb->posts}.post_type IN ($types_sql) AND {$wpdb->posts}.post_author <> %d
+		AND ({$wpdb->posts}.post_status IN ($status_sql) OR ({$wpdb->posts}.post_status = 'trash' AND EXISTS (
+			SELECT 1 FROM {$wpdb->postmeta} cas_trash WHERE cas_trash.post_id = {$wpdb->posts}.ID
+			AND cas_trash.meta_key = '_wp_trash_meta_status' AND cas_trash.meta_value IN ($status_sql)))))",
+		array_merge( $restricted, array( $user_id ), $private, $private )
+	);
+}
+add_filter( 'posts_where', static function ( $where, $query ) {
+	$types = array( 'post', 'page' );
+	$requested = $query->get( 'post_type' );
+	if ( $requested && 'any' !== $requested ) { $types = array_intersect( $types, (array) $requested ); }
+	return $where . cas_content_visibility_sql( $types );
+}, 10, 2 );
+add_filter( 'wp_count_posts', static function ( $counts, $type, $perm ) {
+	if ( 'readable' !== $perm || ! in_array( $type, array( 'post', 'page' ), true ) ) { return $counts; }
+	$where = cas_content_visibility_sql( array( $type ) );
+	if ( '' === $where ) { return $counts; }
+	global $wpdb;
+	$counts = clone $counts;
+	$statuses = array_merge( array( 'trash' ), array_values( get_post_stati( array( 'private' => true ) ) ) );
+	$slots = implode( ',', array_fill( 0, count( $statuses ), '%s' ) );
+	$sql = $wpdb->prepare( "SELECT post_status, COUNT(*) AS total FROM {$wpdb->posts} WHERE post_type=%s AND post_status IN ($slots)", array_merge( array( $type ), $statuses ) );
+	$rows = $wpdb->get_results( $sql . $where . ' GROUP BY post_status', OBJECT_K );
+	foreach ( $statuses as $status ) { $counts->$status = (int) ( $rows[ $status ]->total ?? 0 ); }
+	return $counts;
+}, 10, 3 );
+
 /**
  * Object-level gate for the role. Other users are not affected.
  * A post type outside the allowlist is denied for every object cap, which covers the
@@ -319,6 +433,16 @@ function cas_content_map_meta_cap( $caps, $cap, $user_id, $args ) {
 	$post = $id > 0 ? get_post( $id ) : null;
 	if ( ! $post || ! cas_content_type_available( $post->post_type, $user_id ) || ( 'page' === $post->post_type && ! cas_content_plain_page( $post ) ) || ( 'edit_tutor_lesson' === $cap && 'lesson' !== $post->post_type ) ) {
 		return array( 'do_not_allow' );
+	}
+	if ( in_array( $post->post_type, array( 'post', 'page' ), true ) && (int) $post->post_author !== (int) $user_id
+		&& cas_content_is_owner( $user_id ) && cas_content_private_record( $post ) ) {
+		$type_caps = get_post_type_object( $post->post_type )->cap;
+		$caps[] = $type_caps->read_private_posts;
+		if ( in_array( $cap, array( 'delete_post', 'delete_page' ), true ) ) {
+			$caps[] = $type_caps->delete_private_posts;
+		} elseif ( ! in_array( $cap, array( 'read_post', 'read_page' ), true ) ) {
+			$caps[] = $type_caps->edit_private_posts;
+		}
 	}
 	if ( 'courses' === $post->post_type && 'read_post' !== $cap && (int) $post->post_author !== (int) $user_id && cas_content_is_owner( $user_id )
 		&& ! cas_content_primary_instructor_linked( $post ) ) {
@@ -392,6 +516,22 @@ foreach ( array_merge( CAS_CONTENT_POST_TYPES, array( 'page' ) ) as $type ) {
 		return $actions;
 	} );
 }
+foreach ( array( 'pre_trash_post', 'pre_untrash_post' ) as $hook ) {
+	add_filter( $hook, static function ( $result, $post ) {
+		if ( in_array( $post->post_type, array( 'post', 'page' ), true ) && cas_content_is_owner( get_current_user_id() )
+			&& cas_content_private_record( $post ) && ! current_user_can( 'delete_post', $post->ID ) ) {
+			return false;
+		}
+		return $result;
+	}, 10, 2 );
+}
+add_filter( 'wp_untrash_post_status', static function ( $status, $id, $previous ) {
+	if ( in_array( get_post_type( $id ), array( 'post', 'page' ), true ) && cas_content_is_owner( get_current_user_id() )
+		&& in_array( $previous, get_post_stati( array( 'private' => true ) ), true ) ) {
+		return $previous;
+	}
+	return $status;
+}, 10, 3 );
 add_filter( 'pre_delete_post', static function ( $result, $post ) {
 	return cas_content_trash_only( $post ) ? false : $result;
 }, 10, 2 );

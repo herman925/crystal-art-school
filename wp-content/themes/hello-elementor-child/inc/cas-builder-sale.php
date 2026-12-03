@@ -8,8 +8,13 @@ function cas_builder_sale_may_edit( $id ) {
 		&& ( current_user_can( 'manage_options' ) || (int) get_post_field( 'post_author', $id ) === get_current_user_id() || cas_content_is_owner( get_current_user_id() ) );
 }
 
+function cas_builder_sale_nonce_action( $id, $price, $legacy = false ) {
+	$prefix = $legacy ? 'cas-builder-sale-' : 'cas-builder-sale-v2-';
+	return $prefix . (int) $id . '-' . hash( 'sha256', wp_json_encode( $price ) );
+}
+
 function cas_builder_sale_version( $id, $price = null ) {
-	return wp_create_nonce( 'cas-builder-sale-' . (int) $id . '-' . hash( 'sha256', wp_json_encode( $price ?: cas_price_current( $id ) ) ) );
+	return wp_create_nonce( cas_builder_sale_nonce_action( $id, $price ?: cas_price_current( $id ) ) );
 }
 
 function cas_builder_sale_value( $id ) {
@@ -52,14 +57,24 @@ final class CAS_Builder_Sale {
 		}
 		$raw = $_POST['_cas_builder_sale'];
 		$control = is_string( $raw ) ? json_decode( wp_unslash( $raw ), true ) : null;
-		if ( ! is_array( $control ) || ! is_string( $control['version'] ?? null )
-			|| ! wp_verify_nonce( $control['version'], 'cas-builder-sale-' . $id . '-' . hash( 'sha256', wp_json_encode( $old ) ) ) ) {
+		$version = is_array( $control ) && is_string( $control['version'] ?? null ) ? $control['version'] : '';
+		$current_form = wp_verify_nonce( $version, cas_builder_sale_nonce_action( $id, $old ) );
+		if ( ! $current_form && ! wp_verify_nonce( $version, cas_builder_sale_nonce_action( $id, $old, true ) ) ) {
 			self::error( 'The saved price changed. Reload this course before saving again.' );
 		}
 		$amount = cas_price_clean( $control['amount'] ?? null );
 		if ( ! array_key_exists( 'amount', $control ) ) {
 			// Older forms cannot distinguish a blank native field from an entered zero.
 			$amount = '0.00' === $sale && '0.00' !== cas_price_sale_amount( $old ) ? '' : $sale;
+		}
+		if ( ( ! $current_form || ! isset( $control['amount'] ) ) && '0.00' === $amount ) {
+			if ( '1' === ( $control['on'] ?? null ) && '0.00' !== $old['sale'] ) {
+				self::error( 'Reload the course builder and enter zero explicitly to start a free sale.' );
+			}
+			if ( '0' === ( $control['on'] ?? null ) && '0.00' !== cas_price_sale_amount( $old ) ) {
+				if ( '' !== cas_price_sale_amount( $old ) ) { self::error( 'Reload the course builder to change the saved sale amount to zero.' ); }
+				$amount = ''; // An untouched pre-release form initialized its empty field to zero.
+			}
 		}
 		if ( null === $amount || ( $amount !== $sale && ! ( '' === $amount && '0.00' === $sale ) ) ) { self::error( 'The Sale Price is still updating. Try saving again.', 400 ); }
 		$new = cas_price_proposed( $regular, $amount, $control['on'] ?? null );
