@@ -90,7 +90,12 @@ editorial_check( (int) get_post_meta( $lesson, '_thumbnail_id', true ) === $cove
 // Exercise the historical order-item guard without creating a payable order.
 $wpdb->query( 'START TRANSACTION' );
 try {
-	editorial_check( 1 === $wpdb->insert( $wpdb->prefix . 'tutor_order_items', array( 'order_id' => 0, 'item_id' => $course, 'regular_price' => '10.00' ) ), 'Order fixture unavailable' );
+	editorial_check( 1 === $wpdb->insert( $wpdb->prefix . 'tutor_orders', array(
+		'user_id' => $student, 'order_type' => 'single', 'order_status' => 'completed', 'payment_status' => 'paid',
+		'subtotal_price' => 10, 'pre_tax_price' => 10, 'total_price' => 10, 'net_payment' => 10,
+		'created_at_gmt' => current_time( 'mysql', true ), 'created_by' => $admin, 'updated_by' => $admin,
+	) ), 'Synthetic order unavailable' );
+	editorial_check( 1 === $wpdb->insert( $wpdb->prefix . 'tutor_order_items', array( 'order_id' => $wpdb->insert_id, 'item_id' => $course, 'regular_price' => '10.00' ) ), 'Order fixture unavailable' );
 	editorial_check( ! current_user_can( 'delete_post', $course ), 'Course with order history may be trashed' );
 } finally {
 	$wpdb->query( 'ROLLBACK' );
