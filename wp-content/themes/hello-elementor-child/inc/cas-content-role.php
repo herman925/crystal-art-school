@@ -137,7 +137,7 @@ function cas_content_plain_page( $post ) {
 	return ! in_array( $post->ID, array_map( 'intval', $ids ), true )
 		&& ! in_array( preg_replace( '/__trashed(?:-[0-9]+)?$/', '', $post->post_name ), $routes, true )
 		&& ! get_page_template_slug( $post )
-		&& 'builder' !== get_post_meta( $post->ID, '_elementor_edit_mode', true )
+		&& ! get_post_meta( $post->ID, '_elementor_edit_mode', true )
 		&& ! preg_match( '/\[(?:cas_|tutor_|woocommerce_)/i', $post->post_content );
 }
 
