@@ -1,0 +1,33 @@
+{
+  "baseline": "a563a98793fb268274fefa2fa4b9798d710e9dea",
+  "environment": {
+    "active_plugins": {
+      "cas-bunny-uploader": "1.1.2",
+      "tutor": "4.1.3",
+      "tutor-pro": "4.1.3"
+    },
+    "child_version": "1.0.0",
+    "docroot": "~/domains/crystalau.com/public_html",
+    "parent_version": "3.4.9",
+    "stylesheet": "hello-elementor-child",
+    "template": "hello-elementor",
+    "wordpress": "7.1.5"
+  },
+  "tutor_dependencies": {
+    "wp-content/plugins/tutor/assets/js/lazy-chunks/tutor-course-builder-additional.js": "393ccd8a1e7ee70a081eedb563aa959117bb0ef0a01f9cbf7b30e674cc0c39f7",
+    "wp-content/plugins/tutor/assets/js/lazy-chunks/tutor-course-builder-curriculum.js": "b6dc9418ca5d3cadd50be52ef508887276788fab2bcc7a0276723a82b12fddf4",
+    "wp-content/plugins/tutor/assets/js/tutor-course-builder.js": "8c8aa545c0c65848cd3b9743307952efafdaa050f14ac736ad1ba2bb99e4fbe0",
+    "wp-content/plugins/tutor/classes/Lesson.php": "f66afd2ad2898a13e161ecb1bdb12a2585ac1999027097f15761d0146bc1c606",
+    "wp-content/plugins/tutor/includes/tutor-template-functions.php": "fe1d998e1e88e152835738e700c92cfd6ccb3a8d1918b4a786b4cca30c33ec9f",
+    "wp-content/plugins/tutor/restapi/REST_Course.php": "e80e23dc072842b06816df11fe3abd52b4134ed9f1769c7f45d2ccfe87bf92a0",
+    "wp-content/plugins/tutor/templates/ecommerce/cart.php": "085344733d7d4600cb5c0d0de89af8a731adb737f850fab9de372ee09f2a8eb2"
+  },
+  "tutor_patch_postimages": {
+    "wp-content/plugins/tutor/classes/Course.php": "8fea417a3670ee47be0b153f0e04b5703f500e55ab6504df573e1a1387283517",
+    "wp-content/plugins/tutor/classes/Earnings.php": "717786db162a9766dbfc433a8fbe1b35789681af160fbfe7e190c3047b912901",
+    "wp-content/plugins/tutor/classes/Utils.php": "c6e88307ccc5670928dd8c993925a577caf8ed612b3f85f7022bbf50ae2af484",
+    "wp-content/plugins/tutor/ecommerce/BillingController.php": "66423779151dbe5c62cf6a0b55e5856cc33c2c4e40c4c2d40566b8989fe12abd",
+    "wp-content/plugins/tutor/ecommerce/HooksHandler.php": "70b1ea8e4b2643308b8095f6221e11cac6ebd0198a1ae1e13556fbd6bce7c26e",
+    "wp-content/plugins/tutor/models/EnrollmentModel.php": "d42d5ba8466762e8b203e91c189c0f4d2119c40da25d79e5ffcabcb5abc8d83e"
+  }
+}
