@@ -474,7 +474,7 @@ function cas_builder_enable_editor( $course_id ) {
 			$this->course_id = (int) $course_id;
 		}
 		public function can_user_edit_course( $user_id, $course_id ) {
-			return (int) $course_id === $this->course_id && (int) $user_id === get_current_user_id() && cas_builder_can_edit_course( $course_id );
+			return (int) $course_id === $this->course_id && (int) $user_id === get_current_user_id() && cas_content_is_owner( $user_id ) && cas_builder_can_edit_course( $course_id );
 		}
 		public function can_user_manage( $content, $object_id, $user_id = 0, $allow_current_admin = true ) {
 			if ( ! in_array( $content, array( 'course', 'topic', 'lesson' ), true ) ) {

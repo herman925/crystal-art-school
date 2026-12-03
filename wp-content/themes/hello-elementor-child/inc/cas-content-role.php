@@ -232,7 +232,7 @@ function cas_content_author_lesson_course( $lesson_id, $user_id, $editor = false
  * Elementor library and system pages. Lesson edits require a valid course graph.
  */
 function cas_content_map_meta_cap( $caps, $cap, $user_id, $args ) {
-	if ( ! cas_content_is_user( $user_id ) ) {
+	if ( ! cas_content_is_user( $user_id ) || in_array( 'do_not_allow', $caps, true ) ) {
 		return $caps;
 	}
 	$object_caps = array( 'edit_post', 'edit_page', 'edit_tutor_lesson', 'delete_tutor_lesson', 'delete_post', 'delete_page', 'read_post', 'read_page', 'publish_post' );
@@ -251,12 +251,12 @@ function cas_content_map_meta_cap( $caps, $cap, $user_id, $args ) {
 		return array( 'do_not_allow' );
 	}
 	if ( in_array( $cap, array( 'delete_post', 'delete_tutor_lesson' ), true ) && cas_content_is_owner( $user_id ) ) {
-		if ( in_array( 'do_not_allow', $caps, true ) ) { return $caps; }
+		$trash_caps = array_merge( array( 'delete_posts' ), array_diff( $caps, array( 'delete_others_posts', 'delete_tutor_lesson' ) ) );
 		if ( 'lesson' === $post->post_type ) {
-			return cas_content_author_lesson_course( $id, $user_id, true, true ) && EMPTY_TRASH_DAYS ? array( CAS_CONTENT_CAP ) : array( 'do_not_allow' );
+			return cas_content_author_lesson_course( $id, $user_id, true, true ) && EMPTY_TRASH_DAYS ? $trash_caps : array( 'do_not_allow' );
 		}
 		if ( 'courses' === $post->post_type ) {
-			return user_can( $user_id, 'edit_post', $id ) && cas_content_course_can_trash( $id ) ? array( CAS_CONTENT_CAP ) : array( 'do_not_allow' );
+			return user_can( $user_id, 'edit_post', $id ) && cas_content_course_can_trash( $id ) ? $trash_caps : array( 'do_not_allow' );
 		}
 		if ( 'delete_tutor_lesson' === $cap ) {
 			return array( 'do_not_allow' );
@@ -264,7 +264,7 @@ function cas_content_map_meta_cap( $caps, $cap, $user_id, $args ) {
 	}
 	if ( 'delete_post' === $cap && ! in_array( $post->post_type, array( 'attachment', 'courses', 'lesson' ), true ) && cas_content_is_owner( $user_id ) ) {
 		foreach ( array_keys( $caps, 'delete_others_posts', true ) as $key ) {
-			$caps[ $key ] = CAS_CONTENT_CAP;
+			$caps[ $key ] = 'delete_posts';
 		}
 	}
 	if ( 'lesson' === $post->post_type && in_array( $cap, array( 'edit_post', 'edit_tutor_lesson' ), true ) ) {
@@ -329,7 +329,7 @@ function cas_content_user_has_cap( $allcaps, $caps, $args, $user ) {
 	if ( ! in_array( $cap, array( 'create_posts', 'edit_posts' ), true ) || ! cas_content_is_user( $user->ID ) ) {
 		return $allcaps;
 	}
-	if ( cas_content_request_targets_closed_type() ) {
+	if ( cas_content_request_targets_closed_type( $user->ID ) ) {
 		$allcaps[ $cap ] = false;
 	}
 	return $allcaps;
@@ -337,7 +337,8 @@ function cas_content_user_has_cap( $allcaps, $caps, $args, $user ) {
 add_filter( 'user_has_cap', 'cas_content_user_has_cap', 10, 4 );
 
 /** True when this request aims at a post type that is not on the allowlist, or at Elementor. */
-function cas_content_request_targets_closed_type() {
+function cas_content_request_targets_closed_type( $user_id = null ) {
+	$user_id = $user_id ?? get_current_user_id();
 	$types = array();
 	if ( isset( $_REQUEST['post_type'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$types[] = sanitize_key( wp_unslash( $_REQUEST['post_type'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -348,7 +349,7 @@ function cas_content_request_targets_closed_type() {
 		$action = sanitize_key( wp_unslash( $_REQUEST['action'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( false !== strpos( $action, 'elementor' ) ) {
 			// Owner-only blog exception (cas-content-elementor-blog.php). Any other Elementor request stays closed.
-			return $is_rest || ! ( function_exists( 'cas_elementor_blog_allows_request' ) && cas_elementor_blog_allows_request() );
+			return $is_rest || $user_id !== get_current_user_id() || ! ( function_exists( 'cas_elementor_blog_allows_request' ) && cas_elementor_blog_allows_request() );
 		}
 	}
 	if ( preg_match( '#/wp-json/wp/v2/([a-z0-9_-]+)|[?&]rest_route=/wp/v2/([a-z0-9_-]+)#', isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '', $m ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
@@ -360,7 +361,7 @@ function cas_content_request_targets_closed_type() {
 		}
 	}
 	foreach ( $types as $type ) {
-		if ( ! cas_content_type_available( $type, get_current_user_id() ) ) {
+		if ( ! cas_content_type_available( $type, $user_id ) ) {
 			return true;
 		}
 	}

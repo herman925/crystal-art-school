@@ -35,10 +35,12 @@ function editorial_record( $type, $author, $status = 'draft', $parent = 0, $body
 $student = editorial_user( 'subscriber' );
 $staff   = editorial_user( CAS_CONTENT_ROLE );
 $roles_before = get_option( $wpdb->prefix . 'user_roles' );
+$sticky_before = get_option( 'sticky_posts' );
 foreach ( array_merge( CAS_CONTENT_POST_TYPES, array( 'page' ) ) as $type ) {
 	if ( in_array( $type, array( 'attachment', 'lesson', 'courses' ), true ) ) { continue; }
 	foreach ( array( 'draft' => $student, 'publish' => $admin ) as $status => $author ) {
 		$id = editorial_record( $type, $author, $status );
+		if ( 'post' === $type ) { update_post_meta( $id, '_wp_page_template', 'elementor_canvas' ); }
 		foreach ( array( 0, $staff, $student ) as $actor ) {
 			wp_set_current_user( $actor );
 			editorial_check( ! current_user_can( 'edit_post', $id ) && ! current_user_can( 'delete_post', $id ), "$type foreign row available to account $actor" );
@@ -58,6 +60,7 @@ foreach ( array_merge( CAS_CONTENT_POST_TYPES, array( 'page' ) ) as $type ) {
 		clean_post_cache( $id );
 		$post = get_post( $id );
 		editorial_check( $id === $result && 'publish' === $post->post_status && 'Saved ' . $run === $post->post_title && (int) $post->post_author === (int) $author, "$type native save/reopen" );
+		if ( 'post' === $type ) { editorial_check( 'elementor_canvas' === get_post_meta( $id, '_wp_page_template', true ), 'Post template changed' ); }
 		if ( 'cas_free_video' === $type ) {
 			editorial_check( 'shorts' === get_post_meta( $id, CAS_FV_META_SECTION, true ) && $_POST['cas_free_video_url'] === get_post_meta( $id, CAS_FV_META_URL, true ), 'Film fields did not persist' );
 		}
@@ -126,4 +129,5 @@ foreach ( array( 0, $student, $staff ) as $actor ) {
 wp_set_current_user( $admin );
 editorial_check( current_user_can( 'edit_post', $wrapper ) && current_user_can( 'edit_post', $template ), 'Admin lost native access' );
 editorial_check( $roles_before === get_option( $wpdb->prefix . 'user_roles' ), 'Stored roles changed' );
+editorial_check( $sticky_before === get_option( 'sticky_posts' ), 'Sticky selection changed' );
 echo "PASS Tutor course/lesson Trash and Restore, media retention, enrollment, protected records, administrator and stored roles\n";
