@@ -31,3 +31,11 @@
 @media(max-width:480px) { .cas-image-edit-row { grid-template-columns: minmax(80px,1fr) 130px; gap: 10px; } .cas-crop-dialog { padding: 16px; } .cas-slide-tabs [role=tab] { padding: 10px 16px; } }
 
 .cas-hero-image-slot[data-frame-shape=promo] .cas-hero-image-preview, .cas-crop-viewport[data-shape=promo] { border-radius: 0 0 54px 0; }
+
+.cas-crop-dialog:modal { overscroll-behavior: contain; }
+.cas-crop-dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
+.cas-crop-dialog .cas-crop-footer { flex-wrap: wrap; }
+.cas-crop-viewport[data-shape="course-gallery"] { aspect-ratio: var(--cas-crop-ratio, 3 / 2); border-radius: 0 0 54px 0; }
+.cas-crop-viewport[data-shape="course-home"] { aspect-ratio: 16 / 9; border-radius: 0; }
+#tutor-course-builder [data-cy="form-field-wrapper"]:has(input[name="_cas_course_frames_form"]) { display: none; }
+#tutor-course-builder .cas-course-reposition { align-self: start; margin-top: 8px; }

@@ -12,6 +12,7 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+require_once __DIR__ . '/cas-course-frames.php';
 
 /**
  * Tutor stores benefits, audience and materials as newline-separated text.
@@ -186,9 +187,14 @@ add_action( 'tutor_course_builder_footer', function () {
 				: 'Clicking this photograph\'s thumbnail displays it as the large gallery image. Upload an original photograph, not a small thumbnail. Save with Update.' ),
 		);
 	}
+	$fields[] = array( 'name' => CAS_COURSE_FRAMES_FORM, 'type' => 'text', 'defaultValue' => cas_course_frames_form_value( $id ) );
 	$dir = get_stylesheet_directory();
+	$uri = get_stylesheet_directory_uri();
+	wp_enqueue_style( 'cas-content-images', $uri . '/css/cas-content-images.css', array(), filemtime( $dir . '/css/cas-content-images.css' ) );
+	wp_enqueue_script( 'cas-image-frame-editor', $uri . '/js/cas-image-frame-editor.js', array(), filemtime( $dir . '/js/cas-image-frame-editor.js' ), true );
 	wp_enqueue_script( 'cas-course-builder-photos', get_stylesheet_directory_uri() . '/js/cas-course-builder-photos.js', array( 'tutor-course-builder' ), filemtime( $dir . '/js/cas-course-builder-photos.js' ), true );
 	wp_localize_script( 'cas-course-builder-photos', 'casCoursePhotoFields', $fields );
+	wp_enqueue_script( 'cas-course-frame-controls', $uri . '/js/cas-course-frame-controls.js', array( 'cas-course-builder-photos', 'cas-image-frame-editor' ), filemtime( $dir . '/js/cas-course-frame-controls.js' ), true );
 	$lesson_fields = array();
 	foreach ( cas_course_lesson_fields() as $key => $field ) { $lesson_fields[] = array_merge( array( 'name' => $key ), $field ); }
 	wp_localize_script( 'cas-course-builder-photos', 'casCourseLessonFields', $lesson_fields );
@@ -212,6 +218,7 @@ add_filter( 'tutor_course_details_response', function ( $data ) {
 		$id = (int) get_post_meta( (int) $data['ID'], $key, true );
 		$data[ $key ] = array( 'id' => $id, 'url' => $id ? (string) wp_get_attachment_image_url( $id, 'large' ) : '' );
 	}
+	$data[ CAS_COURSE_FRAMES_FORM ] = cas_course_frames_form_value( (int) $data['ID'] );
 	return $data;
 } );
 
@@ -250,19 +257,23 @@ add_filter( 'tutor_is_error_before_course_update', function ( $error, $params ) 
 	$ids = cas_course_builder_photo_ids( $params );
 	if ( is_wp_error( $ids ) ) { return $ids; }
 	$source = cas_home_course_source_param( $params );
-	return is_wp_error( $source ) ? $source : $error;
+	if ( is_wp_error( $source ) ) { return $source; }
+	$frames = cas_course_frames_param( $params );
+	return is_wp_error( $frames ) ? $frames : $error;
 }, 10, 2 );
 
 add_action( 'tutor_after_prepare_update_post_meta', function ( $id, $params ) {
 	if ( 'courses' !== get_post_type( $id ) || ! current_user_can( 'edit_post', $id )
 		|| ! function_exists( 'cas_builder_nonce_valid' ) || ! cas_builder_nonce_valid() ) { return; }
 	$ids = cas_course_builder_photo_ids( $params );
-	if ( is_wp_error( $ids ) || is_wp_error( cas_home_course_source_param( $params ) ) ) { return; }
+	$frames = cas_course_frames_param( $params );
+	if ( is_wp_error( $ids ) || is_wp_error( $frames ) || is_wp_error( cas_home_course_source_param( $params ) ) ) { return; }
 	foreach ( $ids as $key => $attachment ) {
 		if ( $attachment ) { update_post_meta( $id, $key, $attachment ); }
 		else { delete_post_meta( $id, $key ); }
 	}
 	cas_save_home_course_source( $id, $params, $ids );
+	cas_save_course_frames( $id, $frames );
 	if ( isset( $params['_cas_course_tag'] ) ) { update_post_meta( $id, '_cas_course_tag', sanitize_text_field( wp_unslash( $params['_cas_course_tag'] ) ) ); }
 }, 10, 2 );
 
@@ -330,7 +341,7 @@ function cas_course_photos( $course_id ) {
 		$thumb = (int) get_post_thumbnail_id( $course_id );
 
 		if ( $thumb && wp_attachment_is_image( $thumb ) ) {
-			$ids = [ '_cas_course_photo_large' => $thumb ] + $ids;
+			$ids = [ 'featured' => $thumb ] + $ids;
 		}
 	}
 	if ( ! $has_set ) {
@@ -340,7 +351,7 @@ function cas_course_photos( $course_id ) {
 		}
 	}
 
-	return array_values( $ids );
+	return $ids;
 }
 
 /**
@@ -486,6 +497,11 @@ function cas_render_course_single() {
 				   with object-fit: cover — so a picture of any shape lands in its slot
 				   rather than moving what is under it. */
 				$shots = cas_course_photos( $id );
+				$first_slot = array_key_first( $shots );
+				$first = $shots ? reset( $shots ) : 0;
+				$frame_style = static function ( $slot, $att ) use ( $id ) {
+					return isset( cas_course_photo_fields()[ $slot ] ) ? cas_image_frame_values_style( cas_image_frame_values( cas_course_frame_read( $id, $slot, $att ) ) ) : '';
+				};
 				$sizes = [
 					'hero'  => '(max-width: 900px) 100vw, 446px',
 					'thumb' => '(max-width: 900px) 18vw, 80px',
@@ -495,11 +511,12 @@ function cas_render_course_single() {
 					<?php
 					if ( $shots ) {
 						echo wp_get_attachment_image( // phpcs:ignore WordPress.Security.EscapeOutput -- escapes its own attributes.
-							$shots[0],
+							$first,
 							'large',
 							false,
 							[
 								'id'            => 'co-cover',
+								'style'         => $frame_style( $first_slot, $first ),
 								'sizes'         => $sizes['hero'],
 								'alt'           => get_the_title( $id ),
 								'fetchpriority' => 'high',
@@ -522,12 +539,13 @@ function cas_render_course_single() {
 				if ( count( $shots ) > 1 ) :
 					?>
 					<div class="co-thumbs" id="co-thumbs" style="grid-template-columns:repeat(5,1fr)">
-						<?php foreach ( $shots as $i => $att ) : ?>
+						<?php $i = 0; foreach ( $shots as $slot => $att ) : ?>
 							<button class="co-thumb<?php echo 0 === $i ? ' is-active' : ''; ?>" type="button"
 								aria-pressed="<?php echo 0 === $i ? 'true' : 'false'; ?>"
 								aria-controls="co-cover"
 								aria-label="<?php echo esc_attr( sprintf( 'Show photograph %d of %d', $i + 1, count( $shots ) ) ); ?>"
 								data-full="<?php echo esc_url( (string) wp_get_attachment_image_url( $att, 'large' ) ); ?>"
+								data-frame="<?php echo esc_attr( $frame_style( $slot, $att ) ); ?>"
 								data-srcset="<?php echo esc_attr( (string) wp_get_attachment_image_srcset( $att, 'large' ) ); ?>"
 								data-alt="<?php echo esc_attr( 0 === $i ? get_the_title( $id ) : sprintf( '%s — photograph %d', get_the_title( $id ), $i + 1 ) ); ?>">
 								<?php
@@ -544,7 +562,7 @@ function cas_render_course_single() {
 								);
 								?>
 							</button>
-						<?php endforeach; ?>
+						<?php ++$i; endforeach; ?>
 					</div>
 				<?php endif; ?>
 				<?php if ( ! cas_course_photo_set( $id ) && $shots ) : ?><p class="co-thumbs-note course-terms-note">These are the lesson cover photographs, standing in until the course photographs are supplied.</p><?php endif; ?>
@@ -880,6 +898,7 @@ function cas_save_course_photos( $post_id ) {
 		else { delete_post_meta( $post_id, $key ); }
 	}
 	cas_save_home_course_source( $post_id, $_POST, $override );
+	cas_save_course_frames( $post_id, null );
 }
 add_action( 'save_post_courses', 'cas_save_course_photos' );
 

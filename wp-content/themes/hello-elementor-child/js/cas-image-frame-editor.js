@@ -35,11 +35,11 @@
   };
   document.querySelectorAll('.cas-hero-image-slot').forEach(window.casRefreshImageFrame);
 
-  let dialog, slot, state, loaded = false;
+  let dialog, state, settings, loaded = false;
   function createDialog() {
     dialog = document.createElement('dialog'); dialog.className = 'cas-crop-dialog';
     dialog.setAttribute('aria-labelledby', 'cas-crop-title');
-    dialog.innerHTML = `<h2 id="cas-crop-title">Reposition Image</h2><p>Drag the picture or adjust the controls. The shape matches its Home slot. Changes are applied when you save this editing form.</p><div class="cas-crop-mat"><div class="cas-crop-viewport"><img alt="" draggable="false"></div></div><div class="cas-crop-controls"><label for="cas-crop-x">Horizontal</label><input id="cas-crop-x" type="range" min="0" max="100" step="0.1"><output for="cas-crop-x"></output><label for="cas-crop-y">Vertical</label><input id="cas-crop-y" type="range" min="0" max="100" step="0.1"><output for="cas-crop-y"></output><label for="cas-crop-zoom">Zoom</label><input id="cas-crop-zoom" type="range" min="1" max="3" step="0.01"><output for="cas-crop-zoom"></output></div><p role="status" data-crop-status></p><div class="cas-crop-footer"><button type="button" class="button" data-crop-cancel>Cancel</button><button type="button" class="button button-primary" data-crop-use>Use This Crop</button></div>`;
+    dialog.innerHTML = `<h2 id="cas-crop-title">Reposition Image</h2><p data-crop-help></p><div class="cas-crop-mat"><div class="cas-crop-viewport"><img alt="" draggable="false"></div></div><div class="cas-crop-controls"><label for="cas-crop-x">Horizontal</label><input id="cas-crop-x" autofocus type="range" min="0" max="100" step="0.1"><output for="cas-crop-x"></output><label for="cas-crop-y">Vertical</label><input id="cas-crop-y" type="range" min="0" max="100" step="0.1"><output for="cas-crop-y"></output><label for="cas-crop-zoom">Zoom</label><input id="cas-crop-zoom" type="range" min="1" max="3" step="0.01"><output for="cas-crop-zoom"></output></div><p role="status" data-crop-status></p><div class="cas-crop-footer"><button type="button" class="button" data-crop-reset hidden>Reset</button><button type="button" class="button" data-crop-cancel>Cancel</button><button type="button" class="button button-primary" data-crop-use>Use This Crop</button></div>`;
     document.body.append(dialog);
     const image = dialog.querySelector('img'), viewport = dialog.querySelector('.cas-crop-viewport');
     const status = dialog.querySelector('[data-crop-status]'), use = dialog.querySelector('[data-crop-use]');
@@ -72,29 +72,43 @@
     viewport.addEventListener('pointerup', stop); viewport.addEventListener('pointercancel', stop); viewport.addEventListener('lostpointercapture', stop);
     dialog.addEventListener('close', stop);
     dialog.querySelector('[data-crop-cancel]').addEventListener('click', () => dialog.close());
+    dialog.querySelector('[data-crop-reset]').addEventListener('click', () => { state = {x: 50, y: 50, zoom: 1}; update(); });
     use.addEventListener('click', () => {
       if (!loaded) return;
-      const url = effectiveURL(slot).split('#')[0];
-      slot.querySelector('input[type=hidden]').value = `${url}#cas-crop=${state.x.toFixed(2)},${state.y.toFixed(2)},${state.zoom.toFixed(2)}`;
-      window.casRefreshImageFrame(slot);
+      settings.commit({...state});
       dialog.close();
     });
     dialog.updateCrop = update;
   }
-  document.addEventListener('click', event => {
-    const button = event.target.closest('.cas-image-reposition');
-    if (!button) return;
-    slot = button.closest('.cas-hero-image-slot');
+  window.casOpenImageFrame = options => {
     if (!dialog) createDialog();
-    const url = effectiveURL(slot);
-    state = parse(url, (effectiveURL(slot).split('#')[0] === slot.dataset.casFallback ? +slot.dataset.frameY || 50 : 50)); loaded = false;
+    if (dialog.open) return;
+    settings = options;
+    state = {...options.frame}; loaded = false;
+    dialog.querySelector('[data-crop-help]').textContent = options.help;
+    dialog.querySelector('[data-crop-reset]').hidden = !options.reset;
     dialog.querySelector('[data-crop-use]').disabled = true;
     dialog.querySelector('[data-crop-status]').textContent = 'Loading image…';
-    dialog.querySelector('.cas-crop-viewport').dataset.shape = slot.dataset.frameShape;
-    dialog.querySelector('img').src = url.split('#')[0];
+    const viewport = dialog.querySelector('.cas-crop-viewport');
+    viewport.dataset.shape = options.shape;
+    if (options.ratio) viewport.style.setProperty('--cas-crop-ratio', options.ratio);
+    else viewport.style.removeProperty('--cas-crop-ratio');
+    dialog.querySelector('img').src = options.url;
     dialog.updateCrop(); dialog.showModal();
     if (dialog.querySelector('img').complete && dialog.querySelector('img').naturalWidth) {
       loaded = true; dialog.querySelector('[data-crop-use]').disabled = false; dialog.querySelector('[data-crop-status]').textContent = '';
     }
+  };
+  document.addEventListener('click', event => {
+    const slot = event.target.closest('.cas-image-reposition')?.closest('.cas-hero-image-slot');
+    if (!slot) return;
+    const value = effectiveURL(slot), url = value.split('#')[0];
+    window.casOpenImageFrame({url, shape: slot.dataset.frameShape,
+      frame: parse(value, url === slot.dataset.casFallback ? +slot.dataset.frameY || 50 : 50),
+      help: 'Drag the picture or adjust the controls. The shape matches its Home slot. Changes are applied when you save this editing form.',
+      commit: ({x, y, zoom}) => {
+        slot.querySelector('input[type=hidden]').value = `${url}#cas-crop=${x.toFixed(2)},${y.toFixed(2)},${zoom.toFixed(2)}`;
+        window.casRefreshImageFrame(slot);
+      }});
   });
 })();

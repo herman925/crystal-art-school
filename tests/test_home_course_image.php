@@ -21,6 +21,17 @@ function wp_unslash($v){return is_string($v)?stripslashes($v):$v;}
 function get_post_thumbnail_id($id){return 901;}
 function get_the_title($id){return 'Synthetic course';}
 function get_permalink($id){return '/course/'.$id;}
+function wp_json_encode($v){return json_encode($v);}
+function wp_parse_url($url,$component){return parse_url($url,$component);}
+function wp_get_attachment_url($id){return '/original/'.$id.'.jpg';}
+class WP_HTML_Tag_Processor {
+    private $style='';
+    public function __construct(private string $html){}
+    public function next_tag($tag){return str_starts_with($this->html,'<img ');}
+    public function get_attribute($name){return $this->style;}
+    public function set_attribute($name,$value){$this->style=esc_attr($value);}
+    public function get_updated_html(){return str_replace('<img ', '<img style="'.$this->style.'" ', $this->html);}
+}
 function esc_html($s){return htmlspecialchars((string)$s,ENT_QUOTES);}
 function esc_attr($s){return esc_html($s);}
 function esc_url($s){return esc_html($s);}
@@ -67,3 +78,46 @@ $save(34,['_cas_home_course_source'=>'custom','_cas_home_course_image'=>null]);a
 unset($meta[34]['_cas_home_course_source']);$meta[34]['_cas_home_course_image']=20;assert(cas_home_course_image_source(34)==='custom','old explicit custom choice is preserved');
 $events=[];cas_home_course_image_changed(1,34,'_cas_home_course_image');assert($events===[['litespeed_purge_url',['https://example.test/']]]);cas_home_course_image_changed(1,34,'unrelated');assert(count($events)===1);
 echo "PASS five gallery sources, custom/legacy choices, slot replacement, native save/reload/remove, cover/gallery isolation and image guards\n";
+
+$key = '_cas_course_photo_large';
+$slot2 = '_cas_course_photo_1';
+$meta[34] = [$key=>10,$slot2=>10,'_cas_home_course_source'=>'gallery_1','_cas_home_course_image'=>20];
+$postFrames = [CAS_COURSE_FRAMES_FORM => base64_encode(wp_json_encode([
+    $key => ['url'=>'/image/10.jpg','source'=>'','crop'=>'40,20,1.3'],
+    $slot2 => ['url'=>'/original/10.jpg','source'=>'','crop'=>'1,90,1.15'],
+    'home' => ['url'=>'/image/10.jpg','source'=>'gallery_1','crop'=>'75,20,2'],
+]))];
+$validate=$hooks['tutor_is_error_before_course_update'][0];
+assert($validate(false,$postFrames)===false);
+$save(34,$postFrames);
+assert($meta[34][$key.'_frame']==='10::40,20,1.3');
+assert($meta[34][$slot2.'_frame']==='10::1,90,1.15');
+assert($meta[34][CAS_COURSE_HOME_FRAME]==='10:gallery_1:75,20,2');
+$reload=($hooks['tutor_course_details_response'][0])(['ID'=>34]);
+assert(json_decode(base64_decode($reload[CAS_COURSE_FRAMES_FORM]),true)['home']===['id'=>10,'url'=>'/image/10.jpg','source'=>'gallery_1','crop'=>'75,20,2']);
+assert($reload[$key]===['id'=>10,'url'=>'/image/10.jpg']);
+$html=cas_home_course_card(34,0);
+assert(preg_match('~class="cc-cover"[^>]*><img src="/image/901.jpg"~',$html));
+assert(preg_match('~class="cc-photo"[^>]*>\s*<img style="[^"]*object-position:75% 20%;scale:2;~',$html));
+$before=$meta;
+foreach(['bad','[]','{"home":{"url":"/image/10.jpg","crop":"50,50,4","source":"gallery_1"}}'] as $bad){
+    $params=[CAS_COURSE_FRAMES_FORM=>base64_encode($bad),$key=>20];
+    assert(is_wp_error($validate(false,$params))); $save(34,$params); assert($meta===$before);
+}
+$nonce=false;$save(34,[CAS_COURSE_FRAMES_FORM=>base64_encode('{}')]);assert($meta===$before);$nonce=true;
+$allowed=false;$save(34,[CAS_COURSE_FRAMES_FORM=>base64_encode('{}')]);assert($meta===$before);$allowed=true;
+$save(34,[$key=>20]+$postFrames);
+assert(!isset($meta[34][$key.'_frame']) && !isset($meta[34][CAS_COURSE_HOME_FRAME]));
+assert($meta[34][$slot2.'_frame']==='10::1,90,1.15');
+$save(34,['_cas_home_course_source'=>'custom',CAS_COURSE_FRAMES_FORM=>base64_encode(wp_json_encode([
+    'home'=>['url'=>'/original/20.jpg','source'=>'custom','crop'=>'5,6,1.5'],
+]))]);
+assert($meta[34][CAS_COURSE_HOME_FRAME]==='20:custom:5,6,1.5');
+$save(34,['_cas_home_course_source'=>'gallery_1']);
+assert(!isset($meta[34][CAS_COURSE_HOME_FRAME])); // same file, different source
+$save(34,['_cas_home_course_source'=>'gallery_1']+$postFrames);
+assert(!isset($meta[34][CAS_COURSE_HOME_FRAME])); // stale preview cannot be applied to new image
+$save(34,[CAS_COURSE_FRAMES_FORM=>base64_encode('{}')]);
+assert(!isset($meta[34][$slot2.'_frame']));
+$events=[];cas_home_course_image_changed(1,34,CAS_COURSE_HOME_FRAME);assert(count($events)===1);
+echo "PASS independent frame save/readback, validation, reset, identity, permissions and Home-only rendering\n";
