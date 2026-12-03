@@ -278,6 +278,13 @@ require_once get_stylesheet_directory() . '/inc/cas-contact.php';
 
 require_once get_stylesheet_directory() . '/inc/cas-gallery.php';
 
+/* Artwork is published immediately or saved as a draft; it is never scheduled.
+   Guarded on purpose: deploying this line before the file, or rolling the file back
+   before this line, must leave the rest of the theme working rather than fatal it. */
+if ( is_readable( get_stylesheet_directory() . '/inc/cas-artwork-publishing.php' ) ) {
+	require_once get_stylesheet_directory() . '/inc/cas-artwork-publishing.php';
+}
+
 /* The two catalogue rails share a mobile drawer; the controls themselves stay native. */
 add_action( 'wp_enqueue_scripts', function () {
 	$post = get_post();

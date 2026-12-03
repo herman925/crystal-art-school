@@ -9,6 +9,10 @@ defined( 'ABSPATH' ) || exit;
 
 const CAS_ARTWORK_POST_TYPE    = 'cas_artwork';
 const CAS_ARTWORK_META_PRICE   = '_cas_artwork_price';
+const CAS_ARTWORK_META_SALE_PRICE = '_cas_artwork_sale_price';
+const CAS_ARTWORK_META_ON_SALE    = '_cas_artwork_on_sale';
+const CAS_ARTWORK_PRICE_ERROR     = 'Enter a regular price from £0 to £999,999.99, with at most two decimal places, or leave it blank when not on sale.';
+const CAS_ARTWORK_SALE_ERROR      = 'Enter a sale price from £0.01 to £999,999.99, with at most two decimal places. When On sale is checked, it must be below the regular price.';
 const CAS_ARTWORK_META_ETSY    = '_cas_artwork_etsy_url';
 const CAS_ARTWORK_META_STOCK   = '_cas_artwork_stock';
 const CAS_ARTWORK_META_MEDIUM  = '_cas_artwork_medium';
@@ -82,7 +86,7 @@ function cas_register_artwork_meta() {
 			'type'              => 'string',
 			'single'            => true,
 			'show_in_rest'      => false,
-			'sanitize_callback' => 'cas_sanitize_artwork_price',
+			'sanitize_callback' => 'cas_clean_artwork_price',
 			'auth_callback'     => $can_edit,
 		)
 	);
@@ -122,6 +126,15 @@ function cas_register_artwork_meta() {
 			'auth_callback'     => $can_edit,
 		)
 	);
+	foreach ( array( CAS_ARTWORK_META_SALE_PRICE => 'cas_clean_artwork_sale_price', CAS_ARTWORK_META_ON_SALE => 'cas_sanitize_artwork_on_sale' ) as $key => $callback ) {
+		register_post_meta( CAS_ARTWORK_POST_TYPE, $key, array(
+			'type'              => 'string',
+			'single'            => true,
+			'show_in_rest'      => false,
+			'sanitize_callback' => $callback,
+			'auth_callback'     => $can_edit,
+		) );
+	}
 	foreach ( array( CAS_ARTWORK_META_TYPE, CAS_ARTWORK_META_SIZE ) as $key ) {
 		register_post_meta(
 			CAS_ARTWORK_POST_TYPE,
@@ -138,25 +151,24 @@ function cas_register_artwork_meta() {
 }
 add_action( 'init', 'cas_register_artwork_meta' );
 
-/**
- * An empty price stays empty, and the card then omits the price line. Printing a
- * stray zero over a real painting is worse than printing nothing.
- */
-function cas_sanitize_artwork_price( $value ) {
-	$value = trim( (string) $value );
+/** GBP, up to six whole digits and two decimal places. Null is invalid, not blank. */
+function cas_clean_artwork_price( $value ) {
+	if ( ! is_string( $value ) && ! is_int( $value ) && ! is_float( $value ) ) {
+		return null;
+	}
+	// Match cas-artwork-sale.js: ignore ASCII space and U+0009–U+000D only.
+	$value = trim( (string) $value, " \x09\x0A\x0B\x0C\x0D" );
 	if ( '' === $value ) {
 		return '';
 	}
-	$value = preg_replace( '/[^0-9.]/', '', $value );
-	if ( '' === $value || ! is_numeric( $value ) ) {
-		return '';
+	if ( ! preg_match( '/^[0-9]{1,6}(?:\.[0-9]{1,2})?$/D', $value ) ) {
+		return null;
 	}
-	// A trailing ".00" is noise beside a marker-set price, so whole pounds print whole.
-	$number = (float) $value;
-	if ( floor( $number ) === $number ) {
-		return (string) (int) $number;
-	}
-	return rtrim( rtrim( number_format( $number, 2, '.', '' ), '0' ), '.' );
+	// Format the exact decimal string; there is no rounding or integer cast.
+	list( $pounds, $pence ) = array_pad( explode( '.', $value, 2 ), 2, '' );
+	$pounds = ltrim( $pounds, '0' ) ?: '0';
+	$pence  = rtrim( $pence, '0' );
+	return '' === $pence ? $pounds : $pounds . '.' . $pence;
 }
 
 /**
@@ -169,6 +181,30 @@ function cas_sanitize_artwork_etsy_url( $value ) {
 		return '';
 	}
 	return esc_url_raw( $value, array( 'http', 'https' ) );
+}
+
+/** A blank sale price can be cleared while off; a zero sale is never valid. */
+function cas_clean_artwork_sale_price( $value ) {
+	$price = cas_clean_artwork_price( $value );
+	return '0' === $price ? null : $price;
+}
+
+function cas_sanitize_artwork_on_sale( $value ) {
+	return '1' === $value ? '1' : '0';
+}
+
+function cas_artwork_is_discount( $sale, $regular ) {
+	return null !== $sale && '' !== $sale
+		&& is_numeric( $regular ) && is_finite( (float) $regular ) && (float) $sale < (float) $regular;
+}
+
+/** A sale is effective only while the saved amount is a valid discount. */
+function cas_artwork_public_price( $post_id ) {
+	$regular = get_post_meta( $post_id, CAS_ARTWORK_META_PRICE, true );
+	$sale = '1' === get_post_meta( $post_id, CAS_ARTWORK_META_ON_SALE, true )
+		? cas_clean_artwork_sale_price( get_post_meta( $post_id, CAS_ARTWORK_META_SALE_PRICE, true ) ) : '';
+	$on_sale = cas_artwork_is_discount( $sale, $regular );
+	return array( $on_sale ? $sale : $regular, $on_sale );
 }
 
 function cas_sanitize_artwork_stock( $value ) {
@@ -201,26 +237,140 @@ function cas_add_artwork_meta_box() {
 }
 add_action( 'add_meta_boxes', 'cas_add_artwork_meta_box' );
 
+add_action( 'enqueue_block_editor_assets', static function () {
+	$screen = get_current_screen();
+	if ( ! $screen || CAS_ARTWORK_POST_TYPE !== $screen->post_type ) {
+		return;
+	}
+	$script = '/js/cas-artwork-sale.js';
+	$path = get_stylesheet_directory() . $script;
+	if ( is_readable( $path ) ) {
+		wp_enqueue_script( 'cas-artwork-sale', get_stylesheet_directory_uri() . $script, array( 'wp-hooks', 'wp-data', 'wp-notices' ), filemtime( $path ), true );
+	}
+} );
+
+/** Recognize literal positive decimals, without using a float to store or format them. */
+function cas_artwork_size_is_decimal( $value ) {
+	return 1 === preg_match( '/\A(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)\z/', $value )
+		&& is_finite( (float) $value ) && (float) $value > 0;
+}
+
+/** Split only unambiguous cm pairs. All other stored strings stay as supplied. */
+function cas_artwork_size_parts( $size ) {
+	if ( preg_match( '/\A\s*([0-9.]+)\s*[xX×]\s*([0-9.]+)\s*cm\s*\z/ui', $size, $parts )
+		&& cas_artwork_size_is_decimal( $parts[1] ) && cas_artwork_size_is_decimal( $parts[2] ) ) {
+		return array( $parts[1], $parts[2] );
+	}
+	return null;
+}
+
+function cas_render_artwork_size_fields( $size ) {
+	$parts = cas_artwork_size_parts( $size );
+	$legacy = '' !== $size && null === $parts;
+	?>
+	<fieldset id="cas-artwork-size-fields">
+		<legend><strong>Size</strong> (optional)</legend>
+		<?php if ( $legacy ) : ?>
+			<p class="cas-artwork-size-legacy">Saved size: <strong><?php echo esc_html( $size ); ?></strong></p>
+		<?php endif; ?>
+		<p class="description" id="cas-artwork-size-help"><?php echo $legacy
+			? 'Leave both boxes empty to keep the saved size, or enter both measurements in cm to replace it.'
+			: 'Enter both measurements in cm, using a decimal point if needed, or leave both empty.'; ?></p>
+		<div class="cas-artwork-size-row">
+			<div class="cas-artwork-size-width">
+				<label for="cas-artwork-width">Width</label>
+				<input type="number" id="cas-artwork-width" name="cas_artwork_width" step="any" min="0" inputmode="decimal"
+					aria-describedby="cas-artwork-size-help" value="<?php echo esc_attr( $parts[0] ?? '' ); ?>">
+			</div>
+			<span class="cas-artwork-size-times" aria-hidden="true">&times;</span>
+			<div class="cas-artwork-size-height">
+				<label for="cas-artwork-height">Height</label>
+				<input type="number" id="cas-artwork-height" name="cas_artwork_height" step="any" min="0" inputmode="decimal"
+					aria-describedby="cas-artwork-size-help" value="<?php echo esc_attr( $parts[1] ?? '' ); ?>">
+			</div>
+			<span class="cas-artwork-size-unit" aria-hidden="true">cm</span>
+		</div>
+		<input type="hidden" name="cas_artwork_size_clear" value="">
+		<p id="cas-artwork-size-error" role="status"></p>
+	</fieldset>
+	<?php
+}
+
+/** Run only behind the Sale details save's existing nonce and capability checks. */
+function cas_save_artwork_size( $post_id ) {
+	if ( ! isset( $_POST['cas_artwork_width'], $_POST['cas_artwork_height'] )
+		|| ! is_string( $_POST['cas_artwork_width'] ) || ! is_string( $_POST['cas_artwork_height'] ) ) {
+		return;
+	}
+
+	$width = wp_unslash( $_POST['cas_artwork_width'] );
+	$height = wp_unslash( $_POST['cas_artwork_height'] );
+	$parts = cas_artwork_size_parts( get_post_meta( $post_id, CAS_ARTWORK_META_SIZE, true ) );
+
+	if ( '' === $width && '' === $height ) {
+		// Blank numeric boxes cannot erase a saved size that they did not represent.
+		if ( null !== $parts && '1' === ( $_POST['cas_artwork_size_clear'] ?? '' ) ) {
+			update_post_meta( $post_id, CAS_ARTWORK_META_SIZE, '' );
+		}
+		return;
+	}
+
+	if ( ! cas_artwork_size_is_decimal( $width ) || ! cas_artwork_size_is_decimal( $height )
+		|| array( $width, $height ) === $parts ) {
+		return;
+	}
+	update_post_meta( $post_id, CAS_ARTWORK_META_SIZE, $width . ' × ' . $height . ' cm' );
+}
+
+function cas_enqueue_artwork_details_assets() {
+	$screen = get_current_screen();
+	if ( ! $screen || 'post' !== $screen->base || CAS_ARTWORK_POST_TYPE !== $screen->post_type ) {
+		return;
+	}
+
+	$dir = get_stylesheet_directory();
+	$uri = get_stylesheet_directory_uri();
+	wp_enqueue_style( 'cas-artwork-details', $uri . '/css/cas-artwork-details.css', array(), filemtime( $dir . '/css/cas-artwork-details.css' ) );
+	wp_enqueue_script( 'cas-artwork-size', $uri . '/js/cas-artwork-size.js', array( 'wp-dom-ready' ), filemtime( $dir . '/js/cas-artwork-size.js' ), true );
+}
+add_action( 'admin_enqueue_scripts', 'cas_enqueue_artwork_details_assets' );
+
 function cas_render_artwork_meta_box( $post ) {
 	wp_nonce_field( 'cas_save_artwork_details', 'cas_artwork_nonce' );
 
-	$price  = get_post_meta( $post->ID, CAS_ARTWORK_META_PRICE, true );
+	$price   = get_post_meta( $post->ID, CAS_ARTWORK_META_PRICE, true );
+	$sale    = get_post_meta( $post->ID, CAS_ARTWORK_META_SALE_PRICE, true );
+	$on_sale = get_post_meta( $post->ID, CAS_ARTWORK_META_ON_SALE, true );
 	$etsy   = get_post_meta( $post->ID, CAS_ARTWORK_META_ETSY, true );
 	$stock  = get_post_meta( $post->ID, CAS_ARTWORK_META_STOCK, true );
 	$size   = get_post_meta( $post->ID, CAS_ARTWORK_META_SIZE, true );
 	$stock  = ( 'sold' === $stock ) ? 'sold' : 'available';
+	$price_error = $_GET['cas_artwork_sale_error'] ?? ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only feedback.
 	?>
+	<?php cas_render_artwork_size_fields( $size ); ?>
 	<p>
-		<label for="cas-artwork-size"><strong>Size</strong></label><br>
-		<input type="text" id="cas-artwork-size" name="cas_artwork_size" class="widefat" value="<?php echo esc_attr( $size ); ?>">
-		<span class="description">Enter the artwork's size as supplied.</span>
+		<label for="cas-artwork-price"><strong>Regular price (&pound;)</strong></label><br>
+		<input type="number" id="cas-artwork-price" name="cas_artwork_price" class="widefat"
+			step="0.01" min="0" max="999999.99" inputmode="decimal" aria-describedby="cas-artwork-regular-help<?php if ( 'regular' === $price_error ) { echo ' cas-artwork-sale-error'; } ?>"
+			<?php if ( 'regular' === $price_error ) { echo 'aria-invalid="true"'; } ?>
+			value="<?php echo esc_attr( $price ); ?>">
+		<span class="description" id="cas-artwork-regular-help">Use up to six whole digits and two decimal places. Leave empty to show no price when not on sale.</span>
 	</p>
 	<p>
-		<label for="cas-artwork-price"><strong>Price (&pound;)</strong></label><br>
-		<input type="number" id="cas-artwork-price" name="cas_artwork_price" class="widefat"
-			step="0.01" min="0" inputmode="decimal"
-			value="<?php echo esc_attr( $price ); ?>">
-		<span class="description">Leave empty to show the piece without a price.</span>
+		<label for="cas-artwork-sale-price"><strong>Sale price (&pound;)</strong></label><br>
+		<input type="text" id="cas-artwork-sale-price" name="cas_artwork_sale_price" class="widefat"
+			inputmode="decimal" aria-describedby="cas-artwork-sale-help<?php if ( 'sale' === $price_error ) { echo ' cas-artwork-sale-error'; } ?>"
+			<?php if ( 'sale' === $price_error ) { echo 'aria-invalid="true"'; } ?> value="<?php echo esc_attr( $sale ); ?>">
+		<span class="description" id="cas-artwork-sale-help">Use a positive amount with up to six whole digits and two decimal places. While On sale is checked, it must be below the regular price. This does not change the price on Etsy.</span>
+		<span class="description" id="cas-artwork-sale-error" data-regular-error="<?php echo esc_attr( CAS_ARTWORK_PRICE_ERROR ); ?>" data-error="<?php echo esc_attr( CAS_ARTWORK_SALE_ERROR ); ?>"><?php if ( in_array( $price_error, array( 'regular', 'sale' ), true ) ) { echo esc_html( 'Prices and On sale were not changed. ' . ( 'regular' === $price_error ? CAS_ARTWORK_PRICE_ERROR : CAS_ARTWORK_SALE_ERROR ) ); } ?></span>
+	</p>
+	<p>
+		<label for="cas-artwork-on-sale" style="display:inline-flex;align-items:center;gap:.5em;min-block-size:44px;padding-inline-end:.5em;">
+			<input type="checkbox" id="cas-artwork-on-sale" name="cas_artwork_on_sale" value="1"
+				style="margin:0;" aria-describedby="cas-artwork-on-sale-help" <?php checked( $on_sale, '1' ); ?>>
+			<strong>On sale</strong>
+		</label><br>
+		<span class="description" id="cas-artwork-on-sale-help">Off shows the regular price and keeps the sale price for later.</span>
 	</p>
 	<p>
 		<label for="cas-artwork-etsy"><strong>Etsy listing link</strong></label><br>
@@ -246,7 +396,7 @@ function cas_save_artwork_details( $post_id ) {
 	if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
 		return;
 	}
-	if ( ! isset( $_POST['cas_artwork_nonce'] ) ) {
+	if ( ! isset( $_POST['cas_artwork_nonce'] ) || ! is_string( $_POST['cas_artwork_nonce'] ) ) {
 		return;
 	}
 	if ( ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['cas_artwork_nonce'] ) ), 'cas_save_artwork_details' ) ) {
@@ -256,17 +406,50 @@ function cas_save_artwork_details( $post_id ) {
 		return;
 	}
 
-	$price  = isset( $_POST['cas_artwork_price'] ) ? wp_unslash( $_POST['cas_artwork_price'] ) : '';
-	$etsy   = isset( $_POST['cas_artwork_etsy_url'] ) ? wp_unslash( $_POST['cas_artwork_etsy_url'] ) : '';
-	$stock  = isset( $_POST['cas_artwork_stock'] ) ? wp_unslash( $_POST['cas_artwork_stock'] ) : 'available';
+	$saved_price = get_post_meta( $post_id, CAS_ARTWORK_META_PRICE, true );
+	$raw_price   = wp_unslash( $_POST['cas_artwork_price'] ?? $saved_price );
+	$price       = cas_clean_artwork_price( $raw_price );
 
-	// The registered sanitize_callback runs on the way in, so these land clean.
-	update_post_meta( $post_id, CAS_ARTWORK_META_PRICE, $price );
-	update_post_meta( $post_id, CAS_ARTWORK_META_ETSY, $etsy );
-	update_post_meta( $post_id, CAS_ARTWORK_META_STOCK, $stock );
-	if ( isset( $_POST['cas_artwork_size'] ) && is_string( $_POST['cas_artwork_size'] ) ) {
-		update_post_meta( $post_id, CAS_ARTWORK_META_SIZE, wp_unslash( $_POST['cas_artwork_size'] ) );
+	// Keep the stored representation of an unchanged price (e.g. "120.00").
+	$price_changed = $raw_price !== $saved_price;
+	$has_sale_box  = array_key_exists( 'cas_artwork_sale_price', $_POST );
+	$saved_toggle  = get_post_meta( $post_id, CAS_ARTWORK_META_ON_SALE, true );
+	$saved_sale    = get_post_meta( $post_id, CAS_ARTWORK_META_SALE_PRICE, true );
+	$on_sale       = $has_sale_box ? ( $_POST['cas_artwork_on_sale'] ?? '0' ) : $saved_toggle;
+	$raw_sale      = $has_sale_box ? wp_unslash( $_POST['cas_artwork_sale_price'] ) : $saved_sale;
+	$sale          = cas_clean_artwork_sale_price( $raw_sale );
+	$error         = '';
+	if ( null === $price && ( $price_changed || '1' === $on_sale ) ) {
+		$error = 'regular';
+	} elseif ( ( $has_sale_box && ( null === $sale || ! in_array( $on_sale, array( '0', '1' ), true ) ) )
+		|| ( ( $has_sale_box || $price_changed ) && '1' === $on_sale && ! cas_artwork_is_discount( $sale, $price_changed ? $price : $saved_price ) ) ) {
+		$error = 'sale';
 	}
+
+	if ( '' === $error ) {
+		if ( $price_changed ) {
+			update_post_meta( $post_id, CAS_ARTWORK_META_PRICE, $price );
+		}
+		// Keep untouched sale values exact when only Size or another field changed.
+		if ( $has_sale_box && $raw_sale !== $saved_sale ) {
+			update_post_meta( $post_id, CAS_ARTWORK_META_SALE_PRICE, $sale );
+		}
+		if ( $has_sale_box && $on_sale !== cas_sanitize_artwork_on_sale( $saved_toggle ) ) {
+			update_post_meta( $post_id, CAS_ARTWORK_META_ON_SALE, $on_sale );
+		}
+	} else {
+		add_filter( 'redirect_post_location', static function ( $location ) use ( $error ) {
+			return add_query_arg( 'cas_artwork_sale_error', $error, $location );
+		} );
+	}
+	// A partial Size save must not reset fields that were not submitted.
+	if ( isset( $_POST['cas_artwork_etsy_url'] ) ) {
+		update_post_meta( $post_id, CAS_ARTWORK_META_ETSY, wp_unslash( $_POST['cas_artwork_etsy_url'] ) );
+	}
+	if ( isset( $_POST['cas_artwork_stock'] ) ) {
+		update_post_meta( $post_id, CAS_ARTWORK_META_STOCK, wp_unslash( $_POST['cas_artwork_stock'] ) );
+	}
+	cas_save_artwork_size( $post_id );
 }
 add_action( 'save_post_' . CAS_ARTWORK_POST_TYPE, 'cas_save_artwork_details' );
 
@@ -334,7 +517,7 @@ function cas_render_gallery() {
 			continue;
 		}
 
-		$price = get_post_meta( $post->ID, CAS_ARTWORK_META_PRICE, true );
+		list( $price ) = cas_artwork_public_price( $post->ID );
 		$items[] = array(
 			'html'   => $card,
 			'medium' => trim( (string) cas_content_term_text( $post->ID, 'cas_artwork_medium', CAS_ARTWORK_META_MEDIUM ) ),
@@ -544,7 +727,7 @@ function cas_artwork_card( $post, $index ) {
 	}
 
 	$title  = get_the_title( $post );
-	$price  = get_post_meta( $post->ID, CAS_ARTWORK_META_PRICE, true );
+	list( $price, $on_sale ) = cas_artwork_public_price( $post->ID );
 	$etsy   = get_post_meta( $post->ID, CAS_ARTWORK_META_ETSY, true );
 	$sold   = ( 'sold' === get_post_meta( $post->ID, CAS_ARTWORK_META_STOCK, true ) );
 	$medium = trim( (string) cas_content_term_text( $post->ID, 'cas_artwork_medium', CAS_ARTWORK_META_MEDIUM ) );
@@ -594,6 +777,9 @@ function cas_artwork_card( $post, $index ) {
 	?>
 	<article class="art-card" data-medium="<?php echo esc_attr( $medium ); ?>" data-type="<?php echo esc_attr( $type ); ?>" data-price="<?php echo esc_attr( is_numeric( $price ) ? $price : '' ); ?>" data-date="<?php echo esc_attr( $date ); ?>">
 		<div class="art-frame-wrap">
+			<?php if ( $on_sale ) : ?>
+				<div class="sale-ribbon"><span>SALE</span></div>
+			<?php endif; ?>
 			<figure class="art-frame<?php echo ( $ratio > 1.15 ) ? ' land' : ''; ?>">
 				<div class="art-img" style="--r:<?php echo esc_attr( $ratio ); ?>"><?php
 					echo $img; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- wp_get_attachment_image() escapes its own attributes.
@@ -691,6 +877,7 @@ function cas_artwork_modal() {
 			<button class="am-close" type="button" aria-label="Close" data-close>&#10005;</button>
 			<div class="am-frame-wrap">
 				<figure class="am-frame">
+					<div class="sale-ribbon" id="am-sale" hidden><span>SALE</span></div>
 					<div class="am-img"><img id="am-img" alt="" style="display:none;"></div>
 					<?php echo $ornate; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from esc_url() in cas_artwork_ornate(). ?>
 				</figure>
