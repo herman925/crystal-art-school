@@ -7,11 +7,19 @@ function cas_builder_is_editor() {
 		&& function_exists( 'cas_price_assert_publishable' );
 }
 
-function cas_builder_can_edit_course( $id ) {
+/** Legacy callers ask about ownership only. A newer caller may request shared editing;
+ * older implementations ignore the optional argument and retain their ownership check.
+ */
+function cas_builder_owns_course( $id, $allow_shared = false ) {
 	$post = get_post( (int) $id );
-	return cas_builder_is_editor() && $post && 'courses' === $post->post_type
-		&& ( (int) $post->post_author === get_current_user_id() || cas_content_is_owner( get_current_user_id() ) ) && 'trash' !== $post->post_status
+	if ( ! $post || 'courses' !== $post->post_type || 'trash' === $post->post_status || ! cas_builder_is_editor() ) { return false; }
+	$owns = (int) $post->post_author === get_current_user_id();
+	return ( $owns || ( $allow_shared && function_exists( 'cas_content_shared_editor' ) && cas_content_shared_editor( get_current_user_id() ) ) )
 		&& current_user_can( 'edit_post', $post->ID );
+}
+
+function cas_builder_can_edit_course( $id ) {
+	return cas_builder_owns_course( $id, true );
 }
 
 /** Open editable courses in the supported Tutor builder. */
@@ -435,7 +443,9 @@ add_action( 'admin_init', function () {
 	if ( ! cas_builder_can_edit_course( $course ) ) {
 		wp_send_json_error( array( 'message' => 'You cannot manage this curriculum item.' ), 403 );
 	}
-	if ( 'tutor_delete_lesson' === $action && cas_content_is_owner( get_current_user_id() ) ) {
+	// The deployed role's exact-account predicate originally lived in the Blog editor.
+	$owner_check = function_exists( 'cas_content_is_owner' ) ? 'cas_content_is_owner' : 'cas_elementor_blog_is_owner';
+	if ( 'tutor_delete_lesson' === $action && is_callable( $owner_check ) && $owner_check( get_current_user_id() ) ) {
 		if ( ! current_user_can( 'delete_post', $lesson ) || ! wp_trash_post( $lesson ) ) {
 			wp_send_json_error( array( 'message' => 'The lesson could not be moved to Trash.' ), 409 );
 		}
@@ -452,7 +462,7 @@ add_action( 'admin_init', function () {
  * Leave all other Tutor methods (including enrollment and private access) on their native paths.
  */
 function cas_builder_enable_editor( $course_id ) {
-	if ( (int) get_post_field( 'post_author', $course_id ) === get_current_user_id() || ! cas_content_is_owner( get_current_user_id() ) ) {
+	if ( (int) get_post_field( 'post_author', $course_id ) === get_current_user_id() || ! ( function_exists( 'cas_content_shared_editor' ) && cas_content_shared_editor( get_current_user_id() ) ) ) {
 		return;
 	}
 	if ( ! defined( 'TUTOR_VERSION' ) || '4.1.3' !== TUTOR_VERSION || get_class( tutor_utils() ) !== 'TUTOR\Utils' ) {
@@ -483,7 +493,7 @@ function cas_builder_editor_utils( $course_id = null ) {
 			$this->course_id = (int) $course_id;
 		}
 		public function can_user_edit_course( $user_id, $course_id ) {
-			return (int) $course_id === $this->course_id && (int) $user_id === get_current_user_id() && cas_content_is_owner( $user_id ) && cas_builder_can_edit_course( $course_id );
+			return (int) $course_id === $this->course_id && (int) $user_id === get_current_user_id() && ( function_exists( 'cas_content_shared_editor' ) && cas_content_shared_editor( $user_id ) ) && cas_builder_can_edit_course( $course_id );
 		}
 		public function can_user_manage( $content, $object_id, $user_id = 0, $allow_current_admin = true ) {
 			if ( ! in_array( $content, array( 'course', 'topic', 'lesson' ), true ) ) {
@@ -553,7 +563,7 @@ add_action( 'template_redirect', function () {
 // Tutor redirects to its administrator list (and exits mid-bulk action) after each
 // course trash. Let core finish the restricted owner's request on the native list.
 add_action( 'wp_trash_post', static function ( $id ) {
-	if ( 'courses' === get_post_type( $id ) && cas_content_is_owner( get_current_user_id() ) ) {
+	if ( 'courses' === get_post_type( $id ) && ( function_exists( 'cas_content_shared_editor' ) && cas_content_shared_editor( get_current_user_id() ) ) ) {
 		remove_action( 'trashed_post', 'TUTOR\Course::redirect_to_course_list_page' );
 	}
 } );

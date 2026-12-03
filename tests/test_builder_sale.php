@@ -48,7 +48,7 @@ function reset_builder( $on, $saved = '' ) {
 function builder_post( $on, $regular = '2.00', $sale = '1.25' ) {
 	$_SERVER['REQUEST_METHOD'] = 'POST';
 	$_POST = array( 'course_id' => 1, 'pricing' => array( 'type' => 'paid' ), 'course_price' => $regular,
-		'course_sale_price' => $sale, '_cas_builder_sale' => wp_json_encode( array( 'on' => $on, 'amount' => $sale, 'version' => cas_builder_sale_version( 1 ) ) ) );
+		'course_sale_price' => $sale, '_cas_builder_sale' => wp_json_encode( array( 'on' => $on, 'amount' => $sale, 'zeroEntered' => '0' === $sale, 'version' => 'input:' . cas_builder_sale_version( 1 ) ) ) );
 }
 function builder_save() {
 	CAS_Builder_Sale::start(); CAS_Builder_Sale::transaction();
@@ -83,6 +83,20 @@ unset( $control['amount'] );
 $_POST['_cas_builder_sale'] = wp_json_encode( $control );
 try { CAS_Builder_Sale::start(); throw new RuntimeException( 'Ambiguous legacy zero accepted' ); }
 catch ( BuilderJSON $e ) { verify( $e->getCode() === 400, 'An older form without an explicit amount cannot introduce a free sale.' ); }
+
+// A cached old widget can echo a rendered zero even on a newly signed form.
+reset_builder( false ); builder_post( '1', '2.00', '0' );
+$old = cas_price_current( 1 );
+$control = json_decode( $_POST['_cas_builder_sale'], true );
+unset( $control['zeroEntered'] );
+$control['version'] = cas_builder_sale_version( 1 );
+$_POST['_cas_builder_sale'] = wp_json_encode( $control );
+try { CAS_Builder_Sale::start(); throw new RuntimeException( 'Cached widget started a free sale' ); }
+catch ( BuilderJSON $e ) { verify( 409 === $e->getCode() && $old === cas_price_current( 1 ), 'Current PHP must require explicit zero input.' ); }
+$control['on'] = '0';
+$_POST['_cas_builder_sale'] = wp_json_encode( $control );
+builder_save();
+verify( $old === cas_price_current( 1 ), 'A cached widget must not remember an untouched zero.' );
 
 // Preserve an already-rendered form's own signed snapshot across the release.
 reset_builder( false );

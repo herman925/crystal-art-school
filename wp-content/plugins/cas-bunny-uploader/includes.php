@@ -69,7 +69,7 @@ final class CAS_Bunny_Uploader {
  static function data($row){$v=json_decode($row['data']??'{}',true);return is_array($v)?$v:array();}
  static function update($id,$values){global $wpdb;if(false===$wpdb->update(self::table(),$values,array('id'=>$id)))self::fail('store','The video change could not be recorded.',503);}
  static function cross_author_courses(){
-  return current_user_can('manage_options') || (function_exists('cas_content_is_owner') && cas_content_is_owner(get_current_user_id()));
+  return current_user_can('manage_options') || (function_exists('cas_content_shared_editor') && cas_content_shared_editor(get_current_user_id()));
  }
  static function course($course){
   $p=get_post((int)$course);$u=get_current_user_id();

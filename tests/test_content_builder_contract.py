@@ -52,7 +52,7 @@ class ContentBuilderContract(unittest.TestCase):
         self.assertNotIn("update_option(", BUILDER)
 
     def test_initial_paid_state_requires_fresh_native_draft(self):
-        for check in ("cas_builder_fresh_course( $id )", "cas_builder_can_edit_course( $id )", "cas_builder_nonce_valid()",
+        for check in ("cas_builder_fresh_course( $id )", "cas_builder_owns_course( $id, true )", "cas_builder_nonce_valid()",
                       "'tutor_create_new_draft_course' !==", "metadata_exists( 'post', $id, CAS_PRICE_PENDING_META )"):
             self.assertIn(check, GATE)
         self.assertIn("'tutor_draft_course_created'", GATE)

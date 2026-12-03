@@ -2,6 +2,8 @@
 /** Course duration comes from the saved films in the ordered Tutor topic/lesson tree. */
 defined( 'ABSPATH' ) || exit;
 
+const CAS_DURATION_SHARED_COURSES = true;
+
 function cas_saved_lesson_seconds( $lesson_id ) {
 	$video  = get_post_meta( $lesson_id, '_video', true );
 	$source = $video['source'] ?? '';
@@ -111,7 +113,7 @@ add_filter( 'tutor_localize_data', static function ( $data ) {
 function cas_can_view_builder_duration( $id ) {
 	return $id && 'courses' === get_post_type( $id ) && 'trash' !== get_post_status( $id )
 		&& current_user_can( 'manage_cas_content' ) && current_user_can( 'edit_post', $id )
-		&& ( ! cas_content_is_user( get_current_user_id() ) || cas_builder_can_edit_course( $id ) );
+		&& ( ! cas_content_is_user( get_current_user_id() ) || cas_builder_owns_course( $id, true ) );
 }
 
 add_action( 'tutor_course_builder_footer', static function () {

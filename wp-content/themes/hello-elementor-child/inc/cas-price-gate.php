@@ -28,6 +28,7 @@ const CAS_PRICE_TOKEN_TTL = 600;
 const CAS_PRICE_COURSE_LOCK_TTL = 600;
 const CAS_PRICE_PAGE_SLUG = 'cas-course-prices';
 const CAS_PRICE_PENDING_META = '_cas_pending_initial_price';
+const CAS_PRICE_GATE_SHARED_COURSES = true;
 
 /** True only while the confirm step writes a price. Set and cleared in that one function. */
 function cas_price_gate_open( $set = null ) {
@@ -260,7 +261,7 @@ add_filter( 'delete_post_metadata', 'cas_price_coordinate_native_meta', 1, 3 );
 /** Initialisation is allowed only for a fresh, native-created own draft tracked by the builder adapter. */
 add_action( 'tutor_draft_course_created', function ( $id ) {
 	if ( ! function_exists( 'cas_builder_fresh_course' ) || ! cas_builder_fresh_course( $id )
-		|| ! cas_builder_can_edit_course( $id ) || ! cas_builder_nonce_valid()
+		|| ! cas_builder_owns_course( $id, true ) || ! cas_builder_nonce_valid()
 		|| 'tutor_create_new_draft_course' !== ( $_POST['action'] ?? '' )
 		|| ! in_array( get_post_status( $id ), array( 'draft', 'auto-draft' ), true )
 		|| metadata_exists( 'post', $id, CAS_PRICE_PENDING_META )
@@ -283,7 +284,7 @@ add_action( 'tutor_draft_course_created', function ( $id ) {
 /** Reject publication BEFORE a row becomes public, never silently downgrade a success response to draft. */
 function cas_price_assert_publishable( $id ) {
 	if ( ! $id || 'courses' !== get_post_type( $id ) || ! current_user_can( 'edit_post', $id )
-		|| ( cas_content_is_user( get_current_user_id() ) && ! cas_builder_can_edit_course( $id ) ) ) {
+		|| ( cas_content_is_user( get_current_user_id() ) && ! cas_builder_owns_course( $id, true ) ) ) {
 		return new WP_Error( 'cas_course_forbidden', 'You cannot publish this course.', array( 'status' => 403 ) );
 	}
 	cas_price_native_write_lock( $id );
@@ -412,7 +413,7 @@ add_action( 'wp_ajax_tutor_update_course', function () {
 		return;
 	}
 	$id = isset( $_POST['course_id'] ) && is_scalar( $_POST['course_id'] ) ? absint( $_POST['course_id'] ) : 0;
-	if ( ! cas_price_user_may_edit( $id ) || ! cas_builder_can_edit_course( $id )
+	if ( ! cas_price_user_may_edit( $id ) || ! cas_builder_owns_course( $id, true )
 		|| ! function_exists( 'tutor' ) || ! isset( $_POST[ tutor()->nonce ] ) || ! is_string( $_POST[ tutor()->nonce ] )
 		|| ! wp_verify_nonce( wp_unslash( $_POST[ tutor()->nonce ] ), tutor()->nonce_action ) ) {
 		wp_send_json_error( array( 'message' => 'Not allowed.' ), 403 );
@@ -617,7 +618,7 @@ add_action( 'admin_menu', 'cas_price_menu', 20 );
 /** Keep prices in their dedicated confirmed workflow; allow preparation of an unpriced draft. */
 add_filter( 'tutor_course_details_response', static function ( $data ) {
 	$id = absint( $data['ID'] ?? 0 );
-	if ( cas_content_is_user( get_current_user_id() ) && cas_builder_can_edit_course( $id )
+	if ( cas_content_is_user( get_current_user_id() ) && cas_builder_owns_course( $id, true )
 		&& in_array( get_post_status( $id ), array( 'draft', 'auto-draft' ), true ) && get_post_meta( $id, CAS_PRICE_PENDING_META, true ) ) {
 		$price = cas_price_current( $id );
 		if ( 'paid' === $price['type'] && '' === $price['regular'] && '' === $price['sale'] ) {
@@ -628,7 +629,7 @@ add_filter( 'tutor_course_details_response', static function ( $data ) {
 }, 100 );
 add_filter( 'tutor_localize_data', static function ( $data ) {
 	$id = isset( $_GET['course_id'] ) && is_scalar( $_GET['course_id'] ) ? absint( $_GET['course_id'] ) : 0;
-	if ( cas_content_is_user( get_current_user_id() ) && cas_builder_can_edit_course( $id ) ) {
+	if ( cas_content_is_user( get_current_user_id() ) && cas_builder_owns_course( $id, true ) ) {
 		if ( ! is_array( $data['visibility_control'] ?? null ) ) { $data['visibility_control'] = array(); }
 		if ( ! is_array( $data['visibility_control']['course_builder'] ?? null ) ) { $data['visibility_control']['course_builder'] = array(); }
 		$data['visibility_control']['course_builder']['basics_pricing_options_instructor'] = 'off';

@@ -77,6 +77,31 @@ function cas_content_is_owner( $user_id ) {
 		&& user_can( $user_id, CAS_CONTENT_CAP );
 }
 
+/** Inspect the code loaded in this PHP request, including the early plugin and
+ * private-response hooks. A cached old module keeps this request on own-author access.
+ * The uploader is optional; if active, its library and course checks must agree.
+ */
+function cas_content_shared_editor( $user_id ) {
+	if ( ! cas_content_is_owner( $user_id ) ) { return false; }
+	$loaded = defined( 'CAS_HUB_STANDALONE_PAGES' ) && defined( 'CAS_MEDIUM_SHARED_COURSES' )
+		&& defined( 'CAS_DURATION_SHARED_COURSES' ) && defined( 'CAS_PRICE_GATE_SHARED_COURSES' )
+		&& function_exists( 'cas_builder_can_edit_course' ) && function_exists( 'cas_builder_sale_nonce_action' )
+		&& defined( 'CAS_ELEMENTOR_BLOG_EVALUATED_USER' )
+		&& false !== has_filter( 'tutor_course_details_response', 'cas_private_editor_attachments' )
+		&& false !== has_filter( 'tutor_lesson_details_response', 'cas_private_editor_attachments' )
+		&& ( ! class_exists( 'CAS_Bunny_Uploader', false ) || method_exists( 'CAS_Bunny_Uploader', 'cross_author_courses' ) );
+	if ( ! $loaded ) { return false; }
+
+	// The Hub goes in last and rolls back first. Read its WordPress header from
+	// disk once per eligible request, independently of cached PHP bytecode.
+	static $installed;
+	if ( null === $installed ) {
+		$header = get_file_data( __DIR__ . '/cas-content-hub.php', array( 'workflow' => 'CAS Editorial Workflow' ) );
+		$installed = 'shared-v1' === $header['workflow'];
+	}
+	return $installed;
+}
+
 /** Core's list, classic and bulk editors ask the *type*, separately from edit_post(ID).
  * Give just the editorial types a distinct primitive and resolve it for the checked user.
  * The shared core primitive also covers attachments, templates and plugin records.
@@ -117,7 +142,7 @@ add_filter( 'map_meta_cap', static function ( $caps, $cap, $user_id ) {
 		if ( ! str_starts_with( $required, 'cas_editorial_' ) ) { continue; }
 		$original = substr( $required, strlen( 'cas_editorial_' ) );
 		if ( isset( CAS_EDITORIAL_CAPABILITIES[ $original ] ) ) {
-			$caps[ $key ] = cas_content_is_owner( $user_id ) ? CAS_EDITORIAL_CAPABILITIES[ $original ] : $original;
+			$caps[ $key ] = cas_content_shared_editor( $user_id ) ? CAS_EDITORIAL_CAPABILITIES[ $original ] : $original;
 		}
 	}
 	return $caps;
@@ -142,7 +167,7 @@ function cas_content_plain_page( $post ) {
 }
 
 function cas_content_type_available( $type, $user_id ) {
-	return in_array( $type, CAS_CONTENT_POST_TYPES, true ) || ( 'page' === $type && cas_content_is_owner( $user_id ) );
+	return in_array( $type, CAS_CONTENT_POST_TYPES, true ) || ( 'page' === $type && cas_content_shared_editor( $user_id ) );
 }
 
 const CAS_PAGE_FIXED_CLASS = '(?:^|[\s_-])(?:eyebrow|kicker|overline|section-head|section-heading|section-title|btn|button)(?:$|[\s_-])';
@@ -364,7 +389,7 @@ function cas_content_author_lesson_course( $lesson_id, $user_id, $editor = false
 		$lesson_id, (int) $restore
 	) );
 	// The nested object-cap check targets a REAL course, so it cannot recurse into this lesson branch.
-	return $course && ( (int) $course->post_author === (int) $user_id || ( $editor && cas_content_is_owner( $user_id ) ) ) && user_can( $user_id, 'edit_post', (int) $course->ID ) ? (int) $course->ID : 0;
+	return $course && ( (int) $course->post_author === (int) $user_id || ( $editor && cas_content_shared_editor( $user_id ) ) ) && user_can( $user_id, 'edit_post', (int) $course->ID ) ? (int) $course->ID : 0;
 }
 
 /** Trash is an internal status. Keep the visibility of the stored pre-Trash status. */
@@ -444,11 +469,11 @@ function cas_content_map_meta_cap( $caps, $cap, $user_id, $args ) {
 			$caps[] = $type_caps->edit_private_posts;
 		}
 	}
-	if ( 'courses' === $post->post_type && 'read_post' !== $cap && (int) $post->post_author !== (int) $user_id && cas_content_is_owner( $user_id )
+	if ( 'courses' === $post->post_type && 'read_post' !== $cap && (int) $post->post_author !== (int) $user_id && cas_content_shared_editor( $user_id )
 		&& ! cas_content_primary_instructor_linked( $post ) ) {
 		return array( 'do_not_allow' );
 	}
-	if ( in_array( $cap, array( 'delete_post', 'delete_tutor_lesson' ), true ) && cas_content_is_owner( $user_id ) ) {
+	if ( in_array( $cap, array( 'delete_post', 'delete_tutor_lesson' ), true ) && cas_content_shared_editor( $user_id ) ) {
 		$trash_caps = array_merge( array( 'delete_posts' ), array_diff( $caps, array( 'delete_others_posts', 'delete_tutor_lesson' ) ) );
 		if ( 'lesson' === $post->post_type ) {
 			return cas_content_author_lesson_course( $id, $user_id, true, true ) && EMPTY_TRASH_DAYS ? $trash_caps : array( 'do_not_allow' );
@@ -460,7 +485,7 @@ function cas_content_map_meta_cap( $caps, $cap, $user_id, $args ) {
 			return array( 'do_not_allow' );
 		}
 	}
-	if ( 'delete_post' === $cap && ! in_array( $post->post_type, array( 'attachment', 'courses', 'lesson' ), true ) && cas_content_is_owner( $user_id ) ) {
+	if ( 'delete_post' === $cap && ! in_array( $post->post_type, array( 'attachment', 'courses', 'lesson' ), true ) && cas_content_shared_editor( $user_id ) ) {
 		foreach ( array_keys( $caps, 'delete_others_posts', true ) as $key ) {
 			$caps[ $key ] = 'delete_posts';
 		}
@@ -579,7 +604,8 @@ function cas_content_request_targets_closed_type( $user_id = null ) {
 		$action = sanitize_key( wp_unslash( $_REQUEST['action'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( false !== strpos( $action, 'elementor' ) ) {
 			// Owner-only blog exception (cas-content-elementor-blog.php). Any other Elementor request stays closed.
-			return $is_rest || ! ( function_exists( 'cas_elementor_blog_allows_request' ) && cas_elementor_blog_allows_request( $user_id ) );
+			return $is_rest || ( $user_id !== get_current_user_id() && ! defined( 'CAS_ELEMENTOR_BLOG_EVALUATED_USER' ) )
+				|| ! ( function_exists( 'cas_elementor_blog_allows_request' ) && cas_elementor_blog_allows_request( $user_id ) );
 		}
 	}
 	if ( preg_match( '#/wp-json/wp/v2/([a-z0-9_-]+)|[?&]rest_route=/wp/v2/([a-z0-9_-]+)#', isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '', $m ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
@@ -614,7 +640,7 @@ function cas_content_admin_menu() {
 	}
 	global $menu;
 	$keep = array( CAS_CONTENT_HUB_SLUG, 'upload.php', 'edit.php', 'profile.php' );
-	if ( cas_content_is_owner( get_current_user_id() ) ) {
+	if ( cas_content_shared_editor( get_current_user_id() ) ) {
 		$keep[] = 'edit.php?post_type=page';
 	}
 	foreach ( CAS_CONTENT_POST_TYPES as $type ) {

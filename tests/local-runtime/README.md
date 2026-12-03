@@ -51,3 +51,9 @@ On a dedicated writable synthetic sort fixture with its loopback HTTP relay runn
       python3 tests/test_builder_sort_runtime.py \
       BuilderSortRuntime.test_real_last_draft_move_allows_an_explicit_empty_source_topic_on_both_entrypoints \
       BuilderSortRuntime.test_no_draft_widening_for_unscoped_published_ids_query
+
+### Cross-author release transition
+
+Use the dedicated, production-matched loopback fixture with the synthetic actors `cas_owner`, `demo_student` and `other_staff`. Run `CAS_RUNTIME_TESTS=1 python3 tests/local-runtime/cross-author-transition.py --container "$CAS_REVIEW_CONTAINER"`. The runner copies the child theme and uploader to a temporary directory in the named container. It keeps synthetic records in the disposable database and removes its code copies and private opcode caches when it finishes.
+
+The matrix boots WordPress at each installation and conditional rollback prefix, then with each file as the only old or new copy. Two fresh PHP requests use real cached Hub opcodes whose on-disk source belongs to the opposite generation. The sale checks independently select which PHP rendered the form, which widget ran and which PHP accepted the save. They inspect price proposals before commit. The normal-flow suite in `cross-author-content.php` covers persisted editorial changes on the complete candidate.
