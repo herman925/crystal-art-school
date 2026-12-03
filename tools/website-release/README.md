@@ -1,0 +1,57 @@
+# WordPress release package and dry-run
+
+The **Website package dry-run** Actions job builds the exact PR head or manually selected revision, checks staged PHP and JavaScript, reproduces the tar byte-for-byte, and attaches it to the run. GitHub uses the reviewed reference preimages. An operator on the release machine can check the same package against an independently observed inventory. Production credentials stay on that machine.
+
+## What to review
+
+* `policy.json` selects the last reconciled source commit, the physical site mapping under `~/domains/crystalau.com/public_html`, active theme and plugin versions, six Tutor Free patch postimages, seven other public dependency hashes and two owner decisions. The baseline comes from item 73 on #295. Its use here is for dry-run comparison. Review the baseline against a fresh inventory after stacking, rebasing or merging.
+* `raw-paths.txt` lists each allowed raw Git blob under its exact docroot-relative destination. The three owned areas are the child theme, CAS Bunny uploader and MU plugins. Adding a file requires adding its exact path in a reviewed policy change and proving its absence on the host. The tool refuses implicit deletions, mode changes, unexpected WordPress paths and changes to the image rewrite file. Root prototypes, operator tools and the separately gated guide have their own mappings outside this release.
+* The generated Account template travels in the package with its loader. Its pinned public input, recipe commit and generated digest are recorded in the manifest. Each Tutor patch stays in its separate vendor release process. The ordinary package verifies its installed output. It also checks that the candidate's vendor recipe and patch inventory still match the qualified revision.
+* Both exception decisions initially read `pending`. The hero lock has a single installed digest and no Git source. The video-token module has distinct Git and installed digests. Both stay outside the payload and both pins are enforced. An owner decision to retain either exact installed file can be recorded independently by reviewing a change to `preserve-exact`. Record the decision reference in that PR. Importing hero-lock source or aligning video-token bytes requires a separately scoped review and release.
+
+## Reproduce a candidate
+
+Run from the repository root in a checkout of the reviewed packaging code with both Git commits available. Requirements are Git, Python 3.9+, PHP CLI, Node, curl and tar. The same policy SHA, candidate SHA and pinned input produce identical archive bytes on Linux. For the initial parity comparison use the #295 SHA below. For a subsequent PR or merge supply its full verified commit.
+
+```bash
+set -euo pipefail
+policy=$(git rev-parse HEAD)
+candidate=c94dc761ab67c97c56922e9526b9fa6e76f84717
+work=$(mktemp -d)
+curl -fsSL --retry 3 --max-time 60 \
+  https://plugins.svn.wordpress.org/tutor/tags/4.1.3/templates/dashboard/account/settings/account.php \
+  -o "$work/account.php"
+args=(--policy-commit "$policy" --commit "$candidate" --template "$work/account.php" --package "$work/website.tar")
+python3 tools/website-release/package.py build "${args[@]}" --reference-only
+python3 tools/website-release/package.py verify "${args[@]}" --reference-only
+tar -xOf "$work/website.tar" manifest.json > "$work/manifest.json"
+python3 -B tests/test_website_release.py
+tests/local-runtime/check-course-builder
+```
+
+The package contains the full scoped candidate and `manifest.json`. Each file row identifies its source, old and new SHA-256, and action. A null old hash requires verified absence. Only `create` and `replace` rows belong to a proposed installation. A zero-change plan has an empty `changes` object. The manifest includes the versions required for the preimage check. Review any proposed version or behavior changes in the candidate alongside this file list.
+
+## Check a host inventory
+
+Use the existing private SSH identity, operator-verified host/port and pinned ED25519 known-hosts file from the website release procedure. Confirm the fingerprint against the project pin in `docs-site/deploy.sh`. The snippet uses local variables for those existing values. The remote observer receives the path names, checks the physical root and links, enumerates the three owned directories, and reads version/activation metadata and scoped file hashes. It stops on unknown files. The private observation JSON stays on the release machine. Use a fresh observation for each preflight.
+
+```bash
+pin='SHA256:QM5FECXwy/Tk32qCDy82opddDNuZYWWfi31zV0hSABY'
+test "$(ssh-keygen -lf "$KNOWN_HOSTS" | awk '{print $2}' | sort -u)" = "$pin"
+paths=$(python3 tools/website-release/observe.py --encode-paths < "$work/manifest.json")
+ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -i "$IDENTITY" -p "$PORT" \
+  -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o GlobalKnownHostsFile=/dev/null \
+  -o UserKnownHostsFile="$KNOWN_HOSTS" "$REMOTE" python3 - "$paths" \
+  < tools/website-release/observe.py > "$work/observed.json"
+python3 tools/website-release/package.py verify "${args[@]}" --observations "$work/observed.json"
+```
+
+The supplied-inventory check requires every baseline file and exact external digest, absence of each new destination, and the declared active environment. A stale or partial inventory, any unknown owned file, a changed exception, or a different package fails verification. A saved observation describes its sampling time. It cannot establish that the host is still in that state.
+
+## Connecting a reviewed main SHA later
+
+1. Resolve both owner decisions and review #294 and #295. After any history rewrite, re-establish ancestry and literal source/generated/exception parity. Review and pin the new accepted baseline. Advance it only after a verified readback receipt.
+2. Choose a main revision on the release machine from an authenticated ref read. Check the exact commit of its passing tests and review, including the release policy and candidate diff. A PR artifact names its own SHA. Rebuild and verify the actual merge SHA and package digest. The packaged code never accesses the WordPress database, media, settings, licensed plugins or private guide inputs during the build.
+3. Obtain explicit production approval for that SHA, package digest, exact changed rows, version and behavior impact, tested installation order, smoke checks and rollback scope. A green job, push, merge or exception decision grants no write authority. A future main event may **queue a candidate for local review**. Connecting such an event and implementing an approved local installer are separate work.
+4. The approved operator serializes overlapping releases, stages only the named changes outside the docroot, and verifies every staged postimage and the affected regressions. Before the first replacement, preserve each exact preimage privately outside the docroot with its mode/ownership, and record each new-file absence. Recheck the physical target, parents, versions, dependencies and exact preimages immediately before installation. Use conditional same-filesystem replacement with the tested module/asset order before loaders. Preserve unrelated files, backups and fixtures.
+5. Read back each changed file against its manifest `new` hash and run the scoped HTTP and approved functional smoke checks. On failure, walk the recorded installed subset in reverse installation order. Restore a verified private backup only when the installed hash equals this release's `new` value. Remove a release-created file only under the same hash guard and a recorded absence. Stop on any third hash; verify restored `old` bytes or absence. Retain the manifest, SHA, approval and readback/rollback references privately. The [prior WordPress release record](../../docs/DESKTOP-PROTOTYPE-PARITY-2026-11-01.md#release-record) describes the project's preimage, backup and readback procedure.

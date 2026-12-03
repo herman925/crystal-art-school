@@ -4,12 +4,13 @@ from functools import lru_cache
 from hashlib import sha256
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tarfile
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 
 HERE = "tools/website-release/"
@@ -71,12 +72,14 @@ def generated_form(source, temp):
 
 def compare(expected, actual, label):
     for path in sorted(expected.keys() | actual.keys()):
-        if expected.get(path) != actual.get(path):
+        if path not in expected or path not in actual or expected[path] != actual[path]:
             raise ValueError(f"{label} at {path}: expected {expected.get(path)}, saw {actual.get(path)}")
 
 
 def plan(policy_sha, target, form):
     policy = json.loads(blob(f"{policy_sha}:{HERE}policy.json"))
+    require(policy["environment"]["docroot"] == "~/domains/crystalau.com/public_html",
+            "unrecognized document root")
     paths = blob(f"{policy_sha}:{HERE}raw-paths.txt").decode().splitlines()
     require(sorted(set(paths)) == paths, "raw paths must be sorted and unique")
     for path in paths:
@@ -95,7 +98,8 @@ def plan(policy_sha, target, form):
     require(not (old.keys() - new.keys()), f"implicit deletions: {sorted(old.keys() - new.keys())}")
     compare(dict.fromkeys(set(paths) | {VIDEO}, True), dict.fromkeys(new, True), "candidate scope")
     expected = {**policy["tutor_patch_postimages"], **policy["tutor_dependencies"]}
-    require(all(p.startswith("wp-content/plugins/tutor/") and re.fullmatch("[0-9a-f]{64}", h)
+    require(all(re.fullmatch(r"wp-content/plugins/tutor/(?:[\w-]+/)*[\w.-]+", p) and
+                re.fullmatch("[0-9a-f]{64}", h)
                 for p, h in expected.items()), "invalid external dependency pin")
     for path, rule in exceptions.items():
         require(rule["decision"] in ("pending", "preserve-exact"), f"unknown decision for {path}")
@@ -117,19 +121,16 @@ def plan(policy_sha, target, form):
         require(path != REWRITE or action == "keep", "rewrite rule change requires separate review")
         files[path] = dict(source="generated" if path == FORM else "git", old=before, new=after,
                            action=action)
-    manifest = dict(format=1, policy_commit=policy_sha, candidate=target, **policy, files=files)
+    manifest = dict(format=1, policy_commit=policy_sha, candidate=target, **policy, files=files,
+                    account_recipe=f"{VENDOR_REV}:{RECIPE}",
+                    account_source_sha256="e7108deaf2d8d182dc5476fc4f66974e8c77db95004b297cd1c131f0ee56883b")
     return manifest, expected, payload
 
 
-def read_hashes(path):
-    rows = {}
-    for line in path.read_text().splitlines():
-        match = re.fullmatch(r"([0-9a-f]{64})  (\S+)", line)
-        require(match, "malformed scoped inventory")
-        value, name = match.groups()
-        require(name not in rows, f"duplicate inventory entry: {name}")
-        rows[name] = value
-    return rows
+def unique_keys(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs), "duplicate observation field")
+    return result
 
 
 def archive(manifest, payload, temp):
@@ -163,20 +164,25 @@ def main():
     parser.add_argument("--package", type=Path, required=True)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--reference-only", action="store_true")
-    mode.add_argument("--observations", type=Path, help="directory with environment.json and files.sha256")
+    mode.add_argument("--observations", type=Path, help="JSON output of observe.py")
     args = parser.parse_args()
     with TemporaryDirectory() as folder:
         temp = Path(folder)
-        manifest, expected, payload = plan(commit(args.policy_commit), commit(args.commit),
+        policy_sha = commit(args.policy_commit)
+        require(Path(__file__).read_bytes() == blob(f"{policy_sha}:{HERE}package.py"),
+                "run the packaging tool from the selected policy commit")
+        manifest, expected, payload = plan(policy_sha, commit(args.commit),
                                            generated_form(args.template, temp))
         if args.observations:
-            actual_env = json.loads((args.observations / "environment.json").read_text())
-            compare(manifest["environment"], actual_env, "environment drift")
-            compare(expected, read_hashes(args.observations / "files.sha256"), "inventory drift")
+            observation = json.loads(args.observations.read_bytes(), object_pairs_hook=unique_keys)
+            compare(manifest["environment"], observation["environment"], "environment drift")
+            compare(expected, observation["sha256"], "inventory drift")
         data = archive(manifest, payload, temp)
         if args.action == "build":
-            with args.package.open("xb") as output:
+            with NamedTemporaryFile(dir=args.package.parent) as output:
                 output.write(data)
+                output.flush()
+                os.link(output.name, args.package)
         else:
             require(args.package.read_bytes() == data, "package differs from verified reconstruction")
     changes = {p: r for p, r in manifest["files"].items() if r["action"] != "keep"}
