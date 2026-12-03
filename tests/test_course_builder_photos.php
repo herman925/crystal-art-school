@@ -132,7 +132,7 @@ echo "PASS: saved lesson runtimes alone determine duration, including empty cour
 function absint( $value ) { return abs( (int) $value ); }
 function get_current_user_id() { return 2; }
 function cas_content_is_user( $id ) { return 2 === $id; }
-function cas_builder_owns_course( $id ) { return 34 === $id; }
+function cas_builder_can_edit_course( $id ) { return 34 === $id; }
 function get_post_status_object( $status ) { return (object) array( 'label' => ucfirst( $status ) ); }
 function check_ajax_referer( $action, $key ) { check( 'cas_course_video_times_34' === $action && 'nonce' === $key, 'Course-bound nonce.' ); }
 function wp_send_json_success( $html ) { $GLOBALS['step_two'] = $html; }

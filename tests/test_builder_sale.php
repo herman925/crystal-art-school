@@ -1,4 +1,5 @@
 <?php
+function cas_content_is_owner( $id ) { return false; }
 /** Exercise native-builder preflight and transactional price saves without WordPress/network. */
 require __DIR__ . '/test_sale_toggle.php';
 class BuilderJSON extends RuntimeException {}

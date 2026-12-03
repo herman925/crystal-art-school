@@ -13,6 +13,7 @@
     // Tutor can render numeric zero as an empty input; keep the explicit input event's value.
     if (explicitAmount !== undefined) state.amount = explicitAmount;
     else if (sale && sale.value !== '') state.amount = sale.value;
+    else if (on && state.amount === '') state.amount = '0';
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, JSON.stringify(state));
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -27,7 +28,7 @@
     const regular = document.querySelector('input[name="course_price"]');
     const state = value();
     if (!sale || !regular || !state) { if (control) control.remove(); return; }
-    if (sale.value !== '' && state.amount !== sale.value) bridge(state.on === '1');
+    if (sale.value !== '' && state.amount !== sale.value && !(state.amount === '' && Number(sale.value) === 0)) bridge(state.on === '1');
     const paid = document.querySelector('input[name="course_price_type"][value="paid"]');
     const free = document.querySelector('input[name="course_price_type"][value="free"]');
     let row = paid && paid.parentElement;

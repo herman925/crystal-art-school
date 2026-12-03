@@ -71,7 +71,7 @@ final class CAS_Bunny_Uploader {
  static function course($course){
   $p=get_post((int)$course);$u=get_current_user_id();
   return $u && (current_user_can('manage_cas_content') || current_user_can('manage_options')) && current_user_can('upload_files') && $p && 'courses'===$p->post_type && 'trash'!==$p->post_status
-   && current_user_can('edit_post',$p->ID) && ((int)$p->post_author===$u || current_user_can('manage_options'));
+   && current_user_can('edit_post',$p->ID) && ((int)$p->post_author===$u || current_user_can('manage_options') || (function_exists('cas_content_is_owner') && cas_content_is_owner($u)));
  }
  static function lesson_course($id){global $wpdb;return (int)$wpdb->get_var($wpdb->prepare("SELECT c.ID FROM {$wpdb->posts} l JOIN {$wpdb->posts} t ON t.ID=l.post_parent AND t.post_type='topics' AND t.post_status<>'trash' JOIN {$wpdb->posts} c ON c.ID=t.post_parent AND c.post_type='courses' AND c.post_status<>'trash' WHERE l.ID=%d AND l.post_type='lesson' AND l.post_status<>'trash'",$id));}
  static function topic_course($id){$p=get_post((int)$id);return $p && 'topics'===$p->post_type && 'trash'!==$p->post_status?(int)$p->post_parent:0;}

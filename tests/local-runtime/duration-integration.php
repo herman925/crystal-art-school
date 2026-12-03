@@ -87,7 +87,7 @@ foreach ( $cases as $slug => list( $seconds, $label, $bucket, $subtotals, $grand
 	expect_same( true, (bool) $course, "Seeded course $slug" );
 	$id = $course->ID;
 	wp_set_current_user( $owner->ID );
-	expect_same( true, cas_builder_owns_course( $id ), "Restricted ownership of $slug" );
+	expect_same( true, cas_builder_can_edit_course( $id ), "Restricted ownership of $slug" );
 	$_GET['course_id'] = $id;
 	do_action( 'tutor_course_builder_footer' );
 	expect_same( true, wp_script_is( 'cas-course-duration', 'enqueued' ), 'Step 2 script enqueued' );

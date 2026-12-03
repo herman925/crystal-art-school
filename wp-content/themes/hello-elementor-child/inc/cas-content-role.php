@@ -12,7 +12,7 @@ const CAS_CONTENT_CAP          = 'manage_cas_content';
 const CAS_CONTENT_HUB_SLUG     = 'cas-content-hub';
 const CAS_CONTENT_ROLE_VERSION = 3; // 3: native own-course publication, gated by confirmed initial price. Bump on every change to the caps.
 
-/** Post types the role may edit, own records only. Course prices are gated in cas-price-gate.php. */
+/** Editorial post types for the restricted role. Course prices are gated in cas-price-gate.php. */
 const CAS_CONTENT_POST_TYPES = array(
 	'post',
 	'attachment',
@@ -82,31 +82,122 @@ function cas_content_is_owner( $user_id ) {
  * The shared core primitive also covers attachments, templates and plugin records.
  */
 function cas_content_cross_author_type( $type ) {
-	return 'post' === $type;
+	return in_array( $type, CAS_CONTENT_POST_TYPES, true ) && 'attachment' !== $type;
 }
 
+/** These core primitives are shared with other plugins. Alias only the capabilities
+ * used by an editorial post type. Every other account retains its native mapping.
+ */
+const CAS_EDITORIAL_CAPABILITIES = array(
+	'edit_others_posts'         => 'edit_posts',
+	'edit_others_tutor_courses' => 'edit_tutor_courses',
+	'edit_others_tutor_lessons' => 'edit_tutor_lessons',
+	'delete_tutor_courses'      => 'delete_posts',
+	'delete_tutor_lessons'      => 'delete_posts',
+	'edit_pages'                => 'edit_posts',
+	'edit_others_pages'         => 'edit_posts',
+	'edit_published_pages'      => 'edit_published_posts',
+	'publish_pages'             => 'publish_posts',
+	'delete_pages'              => 'delete_posts',
+	'delete_others_pages'       => 'delete_posts',
+	'delete_published_pages'    => 'delete_published_posts',
+);
+
 add_action( 'registered_post_type', static function ( $type, $object ) {
-	if ( cas_content_cross_author_type( $type ) ) {
-		$object->cap->edit_others_posts = 'cas_editorial_' . $object->cap->edit_others_posts;
+	if ( 'page' !== $type && ! cas_content_cross_author_type( $type ) ) { return; }
+	foreach ( $object->cap as $key => $original ) {
+		if ( isset( CAS_EDITORIAL_CAPABILITIES[ $original ] ) ) {
+			$object->cap->$key = 'cas_editorial_' . $original;
+		}
 	}
 }, 10, 2 );
 
 add_filter( 'map_meta_cap', static function ( $caps, $cap, $user_id ) {
-	foreach ( $caps as &$required ) {
-		if ( str_starts_with( $required, 'cas_editorial_' ) ) {
-			$required = cas_content_is_owner( $user_id ) ? CAS_CONTENT_CAP : substr( $required, strlen( 'cas_editorial_' ) );
+	foreach ( $caps as $key => $required ) {
+		if ( ! str_starts_with( $required, 'cas_editorial_' ) ) { continue; }
+		$original = substr( $required, strlen( 'cas_editorial_' ) );
+		if ( isset( CAS_EDITORIAL_CAPABILITIES[ $original ] ) ) {
+			$caps[ $key ] = cas_content_is_owner( $user_id ) ? CAS_EDITORIAL_CAPABILITIES[ $original ] : $original;
 		}
 	}
 	return $caps;
 }, 9, 3 );
 
+/** Page wrappers are application routes. Their editable fields live in the Hub.
+ * Ordinary WordPress pages can use the native editor regardless of author.
+ */
+function cas_content_plain_page( $post ) {
+	$routes = array( 'home', 'about', 'blog', 'courses', 'gallery', 'showcase', 'free-videos', 'faq', 'login', 'signup', 'dashboard', 'basket', 'cart', 'checkout', 'student-registration', 'instructor-registration' );
+	$ids = array( get_option( 'page_on_front' ), get_option( 'page_for_posts' ), get_option( 'wp_page_for_privacy_policy' ) );
+	if ( function_exists( 'tutor_utils' ) ) {
+		foreach ( array( 'course_archive_page', 'tutor_dashboard_page_id', 'tutor_cart_page_id', 'tutor_checkout_page_id', 'instructor_register_page', 'student_register_page', 'tutor_toc_page_id', 'ecommerce_privacy_policy' ) as $key ) {
+			$ids[] = tutor_utils()->get_option( $key );
+		}
+	}
+	return ! in_array( $post->ID, array_map( 'intval', $ids ), true )
+		&& ! in_array( preg_replace( '/__trashed(?:-[0-9]+)?$/', '', $post->post_name ), $routes, true )
+		&& ! get_page_template_slug( $post )
+		&& ! metadata_exists( 'post', $post->ID, '_elementor_data' )
+		&& 'builder' !== get_post_meta( $post->ID, '_elementor_edit_mode', true )
+		&& ! preg_match( '/\[(?:cas_|tutor_|woocommerce_)/i', $post->post_content );
+}
+
+function cas_content_type_available( $type, $user_id ) {
+	return in_array( $type, CAS_CONTENT_POST_TYPES, true ) || ( 'page' === $type && cas_content_is_owner( $user_id ) );
+}
+
 /** Core Quick Edit and some native savers supply the acting user as author. */
 add_filter( 'wp_insert_post_data', static function ( $data, $input, $raw, $update ) {
-	if ( $update && cas_content_cross_author_type( $data['post_type'] ) && cas_content_is_owner( get_current_user_id() ) ) {
-		$data['post_author'] = get_post_field( 'post_author', $input['ID'], 'raw' );
+	if ( ! cas_content_is_owner( get_current_user_id() ) ) { return $data; }
+	$previous = $update ? get_post( $input['ID'] ) : null;
+	if ( $previous && $previous->post_type !== $data['post_type'] ) {
+		wp_die( 'Changing the type of a content record requires an administrator.', '', array( 'response' => 403 ) );
+	}
+	if ( cas_content_cross_author_type( $data['post_type'] ) || in_array( $data['post_type'], array( 'page', 'topics' ), true ) ) {
+		$data['post_author'] = $previous ? $previous->post_author : get_current_user_id();
 	}
 	return $data;
 }, -1, 4 );
+
+// Featured articles use their own picker. A classic or bulk save may otherwise
+// clear a native sticky flag merely because the corresponding checkbox was absent.
+add_filter( 'pre_update_option_sticky_posts', static function ( $value, $old ) {
+	return cas_content_is_owner( get_current_user_id() ) ? $old : $value;
+}, 10, 2 );
+
+function cas_content_preserve_template( $check, $id, $key ) {
+	if ( '_wp_page_template' === $key && cas_content_is_owner( get_current_user_id() ) ) {
+		return false;
+	}
+	return $check;
+}
+foreach ( array( 'add_post_metadata', 'update_post_metadata', 'delete_post_metadata' ) as $hook ) {
+	add_filter( $hook, 'cas_content_preserve_template', 10, 3 );
+}
+
+// The native editor advertises these controls from the type's edit-others
+// capability. The owner can change content, but authorship and core sticky flags
+// remain fixed; use the project's Featured control on the Posts list.
+foreach ( array_merge( CAS_CONTENT_POST_TYPES, array( 'page' ) ) as $type ) {
+	if ( 'attachment' === $type ) { continue; }
+	add_filter( "rest_prepare_{$type}", static function ( $response ) {
+		if ( cas_content_is_owner( get_current_user_id() ) ) {
+			$response->remove_link( 'https://api.w.org/action-assign-author' );
+			$response->remove_link( 'https://api.w.org/action-sticky' );
+		}
+		return $response;
+	} );
+}
+add_action( 'add_meta_boxes', static function ( $type ) {
+	if ( cas_content_is_owner( get_current_user_id() ) ) {
+		remove_meta_box( 'authordiv', $type, 'normal' );
+	}
+} );
+add_action( 'admin_head-edit.php', static function () {
+	if ( cas_content_is_owner( get_current_user_id() ) ) {
+		echo '<style>.inline-edit-row .inline-edit-author,.inline-edit-row label:has([name="sticky"]){display:none}</style>';
+	}
+} );
 
 /** Create or refresh the role. Runs on init; the version option makes it a one-time write per change. */
 function cas_content_role_install() {
@@ -120,7 +211,7 @@ function cas_content_role_install() {
 add_action( 'init', 'cas_content_role_install', 1 );
 
 /** Own-course lesson authority for the CHECKED user, never the ambient current user or instructor links. */
-function cas_content_author_lesson_course( $lesson_id, $user_id ) {
+function cas_content_author_lesson_course( $lesson_id, $user_id, $editor = false, $restore = false ) {
 	if ( ( ! is_int( $lesson_id ) && ( ! is_string( $lesson_id ) || ! ctype_digit( $lesson_id ) ) )
 		|| ! ( $lesson_id = filter_var( $lesson_id, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) ) )
 		|| ! cas_content_is_user( $user_id ) || ! user_can( $user_id, CAS_CONTENT_CAP ) ) {
@@ -128,24 +219,23 @@ function cas_content_author_lesson_course( $lesson_id, $user_id ) {
 	}
 	global $wpdb;
 	$course = $wpdb->get_row( $wpdb->prepare(
-		"SELECT c.ID,c.post_author FROM {$wpdb->posts} l INNER JOIN {$wpdb->posts} t ON t.ID=l.post_parent AND t.post_type='topics' AND t.post_status<>'trash' INNER JOIN {$wpdb->posts} c ON c.ID=t.post_parent AND c.post_type='courses' AND c.post_status<>'trash' WHERE l.ID=%d AND l.post_type='lesson' AND l.post_status<>'trash'",
-		$lesson_id
+		"SELECT c.ID,c.post_author FROM {$wpdb->posts} l INNER JOIN {$wpdb->posts} t ON t.ID=l.post_parent AND t.post_type='topics' AND t.post_status<>'trash' INNER JOIN {$wpdb->posts} c ON c.ID=t.post_parent AND c.post_type='courses' AND c.post_status<>'trash' WHERE l.ID=%d AND l.post_type='lesson' AND (l.post_status<>'trash' OR %d=1)",
+		$lesson_id, (int) $restore
 	) );
 	// The nested object-cap check targets a REAL course, so it cannot recurse into this lesson branch.
-	return $course && (int) $course->post_author === (int) $user_id && user_can( $user_id, 'edit_post', (int) $course->ID ) ? (int) $course->ID : 0;
+	return $course && ( (int) $course->post_author === (int) $user_id || ( $editor && cas_content_is_owner( $user_id ) ) ) && user_can( $user_id, 'edit_post', (int) $course->ID ) ? (int) $course->ID : 0;
 }
 
 /**
  * Object-level gate for the role. Other users are not affected.
  * A post type outside the allowlist is denied for every object cap, which covers the
- * Elementor library and pages. Lesson edit objects use the checked user's owning-course
- * permission; everything else keeps core's mapping (own records only).
+ * Elementor library and system pages. Lesson edits require a valid course graph.
  */
 function cas_content_map_meta_cap( $caps, $cap, $user_id, $args ) {
 	if ( ! cas_content_is_user( $user_id ) ) {
 		return $caps;
 	}
-	$object_caps = array( 'edit_post', 'edit_tutor_lesson', 'delete_post', 'read_post', 'publish_post' );
+	$object_caps = array( 'edit_post', 'edit_page', 'edit_tutor_lesson', 'delete_tutor_lesson', 'delete_post', 'delete_page', 'read_post', 'read_page', 'publish_post' );
 	if ( ! in_array( $cap, $object_caps, true ) ) {
 		return $caps;
 	}
@@ -153,19 +243,80 @@ function cas_content_map_meta_cap( $caps, $cap, $user_id, $args ) {
 	$id = $object instanceof WP_Post ? $object->ID : $object;
 	$id = ( is_int( $id ) || ( is_string( $id ) && ctype_digit( $id ) ) ) ? (int) $id : 0;
 	$post = $id > 0 ? get_post( $id ) : null;
-	if ( ! $post || ! in_array( $post->post_type, CAS_CONTENT_POST_TYPES, true ) || ( 'edit_tutor_lesson' === $cap && 'lesson' !== $post->post_type ) ) {
+	if ( ! $post || ! cas_content_type_available( $post->post_type, $user_id ) || ( 'page' === $post->post_type && ! cas_content_plain_page( $post ) ) || ( 'edit_tutor_lesson' === $cap && 'lesson' !== $post->post_type ) ) {
 		return array( 'do_not_allow' );
 	}
-	if ( 'delete_post' === $cap && cas_content_cross_author_type( $post->post_type ) && cas_content_is_owner( $user_id ) ) {
-		$caps = array_replace( $caps, array_fill_keys( array_keys( $caps, 'delete_others_posts', true ), CAS_CONTENT_CAP ) );
+	if ( 'courses' === $post->post_type && 'read_post' !== $cap && (int) $post->post_author !== (int) $user_id && cas_content_is_owner( $user_id )
+		&& ! cas_content_primary_instructor_linked( $post ) ) {
+		return array( 'do_not_allow' );
+	}
+	if ( in_array( $cap, array( 'delete_post', 'delete_tutor_lesson' ), true ) && cas_content_is_owner( $user_id ) ) {
+		if ( in_array( 'do_not_allow', $caps, true ) ) { return $caps; }
+		if ( 'lesson' === $post->post_type ) {
+			return cas_content_author_lesson_course( $id, $user_id, true, true ) && EMPTY_TRASH_DAYS ? array( CAS_CONTENT_CAP ) : array( 'do_not_allow' );
+		}
+		if ( 'courses' === $post->post_type ) {
+			return user_can( $user_id, 'edit_post', $id ) && cas_content_course_can_trash( $id ) ? array( CAS_CONTENT_CAP ) : array( 'do_not_allow' );
+		}
+		if ( 'delete_tutor_lesson' === $cap ) {
+			return array( 'do_not_allow' );
+		}
+	}
+	if ( 'delete_post' === $cap && ! in_array( $post->post_type, array( 'attachment', 'courses', 'lesson' ), true ) && cas_content_is_owner( $user_id ) ) {
+		foreach ( array_keys( $caps, 'delete_others_posts', true ) as $key ) {
+			$caps[ $key ] = CAS_CONTENT_CAP;
+		}
 	}
 	if ( 'lesson' === $post->post_type && in_array( $cap, array( 'edit_post', 'edit_tutor_lesson' ), true ) ) {
-		$course = cas_content_author_lesson_course( (int) $post->ID, $user_id );
+		$course = cas_content_author_lesson_course( (int) $post->ID, $user_id, true );
 		return $course ? array_merge( array( CAS_CONTENT_CAP ), map_meta_cap( 'edit_post', $user_id, $course ) ) : array( 'do_not_allow' );
 	}
 	return $caps;
 }
 add_filter( 'map_meta_cap', 'cas_content_map_meta_cap', 10, 4 );
+
+/** Tutor treats a missing primary instructor link as a transfer on the next save. */
+function cas_content_primary_instructor_linked( $course ) {
+	return in_array( (string) $course->ID, get_user_meta( (int) $course->post_author, '_tutor_instructor_course_id', false ), true );
+}
+
+/** The native order tables and enrollment posts are authoritative on this site.
+ * Fail closed on missing tables. Restoring a course cannot interrupt paid access.
+ */
+function cas_content_course_can_trash( $id ) {
+	if ( ! EMPTY_TRASH_DAYS ) { return false; }
+	if ( 'trash' === get_post_status( $id ) ) { return true; }
+	global $wpdb;
+	$clear = $wpdb->get_var( $wpdb->prepare(
+		"SELECT NOT EXISTS (SELECT 1 FROM {$wpdb->posts} WHERE post_type='tutor_enrolled' AND post_parent=%d)
+		 AND NOT EXISTS (SELECT 1 FROM {$wpdb->prefix}tutor_order_items WHERE item_id=%d)",
+		$id, $id
+	) );
+	return '1' === (string) $clear;
+}
+
+// Core uses the same delete_post check for Trash, Restore and permanent deletion.
+// The newly shared records may only take the reversible path.
+function cas_content_trash_only( $post ) {
+	return cas_content_is_owner( get_current_user_id() )
+		&& ( in_array( $post->post_type, array( 'courses', 'lesson' ), true )
+			|| ( (int) $post->post_author !== get_current_user_id() && ( 'page' === $post->post_type || cas_content_cross_author_type( $post->post_type ) ) ) );
+}
+add_filter( 'pre_delete_post', static function ( $result, $post ) {
+	return cas_content_trash_only( $post ) ? false : $result;
+}, 10, 2 );
+add_filter( 'wp_list_table_show_post_checkbox', static function ( $show, $post ) {
+	if ( 'trash' === $post->post_status && 'lesson' === $post->post_type && cas_content_is_owner( get_current_user_id() ) ) {
+		return current_user_can( 'delete_post', $post->ID );
+	}
+	return $show;
+}, 10, 2 );
+function cas_content_trash_row_actions( $actions, $post ) {
+	if ( cas_content_trash_only( $post ) ) { unset( $actions['delete'] ); }
+	return $actions;
+}
+add_filter( 'post_row_actions', 'cas_content_trash_row_actions', 30, 2 );
+add_filter( 'page_row_actions', 'cas_content_trash_row_actions', 30, 2 );
 
 /**
  * Create is not an object cap, so map_meta_cap cannot stop it. This closes the create and edit
@@ -209,7 +360,7 @@ function cas_content_request_targets_closed_type() {
 		}
 	}
 	foreach ( $types as $type ) {
-		if ( ! in_array( $type, CAS_CONTENT_POST_TYPES, true ) ) {
+		if ( ! cas_content_type_available( $type, get_current_user_id() ) ) {
 			return true;
 		}
 	}
@@ -232,6 +383,9 @@ function cas_content_admin_menu() {
 	}
 	global $menu;
 	$keep = array( CAS_CONTENT_HUB_SLUG, 'upload.php', 'edit.php', 'profile.php' );
+	if ( cas_content_is_owner( get_current_user_id() ) ) {
+		$keep[] = 'edit.php?post_type=page';
+	}
 	foreach ( CAS_CONTENT_POST_TYPES as $type ) {
 		if ( 'post' !== $type && 'attachment' !== $type ) {
 			$keep[] = 'edit.php?post_type=' . $type;
@@ -266,7 +420,7 @@ function cas_content_screen_guard() {
 		$post_type = $found ? $found->post_type : '';
 	}
 	$screen_ok  = in_array( $pagenow, CAS_CONTENT_SCREENS, true );
-	$type_ok    = ! $post_type || in_array( $post_type, CAS_CONTENT_POST_TYPES, true );
+	$type_ok    = ! $post_type || cas_content_type_available( $post_type, get_current_user_id() );
 	$admin_page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$page_ok    = ! $admin_page || cas_content_allowed_admin_page( $admin_page );
 	if ( ! $screen_ok || ! $type_ok || ! $page_ok ) {

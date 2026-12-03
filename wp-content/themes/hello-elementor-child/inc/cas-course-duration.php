@@ -111,7 +111,7 @@ add_filter( 'tutor_localize_data', static function ( $data ) {
 function cas_can_view_builder_duration( $id ) {
 	return $id && 'courses' === get_post_type( $id ) && 'trash' !== get_post_status( $id )
 		&& current_user_can( 'manage_cas_content' ) && current_user_can( 'edit_post', $id )
-		&& ( ! cas_content_is_user( get_current_user_id() ) || cas_builder_owns_course( $id ) );
+		&& ( ! cas_content_is_user( get_current_user_id() ) || cas_builder_can_edit_course( $id ) );
 }
 
 add_action( 'tutor_course_builder_footer', static function () {

@@ -40,8 +40,8 @@ class PrivateAuthorContract(unittest.TestCase):
 
     def test_takeover_and_cross_course_reparent_are_checked_before_post_write(self):
         self.assertIn("add_filter( 'wp_insert_post_data'", SOURCE)
-        self.assertIn("$id && ! cas_private_author_owns( $old )", SOURCE)
-        self.assertIn("(int) $data['post_author'] !== get_current_user_id()", SOURCE)
+        self.assertIn("$id && ! cas_private_can_edit_course_row( $old )", SOURCE)
+        self.assertIn("(int) $data['post_author'] !== ( $old ? (int) $old->post_author : get_current_user_id() )", SOURCE)
         self.assertIn("(int) $old->ID !== (int) $course->ID", SOURCE)
 
     def test_enrolment_requires_current_reference_and_existing_mapping(self):

@@ -4,7 +4,8 @@ defined( 'ABSPATH' ) || exit;
 
 function cas_builder_sale_may_edit( $id ) {
 	return ( current_user_can( 'manage_options' ) || current_user_can( 'manage_cas_content' ) )
-		&& 'courses' === get_post_type( $id ) && current_user_can( 'edit_post', $id );
+		&& 'courses' === get_post_type( $id ) && current_user_can( 'edit_post', $id )
+		&& ( current_user_can( 'manage_options' ) || (int) get_post_field( 'post_author', $id ) === get_current_user_id() || cas_content_is_owner( get_current_user_id() ) );
 }
 
 function cas_builder_sale_version( $id, $price = null ) {
@@ -14,7 +15,7 @@ function cas_builder_sale_version( $id, $price = null ) {
 function cas_builder_sale_value( $id ) {
 	$price = cas_price_current( $id );
 	$amount = cas_price_sale_amount( $price );
-	return wp_json_encode( array( 'on' => '' !== $price['sale'] ? '1' : '0', 'amount' => '' === $amount ? '0.00' : $amount, 'version' => cas_builder_sale_version( $id, $price ) ) );
+	return wp_json_encode( array( 'on' => '' !== $price['sale'] ? '1' : '0', 'amount' => $amount, 'version' => cas_builder_sale_version( $id, $price ) ) );
 }
 
 final class CAS_Builder_Sale {
@@ -29,8 +30,7 @@ final class CAS_Builder_Sale {
 	static function start() {
 		$id = isset( $_POST['course_id'] ) && is_scalar( $_POST['course_id'] ) ? absint( $_POST['course_id'] ) : 0;
 		if ( ! cas_builder_sale_may_edit( $id ) || ! cas_builder_nonce_valid()
-			|| 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' )
-			|| ( ! current_user_can( 'manage_options' ) && (int) get_post_field( 'post_author', $id ) !== get_current_user_id() ) ) {
+			|| 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
 			if ( isset( $_POST['_cas_builder_sale'] ) ) { self::error( 'You cannot change this course price.', 403 ); }
 			return;
 		}
@@ -39,7 +39,7 @@ final class CAS_Builder_Sale {
 		if ( ! in_array( $_POST['course_selling_option'] ?? 'one_time', array( '', 'one_time' ), true ) ) { return; }
 		cas_price_native_write_lock( $id );
 		clean_post_cache( $id );
-		if ( ! cas_builder_sale_may_edit( $id ) || ( ! current_user_can( 'manage_options' ) && (int) get_post_field( 'post_author', $id ) !== get_current_user_id() ) ) {
+		if ( ! cas_builder_sale_may_edit( $id ) ) {
 			self::error( 'This course changed ownership. Reload the course list.', 403 );
 		}
 		$old = cas_price_current( $id );
@@ -141,14 +141,14 @@ add_filter( 'tutor_course_details_response', static function ( $data ) {
 		$price = cas_price_current( $id );
 		$data['course_pricing']['price'] = $price['regular'];
 		$amount = cas_price_sale_amount( $price );
-		$data['course_pricing']['sale_price'] = '' === $amount ? '0.00' : $amount;
+		$data['course_pricing']['sale_price'] = $amount;
 	}
 	return $data;
 }, 1002 );
 
 add_filter( 'tutor_localize_data', static function ( $data ) {
 	$id = isset( $_GET['course_id'] ) && is_scalar( $_GET['course_id'] ) ? absint( $_GET['course_id'] ) : 0;
-	if ( $id && cas_builder_owns_course( $id ) ) { $data['visibility_control']['course_builder']['basics_pricing_options_instructor'] = 'on'; }
+	if ( $id && cas_builder_can_edit_course( $id ) ) { $data['visibility_control']['course_builder']['basics_pricing_options_instructor'] = 'on'; }
 	return $data;
 }, 1002 );
 
