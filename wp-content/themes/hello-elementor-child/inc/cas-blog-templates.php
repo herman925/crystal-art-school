@@ -285,6 +285,81 @@ add_filter( 'admin_post_thumbnail_html', 'cas_blog_admin_thumbnail_hint', 10, 2 
    ------------------------------------------------------------------ */
 
 /**
+ * Which post is the feature card, per chip.
+ *
+ * Default: the newest post under that chip. 12.1「最新焦點文章按發布時間自動更換」 is
+ * still the rule whenever staff have not chosen.
+ *
+ * A staff-chosen article (AE001, inc/cas-blog-featured.php) takes the card under
+ * "All" and under its OWN topic only. It does not take over the other topics: a card
+ * shown under a chip the article does not belong to would contradict the ribbon the
+ * same card prints, and would hide that topic's newest article behind an article the
+ * reader did not filter for. Other topics therefore keep the newest-of-topic rule.
+ *
+ * A choice that is no longer published resolves to 0 before it reaches here, which
+ * drops the caller back onto the newest-article branch — the fallback IS the default
+ * rule, rather than a second rule that has to be kept in step with it.
+ *
+ * One post is written once and carries every key it answers to, so "All" and its own
+ * topic remain a single card rather than two.
+ *
+ * Split out from the renderer so the selection can be exercised without a browser.
+ *
+ * @param WP_Post[] $posts   Posts in display order, newest first.
+ * @param int       $chosen  Post ID chosen by staff, or 0 for none.
+ * @param string[]  $keys    Chip labels, 'All' first.
+ * @param callable  $topic   Maps a post to its topic label.
+ *
+ * @return array<int, string[]> Post ID => chip labels it is the feature card for.
+ */
+function cas_blog_feature_keys( $posts, $chosen, $keys, $topic ) {
+	$chosen       = (int) $chosen;
+	$chosen_topic = '';
+	if ( $chosen ) {
+		foreach ( $posts as $post ) {
+			if ( (int) $post->ID === $chosen ) {
+				$chosen_topic = (string) $topic( $post );
+				break;
+			}
+		}
+	}
+
+	/*
+	 * Only articles eligible to hold a card may be chosen by the fallback. The caller
+	 * passes cas_blog_feature_candidates(), so a password-protected article is simply
+	 * absent here and the newest *readable* article takes the card instead.
+	 */
+	$feature_keys = array();
+	foreach ( $keys as $key ) {
+		$chosen_chip = $chosen && ( 'All' === $key || ( '' !== $chosen_topic && $key === $chosen_topic ) );
+
+		/*
+		 * The chosen article is tested BEFORE the newest scan, not inside it. Scanning
+		 * in list order and breaking on the first post would hand the chip to whatever
+		 * happened to be newest, and the chosen article — which is usually older,
+		 * that being the whole point of choosing it — would never be reached.
+		 */
+		if ( $chosen_chip ) {
+			foreach ( $posts as $post ) {
+				if ( (int) $post->ID === $chosen ) {
+					$feature_keys[ $post->ID ][] = $key;
+					continue 2;
+				}
+			}
+		}
+
+		foreach ( $posts as $post ) {
+			if ( 'All' === $key || $topic( $post ) === $key ) {
+				$feature_keys[ $post->ID ][] = $key;
+				break;
+			}
+		}
+	}
+
+	return $feature_keys;
+}
+
+/**
  * The topic shown on a card, on the ribbon and in the filter chips.
  *
  * Section 12.1 puts 文章分類 — the post's category — on the ribbon, so the source is
@@ -414,11 +489,25 @@ function cas_render_blog() {
 
 	<main class="container" id="content" tabindex="-1" style="padding-bottom:70px;">
 		<section class="section" style="padding-top:24px;">
-			<?php if ( ! $posts ) : ?>
+			<?php
+			/*
+			 * The stale-choice notice belongs to the page, not to the list: if every
+			 * article has been unpublished then there is no list to carry it, and the
+			 * person who made the choice still needs to be told and given the way out.
+			 * Staff only; visitors never see it.
+			 */
+			if ( function_exists( 'cas_blog_featured_notice' ) ) {
+				echo cas_blog_featured_notice(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- markup from the theme's own helper.
+			}
+
+			if ( ! $posts ) :
+				?>
 				<div class="store-empty" role="status">No posts are published yet.</div>
-			<?php else : ?>
-				<?php cas_blog_render_list( $posts ); ?>
-			<?php endif; ?>
+			<?php
+			else :
+				cas_blog_render_list( $posts );
+			endif;
+			?>
 		</section>
 	</main>
 	<?php
@@ -455,18 +544,18 @@ function cas_blog_render_list( $posts ) {
 	}
 	$keys = array_merge( array( 'All' ), $topics );
 
-	// The newest post under each chip. One post is the newest under several chips —
-	// "All" and its own topic, always — so its card is written once and carries
-	// every key it answers to.
-	$feature_keys = array();
-	foreach ( $keys as $key ) {
-		foreach ( $posts as $post ) {
-			if ( 'All' === $key || cas_blog_topic( $post ) === $key ) {
-				$feature_keys[ $post->ID ][] = $key;
-				break;
-			}
-		}
-	}
+	/*
+	 * The feature cards, per chip. See cas_blog_feature_keys() for the rule: newest
+	 * under each chip, except that a staff-chosen article takes the card under "All"
+	 * and under its own topic, and an unusable choice falls back to newest.
+	 *
+	 * The card is drawn from candidates only, so a password-protected article can still
+	 * appear in the grid below — where it is a real article a visitor may unlock — but
+	 * can never become the page's headline.
+	 */
+	$chosen       = function_exists( 'cas_blog_featured_choice' ) ? cas_blog_featured_choice() : 0;
+	$candidates   = function_exists( 'cas_blog_feature_candidates' ) ? cas_blog_feature_candidates( $posts ) : $posts;
+	$feature_keys = cas_blog_feature_keys( $candidates, $chosen, $keys, 'cas_blog_topic' );
 
 	$active = 'All';
 	// An unrecognised ?tag= selects itself and shows the empty state, rather than
@@ -483,6 +572,11 @@ function cas_blog_render_list( $posts ) {
 			}
 		}
 	}
+	/*
+	 * The stale-choice notice is printed by cas_render_blog(), not here, so it still
+	 * appears when there are no posts at all and this function is never called.
+	 */
+
 	?>
 	<div class="filter-row" id="blog-filters" role="group" aria-label="Filter posts">
 		<?php foreach ( $keys as $key ) : ?>
@@ -520,7 +614,17 @@ function cas_blog_render_list( $posts ) {
 			<?php endif; ?>
 			<div class="bf-body">
 				<?php // 12.1 as drawn on the board: 最新標記 · 分類 · 日期. No author, no excerpt. ?>
-				<span class="bf-kicker">Latest<?php echo $topic ? ' &middot; ' . esc_html( $topic ) : ''; ?> &middot; <?php echo esc_html( get_the_date( 'M j', $post ) ); ?></span>
+				<?php
+				/*
+				 * The kicker names why this article holds the card. It said `Latest`
+				 * unconditionally while newest-of-topic was the only rule; now that
+				 * staff can choose (AE001) that word is false on a chosen article, so
+				 * the card has to say which of the two rules put it there. The chosen
+				 * one reads `Featured`, and the date follows in both cases.
+				 */
+				$is_featured = $chosen && (int) $post->ID === (int) $chosen;
+				?>
+				<span class="bf-kicker"><?php echo $is_featured ? 'Featured' : 'Latest'; ?><?php echo $topic ? ' &middot; ' . esc_html( $topic ) : ''; ?> &middot; <?php echo esc_html( get_the_date( 'M j', $post ) ); ?></span>
 				<?php
 				// 12.1: the title sits in a debossed frame, pressed into the card rather
 				// than painted onto it, so no new background colour is introduced. The
@@ -1013,6 +1117,8 @@ add_action(
 		wp_add_inline_style( 'cas-blog', cas_blog_styles() );
 
 		if ( $list ) {
+			// Keep Arizonia's j and l ink inside the mask without changing the word spacing.
+			wp_add_inline_style( 'cas-blog', '.page-hero h1 span:has(> .hl-w) { padding-inline: .6em .15em; margin-inline: -.6em -.15em; }' );
 			wp_register_script( 'cas-blog', false, array(), null, true );
 			wp_enqueue_script( 'cas-blog' );
 			wp_add_inline_script( 'cas-blog', cas_blog_list_script() );

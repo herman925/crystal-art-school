@@ -301,6 +301,7 @@
 	var mSub   = document.getElementById( 'am-sub' );
 	var mSpec  = document.getElementById( 'am-spec' );
 	var mTags  = document.getElementById( 'am-tags' );
+	var mSale  = document.getElementById( 'am-sale' );
 	var mDesc  = document.getElementById( 'am-desc' );
 	var mPrice = document.getElementById( 'am-price' );
 	var mBuy   = document.getElementById( 'am-buy' );
@@ -358,6 +359,9 @@
 		   so innerHTML here carries nothing the server did not already approve. */
 		var tags = card.querySelector( '.art-tagrow' );
 		mTags.innerHTML = tags ? tags.innerHTML : '';
+		if ( mSale ) {
+			mSale.hidden = ! card.querySelector( '.art-frame-wrap .sale-ribbon' );
+		}
 
 		var desc = card.querySelector( '.cas-art-desc' );
 		mDesc.innerHTML = desc ? desc.innerHTML : '';

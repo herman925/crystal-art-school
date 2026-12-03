@@ -274,8 +274,16 @@ require_once get_stylesheet_directory() . '/inc/cas-pages.php';
 require_once get_stylesheet_directory() . '/inc/cas-editable.php';
 
 require_once get_stylesheet_directory() . '/inc/cas-about.php';
+require_once get_stylesheet_directory() . '/inc/cas-contact.php';
 
 require_once get_stylesheet_directory() . '/inc/cas-gallery.php';
+
+/* Artwork is published immediately or saved as a draft; it is never scheduled.
+   Guarded on purpose: deploying this line before the file, or rolling the file back
+   before this line, must leave the rest of the theme working rather than fatal it. */
+if ( is_readable( get_stylesheet_directory() . '/inc/cas-artwork-publishing.php' ) ) {
+	require_once get_stylesheet_directory() . '/inc/cas-artwork-publishing.php';
+}
 
 /* The two catalogue rails share a mobile drawer; the controls themselves stay native. */
 add_action( 'wp_enqueue_scripts', function () {
@@ -300,6 +308,11 @@ require_once get_stylesheet_directory() . '/inc/cas-blog.php';
  */
 
 require_once get_stylesheet_directory() . '/inc/cas-blog-templates.php';
+/*
+ * The Blog featured article (AE001). Loaded straight after the templates because it
+ * supplies the choice cas_blog_render_list() reads; it renders nothing itself.
+ */
+require_once get_stylesheet_directory() . '/inc/cas-blog-featured.php';
 require_once get_stylesheet_directory() . '/inc/cas-showcase.php';
 /*
  * Signed video addresses. Loaded before anything that prints a player, so the filter is

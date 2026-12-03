@@ -88,6 +88,19 @@ final class CAS_Bunny_Uploader {
   if(1!==(int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,0)',$name)))self::fail('busy','This course is being saved. Please try again.',409);
   self::$locks[$name]=true;
  }
+ static function lockjob($id){
+  global $wpdb;$name='cas-video-job-'.sha1(DB_NAME.':'.$wpdb->prefix.':'.$id);
+  if(isset(self::$locks[$name]))return;
+  // Short wait: the critical section is two statements. Held only around the
+  // read-modify-write, never across a provider call.
+  if(1!==(int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,5)',$name)))self::fail('busy','This upload is being updated. Please try again.',409);
+  self::$locks[$name]=true;
+ }
+ static function unlockjob($id){
+  global $wpdb;$name='cas-video-job-'.sha1(DB_NAME.':'.$wpdb->prefix.':'.$id);
+  if(!isset(self::$locks[$name]))return;
+  $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$name));unset(self::$locks[$name]);
+ }
  static function unlock(){global $wpdb;foreach(self::$locks as $name=>$yes)$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$name));self::$locks=array();}
  static function raw($lesson){global $wpdb;$rows=$wpdb->get_col($wpdb->prepare("SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id=%d AND meta_key='_video' ORDER BY meta_id",$lesson));if(count($rows)>1)self::fail('duplicate','This lesson has duplicate video records. Ask the administrator to reconcile them.',409);if(!$rows)return array();$value=is_serialized($rows[0])?@unserialize($rows[0],array('allowed_classes'=>false,'max_depth'=>8)):$rows[0];if(!is_array($value)||!self::plain($value))self::fail('shape','This lesson has an unsupported video record. Ask the administrator to reconcile it.',409);return $value;}
  static function plain($value,$depth=0){if($depth>8||is_object($value)||is_resource($value))return false;if(is_array($value))foreach($value as $child)if(!self::plain($child,$depth+1))return false;return true;}
@@ -129,9 +142,44 @@ final class CAS_Bunny_Uploader {
   $v=self::http('GET',$job['video_id']);$cfg=self::config();
   if(($v['guid']??'')!==$job['video_id']||(string)($v['videoLibraryId']??'')!==(string)$cfg['library_id'])self::fail('provider_identity','Bunny returned an unexpected video.',503);
   $state=(int)($v['status']??-1);$ready=4===$state && (int)($v['length']??0)>0 && !empty($v['availableResolutions']) && !empty($v['outputCodecs']);
-  $meta=array_merge(self::data($job),array('duration'=>max(0,(int)($v['length']??0)),'progress'=>max(0,min(100,(int)($v['encodeProgress']??0)))));
-  global $wpdb;$wpdb->query($wpdb->prepare('UPDATE '.self::table().' SET state=%s,data=%s WHERE id=%s AND state NOT IN (\'cancelled\',\'unknown\')',$ready?'ready':(in_array($state,array(5,6),true)?'failed':(0===$state?'uploading':'processing')),wp_json_encode($meta),$job['id']));
+  // Merge onto the freshest stored record under a job lock, so an overlapping receipt
+  // write cannot be erased by this refresh and this refresh cannot be erased by it.
+  global $wpdb;self::lockjob($job['id']);try{$fresh=self::row($job['id']);if(!$fresh)return $job;
+  $meta=array_merge(self::data($fresh),array('duration'=>max(0,(int)($v['length']??0)),'progress'=>max(0,min(100,(int)($v['encodeProgress']??0)))));
+  $wpdb->query($wpdb->prepare('UPDATE '.self::table().' SET state=%s,data=%s WHERE id=%s AND state NOT IN (\'cancelled\',\'unknown\')',$ready?'ready':(in_array($state,array(5,6),true)?'failed':(0===$state?'uploading':'processing')),wp_json_encode($meta),$job['id']));
+  }finally{self::unlockjob($job['id']);}
   return self::row($job['id']);
+ }
+ static function recoverable($context){
+  global $wpdb;$bound=(int)$context['lesson_id']||'course'===self::target($context);
+  $scope=array(get_current_user_id(),(int)$context['course_id'],(int)$context['lesson_id'],self::target($context));
+  $tail=$bound?'':' AND context_id=%s';
+  $latest=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::table()." WHERE kind='video' AND user_id=%d AND course_id=%d AND lesson_id=%d AND target=%s AND state<>'creating'".$tail.' ORDER BY created DESC LIMIT 1',...array_merge($scope,$bound?array():array($context['id']))),ARRAY_A);
+  // A newer transfer or an unexpired ready job is the current one; never reach past it.
+  if($latest&&in_array($latest['state'],array('uploading','processing'),true)&&(int)$latest['expires']>=time())return null;
+  $rows=$wpdb->get_results($wpdb->prepare('SELECT * FROM '.self::table()." WHERE kind='video' AND user_id=%d AND course_id=%d AND lesson_id=%d AND target=%s AND state='ready' AND expires>%d".$tail.' ORDER BY created DESC LIMIT 5',...array_merge(array_merge($scope,array(time())),$bound?array():array($context['id']))),ARRAY_A);
+  if(!$rows)return null;
+  $object=self::object_id($context);$ref=$object?self::reference(self::raw($object)):null;
+  $decisions=$wpdb->get_results($wpdb->prepare('SELECT * FROM '.self::table()." WHERE kind='context' AND user_id=%d AND course_id=%d AND lesson_id=%d AND target=%s AND revision>0",...$scope),ARRAY_A);
+  foreach($rows as $job){
+   if($ref&&(string)$ref['video']===(string)$job['video_id'])continue;
+   $blocked=false;
+   foreach($decisions as $d){
+    // A decision binds to the job it was about, for as long as that record exists;
+    // it never suppresses a transfer created after the decision.
+    if($d['selected_id']===$job['id']){$blocked=true;break;}
+    // A decision only covers transfers that already existed when it was made.
+    // job ids captured at decision time are exact; created is the fallback for older rows.
+    $known=self::data($d)['scope_ids']??null;if(is_string($known))$known=json_decode($known,true);
+    $known=is_array($known)?$known:null;
+    if($known!==null){if(!in_array($job['id'],$known,true))continue;$blocked=true;break;}
+    if((int)$d['created']<(int)$job['created'])continue;
+    $blocked=true;break;
+   }
+   if($blocked)continue;
+   return self::view($job);
+  }
+  return null;
  }
  static function preview($guid){
   if('local'===wp_get_environment_type()){ $local=apply_filters('cas_bunny_test_preview',null,$guid);if($local)return $local; }
@@ -140,18 +188,18 @@ final class CAS_Bunny_Uploader {
  }
  static function view($row){
   global $wpdb;
-  $data=self::data($row);$out=array('id'=>$row['id'],'target'=>self::target($row),'lesson'=>(int)$row['lesson_id'],'state'=>$row['state'],'revision'=>(int)$row['revision'],'selection'=>$row['selection'],'selected'=>$row['selected_id'],'duration'=>(int)($data['duration']??0),'progress'=>(int)($data['progress']??0),'expires'=>(int)$row['expires']);
+  $data=self::data($row);$out=array('id'=>$row['id'],'target'=>self::target($row),'lesson'=>(int)$row['lesson_id'],'state'=>$row['state'],'revision'=>(int)$row['revision'],'selection'=>$row['selection'],'selected'=>$row['selected_id'],'duration'=>(int)($data['duration']??0),'progress'=>(int)($data['progress']??0),'received'=>(int)($data['received']??0),'expires'=>(int)$row['expires']);
   if('ready'===$row['state'])$out['preview']=self::preview($row['video_id']);
   if('context'===$row['kind']){
    $object=self::object_id($row);$raw=$object?self::raw($object):array();$ref=self::reference($raw);$cfg=self::config();
-   $runtime=is_array($raw['runtime']??null)?$raw['runtime']:array();$bound=(int)$row['lesson_id']||'course'===self::target($row);$pending=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::table()." WHERE kind='video' AND user_id=%d AND course_id=%d AND lesson_id=%d AND target=%s AND state IN ('uploading','processing') AND expires>%d".($bound?'':' AND context_id=%s')." ORDER BY created DESC LIMIT 1",...array_merge(array(get_current_user_id(),(int)$row['course_id'],(int)$row['lesson_id'],self::target($row),time()),$bound?array():array($row['id']))),ARRAY_A);$out['pending']=$pending?self::view($pending):null;$choice=$row['selected_id']?self::row($row['selected_id']):null;$out['candidate']=$choice&&'use'===$row['selection']&&'ready'===$choice['state']&&self::target($choice)===self::target($row)&&self::course((int)$choice['course_id'])?self::view($choice):null;
+   $runtime=is_array($raw['runtime']??null)?$raw['runtime']:array();$bound=(int)$row['lesson_id']||'course'===self::target($row);$pending=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::table()." WHERE kind='video' AND user_id=%d AND course_id=%d AND lesson_id=%d AND target=%s AND state IN ('uploading','processing') AND expires>%d".($bound?'':' AND context_id=%s')." ORDER BY created DESC LIMIT 1",...array_merge(array(get_current_user_id(),(int)$row['course_id'],(int)$row['lesson_id'],self::target($row),time()),$bound?array():array($row['id']))),ARRAY_A);$out['pending']=$pending?self::view($pending):null;$out['recoverable']=self::recoverable($row);$choice=$row['selected_id']?self::row($row['selected_id']):null;$out['candidate']=$choice&&'use'===$row['selection']&&'ready'===$choice['state']&&self::target($choice)===self::target($row)&&self::course((int)$choice['course_id'])?self::view($choice):null;
    $out['current']=array('duration'=>(int)($runtime['hours']??0)*3600+(int)($runtime['minutes']??0)*60+(int)($runtime['seconds']??0),'has_video'=>self::identity($raw)!==self::identity(array()),'preview'=>$ref&&(string)$ref['library']===(string)$cfg['library_id']?self::preview($ref['video']):null);
   }
   return $out;
  }
  static function permission($request){return self::enabled() && get_current_user_id() && wp_verify_nonce($request->get_header('X-WP-Nonce'),'wp_rest') && (current_user_can('manage_cas_content') || current_user_can('manage_options')) && current_user_can('upload_files')?true:self::error('forbidden','Sign in with an authorised content account.',403);}
  static function routes(){
-  foreach(array('contexts','uploads','library','contexts/(?P<id>[a-f0-9]{32})','contexts/(?P<id>[a-f0-9]{32})/selection','uploads/(?P<id>[a-f0-9]{32})','uploads/(?P<id>[a-f0-9]{32})/authorisation','uploads/(?P<id>[a-f0-9]{32})/cancel') as $route){
+  foreach(array('contexts','uploads','library','contexts/(?P<id>[a-f0-9]{32})','contexts/(?P<id>[a-f0-9]{32})/selection','uploads/(?P<id>[a-f0-9]{32})','uploads/(?P<id>[a-f0-9]{32})/authorisation','uploads/(?P<id>[a-f0-9]{32})/received','uploads/(?P<id>[a-f0-9]{32})/cancel') as $route){
    $method=in_array($route,array('library','contexts/(?P<id>[a-f0-9]{32})','uploads/(?P<id>[a-f0-9]{32})'),true)?'GET':'POST';
    register_rest_route('cas-video/v1','/'.$route,array('methods'=>$method,'permission_callback'=>array(__CLASS__,'permission'),'callback'=>static function($r)use($route){try{return CAS_Bunny_Uploader::api($route,$r);}catch(Throwable $e){$d=json_decode($e->getMessage(),true);return CAS_Bunny_Uploader::error($d[0]??'unexpected',$d[1]??'The video operation could not be verified. Please reload.',(int)($d[2]??503));}finally{CAS_Bunny_Uploader::unlock();}}));
   }
@@ -182,7 +230,14 @@ final class CAS_Bunny_Uploader {
     if('editing'!==$row['state']||(int)$row['expires']<time())self::fail('saved','Reopen the lesson before choosing another video.',409);
     $selection=$r['selection'];if(!in_array($selection,array('keep','use','remove'),true))self::fail('selection','Invalid video choice.');$chosen='';
     if('use'===$selection){$job=self::row($r['video']);self::authority($job,false);if(self::target($job)!==self::target($row))self::fail('target','Choose a film approved for this destination.',403);if('course'===self::target($row)&&true!==$r->get_param('public_preview'))self::fail('public_preview','Confirm that this film is approved for the public course preview.',403);if(!in_array($job['kind'],array('video','catalog'),true))self::fail('wrong_job','Invalid video choice.');$job=self::refresh($job);if('ready'!==$job['state'])self::fail('not_ready','The video is not ready yet.',409);$chosen=$job['id'];}
-    self::lock((int)$row['course_id']);$row=self::row($id);if('editing'!==$row['state']||(int)$row['expires']<time())self::fail('saved','Reopen the lesson.',409);$data=self::data($row);$data['public_ack']='course'===self::target($row)&&'use'===$selection?$chosen:'';self::update($id,array('selection'=>$selection,'selected_id'=>$chosen,'revision'=>(int)$row['revision']+1,'data'=>wp_json_encode($data)));return self::view(self::row($id));
+    self::lock((int)$row['course_id']);$row=self::row($id);if('editing'!==$row['state']||(int)$row['expires']<time())self::fail('saved','Reopen the lesson.',409);
+    $data=self::data($row);$data['public_ack']='course'===self::target($row)&&'use'===$selection?$chosen:'';
+    // Record which transfers already existed, so a later replacement is unambiguous
+    // even when both records share a second-granularity timestamp.
+    $bound=(int)$row['lesson_id']||'course'===self::target($row);
+    $existing=$wpdb->get_col($wpdb->prepare('SELECT id FROM '.self::table()." WHERE kind='video' AND user_id=%d AND course_id=%d AND lesson_id=%d AND target=%s".($bound?'':' AND context_id=%s'),get_current_user_id(),(int)$row['course_id'],(int)$row['lesson_id'],self::target($row),...($bound?array():array($row['id']))));
+    $data['scope_ids']=array_values(array_map('strval',(array)$existing));
+    self::update($id,array('selection'=>$selection,'selected_id'=>$chosen,'revision'=>(int)$row['revision']+1,'data'=>wp_json_encode($data)));return self::view(self::row($id));
    }return self::view($row);
   }
   if('video'!==$row['kind'])self::fail('wrong_job','Invalid upload job.');
@@ -192,6 +247,15 @@ final class CAS_Bunny_Uploader {
    $cfg=self::config();$expires=min((int)$row['expires'],time()+2*HOUR_IN_SECONDS);$endpoint='https://video.bunnycdn.com/tusupload';if('local'===wp_get_environment_type())$endpoint=apply_filters('cas_bunny_test_upload_endpoint',$endpoint,$row);
    return array('endpoint'=>$endpoint,'video'=>$row['video_id'],'library'=>(string)$cfg['library_id'],'expires'=>$expires,'signature'=>hash('sha256',$cfg['library_id'].$cfg['library_key'].$expires.$row['video_id']));
   }
+  if(str_ends_with($route,'/received')){
+   // Bunny answered the whole transfer. Record that once, so a departure message is
+   // backed by durable state rather than a browser progress display or a Ready status.
+   if(!in_array($row['state'],array('uploading','processing','ready'),true))self::fail('state','This upload is not awaiting receipt confirmation.',409);
+   self::lockjob($row['id']);
+   try{$data=self::data(self::row($row['id']));if(empty($data['received'])){$data['received']=time();self::update($row['id'],array('data'=>wp_json_encode($data)));}}
+   finally{self::unlockjob($row['id']);}
+   return self::view(self::row($row['id']));
+  }
   return self::view(self::refresh($row));
  }
  static function editor(){
@@ -199,8 +263,8 @@ final class CAS_Bunny_Uploader {
   if(!self::course($course))return;
   if(!self::enabled()){echo '<p class="notice notice-info">Lesson video uploads are awaiting private server configuration and provider verification. Existing videos are unchanged.</p>';return;}
   wp_enqueue_script('cas-bunny-tus',plugins_url('vendor/tus.min.js',__FILE__),array(),'4.3.1',true);
-  wp_enqueue_script('cas-bunny-editor',plugins_url('assets/editor.js',__FILE__),array('cas-bunny-tus','wp-element','tutor-course-builder'),'1.1.2',true);
-  wp_enqueue_style('cas-bunny-editor',plugins_url('assets/editor.css',__FILE__),array(),'1.1.2');
+  wp_enqueue_script('cas-bunny-editor',plugins_url('assets/editor.js',__FILE__),array('cas-bunny-tus','wp-element','tutor-course-builder'),'1.1.6',true);
+  wp_enqueue_style('cas-bunny-editor',plugins_url('assets/editor.css',__FILE__),array(),'1.1.6');
   wp_localize_script('cas-bunny-editor','casBunnyEditor',array('course'=>$course,'user'=>get_current_user_id(),'root'=>rest_url('cas-video/v1/'),'nonce'=>wp_create_nonce('wp_rest')));
  }
  static function visibility($data){
@@ -299,7 +363,7 @@ final class CAS_Bunny_Uploader {
   if(!self::$tx)return;
   try{global $wpdb;$tx=self::$tx;$id=(int)$id;
    if('lesson'===$tx['target']&&!$tx['lesson']&&self::lesson_course($id)===$tx['course']){self::$tx['lesson']=$id;self::$tx['object']=$id;self::$tx['touched'][]=$id;$tx=self::$tx;}if($tx['object']!==$id||('lesson'===$tx['target']?self::lesson_course($id)!==$tx['course']:$id!==$tx['course'])||self::identity(self::raw($id))!==$tx['expected'])self::fail('readback','The saved video could not be verified.',503);
-   if(self::connection()!==$tx['connection'])self::fail('uncertain','The database connection changed. Check the saved lesson before retrying.',503);if($tx['context']){self::update($tx['context'],array('state'=>'saved','lesson_id'=>'lesson'===$tx['target']?$id:0,'data'=>wp_json_encode(array('initial_lesson'=>$tx['initial_lesson'],'payload'=>$tx['payload'],'saved_identity'=>$tx['expected']))));}
+   if(self::connection()!==$tx['connection'])self::fail('uncertain','The database connection changed. Check the saved lesson before retrying.',503);if($tx['context']){$saved=array('initial_lesson'=>$tx['initial_lesson'],'payload'=>$tx['payload'],'saved_identity'=>$tx['expected']);$prior=self::data(self::row($tx['context']));if(array_key_exists('scope_ids',$prior))$saved['scope_ids']=$prior['scope_ids'];self::update($tx['context'],array('state'=>'saved','lesson_id'=>'lesson'===$tx['target']?$id:0,'data'=>wp_json_encode($saved)));}
    if('lesson'===$tx['target'])$wpdb->query($wpdb->prepare('UPDATE '.self::table()." SET lesson_id=%d WHERE context_id=%s AND kind='video' AND lesson_id=0 AND target='lesson'",$id,$tx['context']??''));
    if($tx['selected']){$job=self::row($tx['selected']);if(!$job||'ready'!==$job['state'])self::fail('cancelled','The chosen video changed before the save completed.',409);if('lesson'===$tx['target']&&!(int)$job['lesson_id'])self::update($job['id'],array('lesson_id'=>$id));}
    if(self::connection()!==$tx['connection'])self::fail('uncertain','The database connection changed. Check the saved lesson before retrying.',503);if(false===$wpdb->query('COMMIT'))self::fail('commit','The save could not be confirmed.',503);self::$tx=null;self::unlock();

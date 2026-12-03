@@ -1,0 +1,9 @@
+/* Cosmetic only; enqueued for the restricted owner on eligible posts in the editor and its canvas.
+ * Core 4.3.5: includes/editor-templates/global.php and panel-elements.php; legacy panel menu
+ * classes are built from the registered item names in assets/js/editor.js.
+ */
+button.elementor-add-template-button,
+#elementor-panel-elements-navigation button[data-tab="global"],
+.elementor-panel-menu-item-design_system {
+	display: none !important;
+}

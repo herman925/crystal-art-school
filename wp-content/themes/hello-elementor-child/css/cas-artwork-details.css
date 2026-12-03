@@ -1,0 +1,44 @@
+/* Override wp-admin's default select max-width and control margins only in this box. */
+#cas-artwork-details :is(input[type="number"], input[type="url"], input[type="text"], select) {
+	box-sizing: border-box;
+	inline-size: 100%;
+	min-inline-size: 0;
+	max-inline-size: none;
+	margin: 0;
+}
+
+#cas-artwork-details #cas-artwork-size-fields {
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+#cas-artwork-details .cas-artwork-size-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+	grid-template-rows: auto auto;
+	align-items: center;
+	gap: 0.25rem 0.375rem;
+}
+
+#cas-artwork-details :is(.cas-artwork-size-width, .cas-artwork-size-height) {
+	display: grid;
+	grid-row: 1 / span 2;
+	grid-template-rows: auto 1fr;
+	grid-template-rows: subgrid;
+	min-inline-size: 0;
+}
+
+#cas-artwork-details :is(.cas-artwork-size-times, .cas-artwork-size-unit) {
+	grid-row: 2;
+}
+
+#cas-artwork-details .cas-artwork-size-width { grid-column: 1; }
+#cas-artwork-details .cas-artwork-size-times { grid-column: 2; }
+#cas-artwork-details .cas-artwork-size-height { grid-column: 3; }
+#cas-artwork-details .cas-artwork-size-unit { grid-column: 4; }
+#cas-artwork-details .cas-artwork-size-legacy { overflow-wrap: anywhere; }
+#cas-artwork-details #cas-artwork-size-error { color: #b32d2e; }
+#cas-artwork-details #cas-artwork-size-error:empty { margin: 0; }
+#cas-artwork-details #cas-artwork-size-fields [aria-invalid="true"] { border-color: #b32d2e; }

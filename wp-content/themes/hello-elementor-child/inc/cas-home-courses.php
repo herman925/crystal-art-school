@@ -70,21 +70,12 @@ function cas_home_course_ids() {
 /** The lower homepage photo follows Gallery Photo 1 unless an explicit image is chosen. */
 function cas_home_course_photo_id( $course_id ) {
 	$source = function_exists( 'cas_home_course_image_source' ) ? cas_home_course_image_source( $course_id ) : ( get_post_meta( $course_id, '_cas_home_course_image', true ) ? 'custom' : 'gallery_1' );
-	$gallery = array_keys( cas_course_photo_fields() );
-	$keys = 'custom' === $source ? array( '_cas_home_course_image', '_cas_course_photo_large' ) : array( $gallery[ (int) substr( $source, -1 ) - 1 ] );
-	foreach ( $keys as $key ) {
-		$att = (int) get_post_meta( $course_id, $key, true );
-		if ( $att && wp_attachment_is_image( $att ) && 'trash' !== get_post_status( $att )
-			&& ( ! function_exists( 'cas_private_is' ) || ! cas_private_is( $att ) ) ) {
-			return $att;
-		}
-	}
-	return 0;
+	return cas_course_home_frame_image( $course_id, $source );
 }
 
 /** A saved image choice must be reflected by the cached homepage too. */
 function cas_home_course_image_changed( $meta_id, $course_id, $key ) {
-	if ( 'courses' === get_post_type( $course_id ) && in_array( $key, array_merge( array_keys( cas_course_photo_fields() ), array( '_cas_home_course_image', '_cas_home_course_source', '_thumbnail_id' ) ), true ) ) {
+	if ( 'courses' === get_post_type( $course_id ) && in_array( $key, array_merge( array_keys( cas_course_photo_fields() ), array( '_cas_home_course_image', '_cas_home_course_source', '_thumbnail_id', CAS_COURSE_HOME_FRAME ) ), true ) ) {
 		do_action( 'litespeed_purge_url', home_url( '/' ) );
 	}
 }
@@ -173,6 +164,8 @@ function cas_home_course_card( $course_id, $index ) {
 
 	$photo_id = cas_home_course_photo_id( $course_id );
 	$shot = $photo_id ? cas_home_course_img( $photo_id, $card_sizes, 'lazy' ) : '';
+	$crop = cas_course_frame_read( $course_id, 'home', $photo_id, cas_home_course_image_source( $course_id ) );
+	if ( $crop && $shot ) { $shot = cas_image_frame_html( $shot, '#cas-crop=' . $crop ); }
 
 	$cart_svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1.6"></circle><circle cx="19" cy="21" r="1.6"></circle><path d="M2 3h3l2.6 12.6a1.8 1.8 0 0 0 1.8 1.4h8.9a1.8 1.8 0 0 0 1.8-1.4L22 7H6"></path></svg>';
 

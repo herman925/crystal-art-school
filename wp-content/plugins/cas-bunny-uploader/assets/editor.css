@@ -9,6 +9,7 @@ div:has(>input[name="_cas_bunny_edit"]),div:has(>input[name="_cas_bunny_course_e
 .cas-bunny-uploader button:focus-visible{outline:3px solid #1d2327;outline-offset:2px}
 .cas-bunny-uploader button:disabled{opacity:.55;cursor:default}
 .cas-bunny-error{color:#b32d2e;font-weight:600}
+.cas-bunny-recover{margin-top:12px;padding:10px;border-left:4px solid #3858e9;background:#f0f4ff;display:grid;gap:8px;justify-items:start}
 .cas-bunny-library{margin-top:12px;display:grid;gap:8px;max-height:260px;overflow:auto}
 
 .cas-bunny-public-notice{padding:10px;border-left:4px solid #b26200;background:#fff8e5}

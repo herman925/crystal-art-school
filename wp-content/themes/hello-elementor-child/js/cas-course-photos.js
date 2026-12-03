@@ -46,6 +46,9 @@
 
 		cover.setAttribute( 'src', btn.getAttribute( 'data-full' ) );
 		cover.setAttribute( 'alt', btn.getAttribute( 'data-alt' ) || '' );
+		var frame = btn.getAttribute( 'data-frame' );
+		if ( frame ) { cover.setAttribute( 'style', frame ); }
+		else { cover.removeAttribute( 'style' ); }
 
 		/* WordPress prints the intrinsic width and height of whichever picture was
 		   rendered first. Left in place they describe the wrong file after a swap,

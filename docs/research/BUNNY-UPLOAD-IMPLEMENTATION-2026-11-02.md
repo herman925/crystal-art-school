@@ -47,6 +47,8 @@ The synthetic transport file is not a decodable film. These tests prove applicat
 
 **A copied signed player URL is not bound to a WordPress login.** The current signer covers the secret, video ID and expiry and uses a 3600-second TTL. A valid copied URL can be reused during that window where Bunny's other controls permit it. A no-referrer/foreign-origin refusal would demonstrate that additional restriction, not WordPress-session binding. Expiry may stop a new player request without stopping playback already started.
 
+If the playback signing key is missing, the theme leaves player URLs unsigned. A library that enforces tokens rejects those requests.
+
 Bunny distinguishes player/embed authentication from underlying CDN protection. Player HTTP 200 is not proof of playable media, and player HTTP 403 is not proof that HLS/MP4/original files cannot be accessed. [Bunny security layers](https://bunny.net/docs/stream/security), [embed token authentication](https://bunny.net/docs/stream/token-authentication), [security options](https://bunny.net/docs/stream/security-options)
 
 The owner requested live activation on 2026-11-02. The connected check therefore used a known four-second synthetic clip in the existing library with a temporary private draft, rather than claiming a separate pilot occurred. No complete paid film was exported. The operator backed up database/configuration first, checked the existing references, and preserved real content/account state.
