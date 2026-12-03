@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import unittest
 import urllib.error
 import urllib.parse
@@ -30,6 +31,10 @@ class BuilderSortRuntime(unittest.TestCase):
         if os.environ.get("CAS_RUNTIME_TESTS") != "1":
             raise unittest.SkipTest("actual Review must enable the isolated synthetic tests")
         cls.container = os.environ["CAS_REVIEW_CONTAINER"]
+        if baseline := os.environ.get("CAS_SORT_BASELINE"):
+            subprocess.run([sys.executable, str(FIXTURE.parents[1] / "local-runtime/preflight.py"),
+                            "--baseline", baseline, "--container", cls.container, "--root", "/var/www/html"],
+                           check=True)
         cls.fx = json.loads(Path(os.environ["CAS_SORT_FIXTURE_JSON"]).read_text())
         cls.base = cls.fx["home"]
         if urllib.parse.urlparse(cls.base).hostname not in ("localhost", "127.0.0.1"):
