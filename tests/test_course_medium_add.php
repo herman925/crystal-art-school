@@ -1,4 +1,5 @@
 <?php
+function cas_content_is_owner( $id ) { return false; }
 /**
  * Item 41 (e1445): project-owned Add Medium action.
  *

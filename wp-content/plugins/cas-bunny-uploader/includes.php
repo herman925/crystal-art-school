@@ -68,10 +68,13 @@ final class CAS_Bunny_Uploader {
  static function row($id){global $wpdb;if(!is_string($id)||!preg_match('/^[a-f0-9]{32}$/',$id))return null;return $wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::table().' WHERE id=%s',$id),ARRAY_A);}
  static function data($row){$v=json_decode($row['data']??'{}',true);return is_array($v)?$v:array();}
  static function update($id,$values){global $wpdb;if(false===$wpdb->update(self::table(),$values,array('id'=>$id)))self::fail('store','The video change could not be recorded.',503);}
+ static function cross_author_courses(){
+  return current_user_can('manage_options') || (function_exists('cas_content_is_owner') && cas_content_is_owner(get_current_user_id()));
+ }
  static function course($course){
   $p=get_post((int)$course);$u=get_current_user_id();
   return $u && (current_user_can('manage_cas_content') || current_user_can('manage_options')) && current_user_can('upload_files') && $p && 'courses'===$p->post_type && 'trash'!==$p->post_status
-   && current_user_can('edit_post',$p->ID) && ((int)$p->post_author===$u || current_user_can('manage_options'));
+   && current_user_can('edit_post',$p->ID) && ((int)$p->post_author===$u || self::cross_author_courses());
  }
  static function lesson_course($id){global $wpdb;return (int)$wpdb->get_var($wpdb->prepare("SELECT c.ID FROM {$wpdb->posts} l JOIN {$wpdb->posts} t ON t.ID=l.post_parent AND t.post_type='topics' AND t.post_status<>'trash' JOIN {$wpdb->posts} c ON c.ID=t.post_parent AND c.post_type='courses' AND c.post_status<>'trash' WHERE l.ID=%d AND l.post_type='lesson' AND l.post_status<>'trash'",$id));}
  static function topic_course($id){$p=get_post((int)$id);return $p && 'topics'===$p->post_type && 'trash'!==$p->post_status?(int)$p->post_parent:0;}
@@ -210,7 +213,11 @@ final class CAS_Bunny_Uploader {
   if('library'===$route){
    $target=$r['target']??'lesson';if(!in_array($target,array('lesson','course'),true))self::fail('target','Invalid video destination.');
    if(!self::course($course))self::fail('forbidden','You cannot open this video list.',403);
-   $owned=get_posts(array('post_type'=>'courses','post_status'=>array('publish','draft','pending','private','future'),'author'=>current_user_can('manage_options')?'':get_current_user_id(),'fields'=>'ids','numberposts'=>-1));$owned=array_filter(array_map('absint',$owned),array(__CLASS__,'course'));if(!$owned)return array();$rows=$wpdb->get_results('SELECT * FROM '.self::table()." WHERE kind IN ('video','catalog') AND state='ready' AND target='".esc_sql($target)."' AND course_id IN (".implode(',',$owned).") ORDER BY created DESC LIMIT 200",ARRAY_A);$out=array();
+   $query=array('post_type'=>'courses','post_status'=>array('publish','draft','pending','private','future'),'fields'=>'ids','numberposts'=>-1);
+   if(!self::cross_author_courses())$query['author']=get_current_user_id();
+   $editable=array_filter(array_map('absint',get_posts($query)),array(__CLASS__,'course'));
+   if(!$editable)return array();
+   $rows=$wpdb->get_results('SELECT * FROM '.self::table()." WHERE kind IN ('video','catalog') AND state='ready' AND target='".esc_sql($target)."' AND course_id IN (".implode(',',$editable).") ORDER BY created DESC LIMIT 200",ARRAY_A);$out=array();
    foreach($rows as $row)if(self::course((int)$row['course_id'])){$v=self::view($row);$v['title']=html_entity_decode(self::data($row)['title']??get_the_title((int)$row['lesson_id']),ENT_QUOTES,'UTF-8');$out[]=$v;}return $out;
   }
   if('uploads'===$route){

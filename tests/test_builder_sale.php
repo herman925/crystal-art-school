@@ -1,4 +1,5 @@
 <?php
+function cas_content_is_owner( $id ) { return false; }
 /** Exercise native-builder preflight and transactional price saves without WordPress/network. */
 require __DIR__ . '/test_sale_toggle.php';
 class BuilderJSON extends RuntimeException {}
@@ -47,7 +48,7 @@ function reset_builder( $on, $saved = '' ) {
 function builder_post( $on, $regular = '2.00', $sale = '1.25' ) {
 	$_SERVER['REQUEST_METHOD'] = 'POST';
 	$_POST = array( 'course_id' => 1, 'pricing' => array( 'type' => 'paid' ), 'course_price' => $regular,
-		'course_sale_price' => $sale, '_cas_builder_sale' => wp_json_encode( array( 'on' => $on, 'version' => cas_builder_sale_version( 1 ) ) ) );
+		'course_sale_price' => $sale, '_cas_builder_sale' => wp_json_encode( array( 'on' => $on, 'amount' => $sale, 'version' => cas_builder_sale_version( 1 ) ) ) );
 }
 function builder_save() {
 	CAS_Builder_Sale::start(); CAS_Builder_Sale::transaction();
@@ -75,6 +76,34 @@ verify( $meta['tutor_course_price'] === '3.00', 'Stale save must preserve the ne
 reset_builder( false ); builder_post( '1', '2.00', '' );
 try { CAS_Builder_Sale::start(); throw new RuntimeException( 'Empty sale accepted' ); }
 catch ( BuilderJSON $e ) { verify( $e->getCode() === 400, 'On requires a valid lower Sale Price.' ); }
+
+reset_builder( false ); builder_post( '1', '2.00', '0' );
+$control = json_decode( $_POST['_cas_builder_sale'], true );
+unset( $control['amount'] );
+$_POST['_cas_builder_sale'] = wp_json_encode( $control );
+try { CAS_Builder_Sale::start(); throw new RuntimeException( 'Ambiguous legacy zero accepted' ); }
+catch ( BuilderJSON $e ) { verify( $e->getCode() === 400, 'An older form without an explicit amount cannot introduce a free sale.' ); }
+
+// Preserve an already-rendered form's own signed snapshot across the release.
+reset_builder( false );
+$old = cas_price_current( 1 );
+$old_form = array( 'on' => '1', 'amount' => '0.00', 'version' => wp_create_nonce( 'cas-builder-sale-1-' . hash( 'sha256', wp_json_encode( $old ) ) ) );
+builder_post( '1', '2.00', '0' );
+$_POST['_cas_builder_sale'] = wp_json_encode( $old_form );
+try { CAS_Builder_Sale::start(); throw new RuntimeException( 'Old form started a free sale' ); }
+catch ( BuilderJSON $e ) { verify( 409 === $e->getCode() && $old === cas_price_current( 1 ), 'Reload before changing to a free price with an old form.' ); }
+$old_form['on'] = '0';
+$_POST['_cas_builder_sale'] = wp_json_encode( $old_form );
+builder_save();
+verify( $old === cas_price_current( 1 ), 'An off, previously empty legacy form must retain the blank sale.' );
+
+reset_builder( false );
+builder_post( '1', '2.00', '1.25' );
+$old_form['on'] = '1';
+$old_form['amount'] = '1.25';
+$_POST['_cas_builder_sale'] = wp_json_encode( $old_form );
+builder_save();
+verify( cas_price_current( 1 )['sale'] === '1.25', 'A valid older form may still set a positive sale price.' );
 
 reset_builder( true ); builder_post( '0' ); $request_nonce = false;
 try { CAS_Builder_Sale::start(); throw new RuntimeException( 'Bad nonce accepted' ); }

@@ -134,7 +134,7 @@ function cas_medium_add_can_edit_course( $course_id, $user_id ) {
 	}
 	$post = get_post( $course_id );
 	return $post && 'courses' === $post->post_type && 'trash' !== $post->post_status
-		&& (int) $post->post_author === (int) $user_id
+		&& ( (int) $post->post_author === (int) $user_id || cas_content_is_owner( $user_id ) )
 		&& user_can( $user_id, 'edit_post', $post->ID );
 }
 

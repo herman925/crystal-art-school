@@ -69,12 +69,16 @@ function add_action( $hook, $callback, ...$args ) { $GLOBALS['hooks'][$hook][] =
 function add_filter( $hook, $callback, ...$args ) { $GLOBALS['hooks'][$hook][] = $callback; }
 function doing_action( $name ) { return $name === ($GLOBALS['current_action'] ?? null); }
 function cas_content_request_targets_closed_type() { return ! cas_elementor_blog_allows_request(); }
+function cas_content_is_owner( $id ) {
+    $user = get_userdata( $id );
+    return $user && 'cas_owner' === $user->user_login && [ CAS_CONTENT_ROLE ] === $user->roles;
+}
 function get_current_user_id() { return $GLOBALS['actor']; }
 function get_userdata( $id ) { return $GLOBALS['users'][$id] ?? false; }
 function get_post( $id ) { return $GLOBALS['posts'][$id] ?? null; }
 function get_post_status( $id ) { return get_post( $id )->post_status ?? false; }
 function user_can( $id, $cap, $post_id ) {
-    return 'edit_post' === $cap && get_post( $post_id )->post_author === $id;
+    return ( 'edit_post' === $cap && get_post( $post_id )->post_author === $id ) || ( 'publish_post' === $cap && $GLOBALS['publish'] && $post_id === 5 );
 }
 function current_user_can( $cap, $id ) {
     if ( 'edit_post' === $cap ) {

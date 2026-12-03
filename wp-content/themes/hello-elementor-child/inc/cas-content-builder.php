@@ -7,16 +7,16 @@ function cas_builder_is_editor() {
 		&& function_exists( 'cas_price_assert_publishable' );
 }
 
-function cas_builder_owns_course( $id ) {
+function cas_builder_can_edit_course( $id ) {
 	$post = get_post( (int) $id );
 	return cas_builder_is_editor() && $post && 'courses' === $post->post_type
-		&& (int) $post->post_author === get_current_user_id() && 'trash' !== $post->post_status
+		&& ( (int) $post->post_author === get_current_user_id() || cas_content_is_owner( get_current_user_id() ) ) && 'trash' !== $post->post_status
 		&& current_user_can( 'edit_post', $post->ID );
 }
 
-/** The limited role uses the own-course list; its edit links must open the supported Tutor builder. */
+/** Open editable courses in the supported Tutor builder. */
 add_filter( 'get_edit_post_link', static function ( $link, $id, $context ) {
-	if ( ! cas_builder_owns_course( $id ) ) { return $link; }
+	if ( ! cas_builder_can_edit_course( $id ) ) { return $link; }
 	$url = admin_url( 'admin.php?page=create-course&course_id=' . (int) $id );
 	return 'display' === $context ? esc_url( $url ) : $url;
 }, 10, 3 );
@@ -35,14 +35,14 @@ add_filter( 'tutor_admin_menu', function ( $menu ) {
 	return $menu;
 } );
 add_filter( 'cas_content_allowed_pages', function ( $pages ) {
-	$pages[] = 'create-course'; // Exact native builder slug; its callback also checks own-author and course type.
+	$pages[] = 'create-course'; // Exact native builder slug; its callback also checks course authority.
 	return $pages;
 } );
 
 function cas_builder_render() {
 	$id = isset( $_GET['course_id'] ) && is_scalar( $_GET['course_id'] ) ? absint( $_GET['course_id'] ) : 0;
-	if ( ! $id || ! cas_builder_owns_course( $id ) ) {
-		wp_die( esc_html__( 'You may only open your own non-trashed course drafts.', 'hello-elementor-child' ), '', array( 'response' => 403 ) );
+	if ( ! $id || ! cas_builder_can_edit_course( $id ) ) {
+		wp_die( esc_html__( 'You cannot open this course in the builder.', 'hello-elementor-child' ), '', array( 'response' => 403 ) );
 	}
 	if ( ! class_exists( '\TUTOR\Course' ) || ! method_exists( '\TUTOR\Course', 'load_course_builder_view' ) ) {
 		wp_die( esc_html__( 'The native course builder is unavailable. Please contact Herman.', 'hello-elementor-child' ), '', array( 'response' => 503 ) );
@@ -86,7 +86,7 @@ function cas_builder_fresh_course( $id, $record = false ) {
 	return isset( $fresh[ (int) $id ] );
 }
 add_action( 'wp_after_insert_post', function ( $id, $post, $update ) {
-	if ( ! $update && cas_builder_owns_course( $id ) && in_array( $post->post_status, array( 'draft', 'auto-draft' ), true ) ) {
+	if ( ! $update && cas_builder_can_edit_course( $id ) && in_array( $post->post_status, array( 'draft', 'auto-draft' ), true ) ) {
 		cas_builder_fresh_course( $id, true );
 	}
 }, 10, 3 );
@@ -110,17 +110,19 @@ add_action( 'admin_init', function () {
 		|| $action !== ( $_POST['action'] ?? '' ) || ! cas_builder_nonce_valid() ) {
 		wp_send_json_error( array( 'message' => 'Not allowed.' ), 403 );
 	}
+	$raw_id = $_POST['course_id'] ?? $_POST['ID'] ?? 0;
+	$id = is_scalar( $raw_id ) ? absint( $raw_id ) : 0;
+	$author = $id ? (int) get_post_field( 'post_author', $id ) : get_current_user_id();
 	foreach ( array( 'post_author', 'post_author_override' ) as $author_key ) {
-		if ( isset( $_POST[ $author_key ] ) && ( ! is_scalar( $_POST[ $author_key ] ) || (int) $_POST[ $author_key ] !== get_current_user_id() ) ) {
+		if ( isset( $_POST[ $author_key ] ) && ( ! is_scalar( $_POST[ $author_key ] ) || (int) $_POST[ $author_key ] !== $author ) ) {
 			wp_send_json_error( array( 'message' => 'Course ownership cannot be changed here.' ), 403 );
 		}
 	}
 	if ( 'tutor_create_new_draft_course' !== $action ) {
-		$raw_id = $_POST['course_id'] ?? $_POST['ID'] ?? 0;
-		$id = is_scalar( $raw_id ) ? absint( $raw_id ) : 0;
-		if ( ! cas_builder_owns_course( $id ) ) {
-			wp_send_json_error( array( 'message' => 'You may only edit your own courses.' ), 403 );
+		if ( ! cas_builder_can_edit_course( $id ) ) {
+			wp_send_json_error( array( 'message' => 'You cannot edit this course.' ), 403 );
 		}
+		cas_builder_enable_editor( $id );
 		if ( 'tutor_update_course' === $action ) {
 			cas_builder_assert_course_sort( $id ); // Before any vendor handler can save the course row.
 			if ( ( 'yes' === ( $_POST['is_public_course'] ?? '' ) || 'yes' === ( $_POST['_tutor_is_public_course'] ?? '' ) )
@@ -187,7 +189,9 @@ function cas_builder_sort_compatible( $course, $needs_widening ) {
 		}
 	} catch ( Throwable $error ) { return false; }
 	$utils = tutor_utils();
-	if ( ! is_object( $utils ) || get_class( $utils ) !== \TUTOR\Utils::class ) { return false; }
+	if ( ! is_object( $utils ) ) { return false; }
+	if ( get_class( $utils ) !== \TUTOR\Utils::class &&
+		( $utils !== cas_builder_editor_utils() || ! $utils->can_user_edit_course( get_current_user_id(), $course ) ) ) { return false; }
 	$hooks = array( 'save_post_courses' => 'save_course_meta' );
 	if ( wp_doing_ajax() ) {
 		$action = $_REQUEST['action'] ?? '';
@@ -218,7 +222,7 @@ function cas_builder_sort_read_scope( $set = null ) {
 /** Tutor lists drafts in the builder but its private sorter hardcodes publish in get_posts(). */
 add_action( 'pre_get_posts', function ( $query ) {
 	$scope = cas_builder_sort_read_scope();
-	if ( ! $scope || empty( $scope['draft_compatible'] ) || ! is_admin() || $scope['user'] !== get_current_user_id() || ! cas_builder_owns_course( $scope['course'] )
+	if ( ! $scope || empty( $scope['draft_compatible'] ) || ! is_admin() || $scope['user'] !== get_current_user_id() || ! cas_builder_can_edit_course( $scope['course'] )
 		|| 'ids' !== $query->get( 'fields' ) || 'publish' !== $query->get( 'post_status' ) ) { return; }
 	$types = (array) $query->get( 'post_type' );
 	sort( $types, SORT_STRING );
@@ -278,8 +282,8 @@ function cas_builder_validate_content_order( $raw, $target_course = null ) {
 		}
 	}
 	$course = array() === $order ? (int) $target_course : cas_builder_course_for_item( array_key_first( $topics ), 'topics' );
-	if ( ! cas_builder_owns_course( $course ) ) {
-		return new WP_Error( 'cas_sort_forbidden', 'You may only sort content belonging to your own course.', array( 'status' => 403 ) );
+	if ( ! cas_builder_can_edit_course( $course ) ) {
+		return new WP_Error( 'cas_sort_forbidden', 'You cannot sort this course.', array( 'status' => 403 ) );
 	}
 	$unavailable = new WP_Error( 'cas_sort_read', 'The current curriculum could not be checked. Nothing was sorted; reload the course.', array( 'status' => 503 ) );
 	$compat_error = new WP_Error( 'cas_sort_compat', 'Sorting is unavailable for this Tutor version or request structure. Contact Herman before changing this course.', array( 'status' => 503 ) );
@@ -428,17 +432,76 @@ add_action( 'admin_init', function () {
 			$course = 0;
 		}
 	}
-	if ( ! cas_builder_owns_course( $course ) ) {
-		wp_send_json_error( array( 'message' => 'You may only manage content belonging to your own courses.' ), 403 );
+	if ( ! cas_builder_can_edit_course( $course ) ) {
+		wp_send_json_error( array( 'message' => 'You cannot manage this curriculum item.' ), 403 );
 	}
+	if ( 'tutor_delete_lesson' === $action && cas_content_is_owner( get_current_user_id() ) ) {
+		if ( ! current_user_can( 'delete_post', $lesson ) || ! wp_trash_post( $lesson ) ) {
+			wp_send_json_error( array( 'message' => 'The lesson could not be moved to Trash.' ), 409 );
+		}
+		wp_send_json( array( 'status_code' => 200, 'message' => 'Lesson moved to Trash.' ) );
+	}
+	if ( 'tutor_delete_topic' === $action && (int) get_post_field( 'post_author', $course ) !== get_current_user_id() ) {
+		wp_send_json_error( array( 'message' => 'Tutor detaches the lessons and permanently deletes the topic. Contact the course administrator.' ), 403 );
+	}
+	cas_builder_enable_editor( $course );
 }, -10 );
 
-/** Publish only for an authenticated, nonce-backed own-course native save with the actual publish cap. */
+/** Tutor 4.1.3 checks instructor links inside these handlers, with no permission filter.
+ * Scope the adapter to the nonce-checked native request and its verified course graph.
+ * Leave all other Tutor methods (including enrollment and private access) on their native paths.
+ */
+function cas_builder_enable_editor( $course_id ) {
+	if ( (int) get_post_field( 'post_author', $course_id ) === get_current_user_id() || ! cas_content_is_owner( get_current_user_id() ) ) {
+		return;
+	}
+	if ( ! defined( 'TUTOR_VERSION' ) || '4.1.3' !== TUTOR_VERSION || get_class( tutor_utils() ) !== 'TUTOR\Utils' ) {
+		wp_send_json_error( array( 'message' => 'This Tutor version needs an editorial compatibility check.' ), 409 );
+	}
+	// Tutors' normal details payload includes instructor emails and login names.
+	// The editorial form only needs the public byline and the existing author ID.
+	add_filter( 'tutor_course_details_response', static function ( $data ) {
+		$byline = static function ( $user ) {
+			return array_intersect_key( (array) $user, array( 'ID' => true, 'display_name' => true ) );
+		};
+		$data['post_author'] = $byline( $data['post_author'] );
+		if ( isset( $data['course_instructors'] ) ) {
+			$data['course_instructors'] = array_map( $byline, $data['course_instructors'] );
+		}
+		return $data;
+	}, PHP_INT_MAX );
+	$GLOBALS['tutor_utils_object'] = cas_builder_editor_utils( $course_id );
+}
+
+/** Keep the exact installed object for this request's vendor compatibility check. */
+function cas_builder_editor_utils( $course_id = null ) {
+	static $adapter;
+	if ( null === $course_id ) { return $adapter; }
+	$adapter = new class( $course_id ) extends \TUTOR\Utils {
+		private $course_id;
+		public function __construct( $course_id ) {
+			$this->course_id = (int) $course_id;
+		}
+		public function can_user_edit_course( $user_id, $course_id ) {
+			return (int) $course_id === $this->course_id && (int) $user_id === get_current_user_id() && cas_content_is_owner( $user_id ) && cas_builder_can_edit_course( $course_id );
+		}
+		public function can_user_manage( $content, $object_id, $user_id = 0, $allow_current_admin = true ) {
+			if ( ! in_array( $content, array( 'course', 'topic', 'lesson' ), true ) ) {
+				return parent::can_user_manage( $content, $object_id, $user_id, $allow_current_admin );
+			}
+			$course = 'course' === $content ? (int) $object_id : cas_builder_course_for_item( $object_id, 'topic' === $content ? 'topics' : 'lesson' );
+			return $this->can_user_edit_course( $user_id ?: get_current_user_id(), $course );
+		}
+	};
+	return $adapter;
+}
+
+/** Publish only for an authenticated, nonce-backed authorized course native save with the actual publish cap. */
 function cas_builder_publish_context() {
 	return wp_doing_ajax() && cas_builder_is_editor() && 'tutor_update_course' === ( $_POST['action'] ?? '' )
 		&& 'tutor_update_course' === ( $_REQUEST['action'] ?? '' )
 		&& 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) && cas_builder_nonce_valid()
-		&& cas_builder_owns_course( absint( $_POST['course_id'] ?? 0 ) ) && current_user_can( 'publish_tutor_courses' );
+		&& cas_builder_can_edit_course( absint( $_POST['course_id'] ?? 0 ) ) && current_user_can( 'publish_tutor_courses' );
 }
 
 /** Tutor skips its option-key filter when the key is absent; introduce a request-only false default. */
@@ -474,7 +537,7 @@ add_filter( 'pre_update_option_tutor_option', function ( $value, $old_value ) {
 	return $value;
 }, 10, 2 );
 add_filter( 'tutor_course_builder_settings', function ( $settings, $id ) {
-	if ( cas_builder_owns_course( $id ) && current_user_can( 'publish_tutor_courses' ) ) {
+	if ( cas_builder_can_edit_course( $id ) && current_user_can( 'publish_tutor_courses' ) ) {
 		$settings['instructor_can_publish_course'] = true;
 	}
 	return $settings;
@@ -486,3 +549,11 @@ add_action( 'template_redirect', function () {
 		wp_die( 'Not allowed.', '', array( 'response' => 403 ) );
 	}
 }, -10 );
+
+// Tutor redirects to its administrator list (and exits mid-bulk action) after each
+// course trash. Let core finish the restricted owner's request on the native list.
+add_action( 'wp_trash_post', static function ( $id ) {
+	if ( 'courses' === get_post_type( $id ) && cas_content_is_owner( get_current_user_id() ) ) {
+		remove_action( 'trashed_post', 'TUTOR\Course::redirect_to_course_list_page' );
+	}
+} );

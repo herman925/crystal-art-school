@@ -33,10 +33,10 @@ function cas_private_is_content_author() {
 }
 
 /** Read the current graph from the database; Tutor's cached instructor links are not authority. */
-function cas_private_author_course( $post_id ) {
+function cas_private_author_course( $post_id, $include_trashed_source = false ) {
 	global $wpdb;
 	$post = $wpdb->get_row( $wpdb->prepare( "SELECT ID,post_type,post_parent,post_author,post_status FROM {$wpdb->posts} WHERE ID=%d", $post_id ) );
-	if ( ! $post || 'trash' === $post->post_status ) { return false; }
+	if ( ! $post || ( ! $include_trashed_source && 'trash' === $post->post_status ) ) { return false; }
 	if ( 'lesson' === $post->post_type ) {
 		$post = $wpdb->get_row( $wpdb->prepare( "SELECT ID,post_type,post_parent,post_status FROM {$wpdb->posts} WHERE ID=%d", $post->post_parent ) );
 		if ( ! $post || 'topics' !== $post->post_type || 'trash' === $post->post_status ) { return false; }
@@ -44,7 +44,7 @@ function cas_private_author_course( $post_id ) {
 	if ( 'topics' === $post->post_type ) {
 		$post = $wpdb->get_row( $wpdb->prepare( "SELECT ID,post_type,post_parent,post_author,post_status FROM {$wpdb->posts} WHERE ID=%d", $post->post_parent ) );
 	}
-	return $post && 'courses' === $post->post_type && 'trash' !== $post->post_status ? $post : false;
+	return $post && 'courses' === $post->post_type && ( 'trash' !== $post->post_status || ( $include_trashed_source && (int) $post->ID === (int) $post_id ) ) ? $post : false;
 }
 
 function cas_private_author_owns( $course ) {
@@ -256,6 +256,13 @@ add_filter( 'tutor_is_error_before_course_update', 'cas_private_validate_course_
 /** Stop guessed private IDs and security-meta/path rewrites before WordPress mutates anything. */
 function cas_private_guard_metadata( $check, $post_id, $key, $value ) {
 	$deleting = in_array( current_filter(), array( 'delete_post_metadata', 'delete_post_metadata_by_mid' ), true );
+	// Tutor calls its lesson saver for both full forms and partial row updates.
+	// Only an explicit cover field in the native lesson form can remove a cover.
+	if ( $deleting && doing_action( 'save_post_lesson' ) && cas_content_is_owner( get_current_user_id() ) ) {
+		$lesson_form = 'tutor_save_lesson' === ( $_POST['action'] ?? '' );
+		if ( '_thumbnail_id' === $key && ( ! $lesson_form || ! array_key_exists( 'thumbnail_id', $_POST ) ) ) { return false; }
+		if ( '_tutor_attachments' === $key && ! $lesson_form ) { return false; }
+	}
 	if ( ! $deleting && ! cas_private_internal_write() && '_tutor_attachments' === $key && is_array( $value ) ) {
 		foreach ( $value as $id ) {
 			if ( is_scalar( $id ) && ctype_digit( (string) $id ) && cas_private_public_image_use( (int) $id ) ) {
@@ -273,6 +280,16 @@ function cas_private_guard_metadata( $check, $post_id, $key, $value ) {
 	}
 	if ( '_tutor_attachments' === $key ) {
 		$course = cas_private_author_course( $post_id );
+		// Tutor resubmits (or clears) materials on ordinary content saves. A content
+		// edit on another author's course must preserve its protected list and binding.
+		if ( $course && (int) $course->post_author !== get_current_user_id() && cas_content_is_owner( get_current_user_id() ) ) {
+			$visible = $deleting ? array() : cas_private_reference_ids( $value );
+			$assigned = cas_private_reference_ids( get_post_meta( $post_id, $key, true ) );
+			if ( $deleting || ( is_array( $visible ) && ! array_diff( $visible, $assigned ?: array() ) ) ) {
+				return false;
+			}
+			wp_die( 'Private file assignments on this course require its author or administrator.', '', array( 'response' => 403 ) );
+		}
 		if ( 'add_post_metadata' === current_filter() && metadata_exists( 'post', $post_id, '_tutor_attachments' ) ) {
 			wp_die( 'Update the existing material list instead of adding a duplicate.', '', array( 'response' => 403 ) );
 		}
@@ -323,17 +340,35 @@ function cas_private_guard_metadata_by_mid( $check, $meta_id, $value = null, $ke
 add_filter( 'update_post_metadata_by_mid', 'cas_private_guard_metadata_by_mid', 0, 4 );
 add_filter( 'delete_post_metadata_by_mid', 'cas_private_guard_metadata_by_mid', 0, 2 );
 
+/** Editing a course row does not confer access to its protected file assignments. */
+function cas_private_can_edit_course_row( $course ) {
+	return cas_private_author_owns( $course ) || ( $course && cas_content_is_owner( get_current_user_id() ) && current_user_can( 'edit_post', (int) $course->ID ) );
+}
+
 /** Content authors cannot take over courses or graft another course's material-bearing tree. */
 add_filter( 'wp_insert_post_data', function ( $data, $postarr ) {
 	if ( ! cas_private_is_content_user() || ! in_array( $data['post_type'], array( 'courses', 'topics', 'lesson' ), true ) ) { return $data; }
 	$id = (int) ( $postarr['ID'] ?? 0 );
-	$old = $id ? cas_private_author_course( $id ) : false;
+	$owner = cas_content_is_owner( get_current_user_id() );
+	$old = $id ? cas_private_author_course( $id, $owner ) : false;
+	if ( $owner && 'courses' === $data['post_type'] && $old && (int) $old->post_author !== get_current_user_id() ) {
+		// Tutor treats a missing primary instructor link as an ownership transfer,
+		// and rewrites curriculum authors directly in SQL. Imported inconsistent
+		// records need reconciliation before any native save can be non-destructive.
+		if ( ! cas_content_primary_instructor_linked( $old ) ) {
+			wp_die( 'The primary instructor link for this course needs administrator repair before editing.', '', array( 'response' => 409 ) );
+		}
+		unset( $_POST['post_author_override'], $_POST['course_instructor_ids'] ); // Tutor reads these again after the row is saved.
+	}
+	if ( $owner && $id && 'courses' === $data['post_type'] && 'trash' === $data['post_status'] && ! cas_content_course_can_trash( $id ) ) {
+		wp_die( 'A course with orders or enrollments must stay available to students.', '', array( 'response' => 403 ) );
+	}
 	$course = 'courses' === $data['post_type'] ? $old : cas_private_author_course( (int) $data['post_parent'] );
 	if ( ! cas_private_is_content_author() || ( 'lesson' === $data['post_type'] && 'topics' !== get_post_type( (int) $data['post_parent'] ) )
 		|| ( 'topics' === $data['post_type'] && 'courses' !== get_post_type( (int) $data['post_parent'] ) )
-		|| ( $id && ! cas_private_author_owns( $old ) )
-		|| ( 'courses' === $data['post_type'] && (int) $data['post_author'] !== get_current_user_id() )
-		|| ( 'courses' !== $data['post_type'] && ( ! cas_private_author_owns( $course ) || ( $old && (int) $old->ID !== (int) $course->ID ) ) ) ) {
+		|| ( $id && ! cas_private_can_edit_course_row( $old ) )
+		|| ( 'courses' === $data['post_type'] && (int) $data['post_author'] !== ( $old ? (int) $old->post_author : get_current_user_id() ) )
+		|| ( 'courses' !== $data['post_type'] && ( ! cas_private_can_edit_course_row( $course ) || ( $old && (int) $old->ID !== (int) $course->ID ) ) ) ) {
 		wp_die( 'Course ownership and cross-course material moves require Herman.', '', array( 'response' => 403 ) );
 	}
 	return $data;
@@ -604,6 +639,24 @@ function cas_private_tutor_attachment_data( $data ) {
 	return $data;
 }
 add_filter( 'tutor/posts/attachments', 'cas_private_tutor_attachment_data' );
+
+/** Tutor embeds exercise-file metadata in its native editor responses. Use the
+ * download decision for the current actor before sending any protected file detail.
+ */
+function cas_private_editor_attachments( $data ) {
+	if ( ! cas_private_is_content_user() ) { return $data; }
+	foreach ( array( 'attachments', 'course_attachments' ) as $key ) {
+		if ( ! isset( $data[ $key ] ) || ! is_array( $data[ $key ] ) ) { continue; }
+		$data[ $key ] = array_values( array_filter( $data[ $key ], static function ( $item ) {
+			$item = (array) $item;
+			$id = (int) ( $item['id'] ?? 0 );
+			return $id > 0 && ( ! cas_private_is( $id ) || cas_private_can_download( $id ) );
+		} ) );
+	}
+	return $data;
+}
+add_filter( 'tutor_course_details_response', 'cas_private_editor_attachments', PHP_INT_MAX );
+add_filter( 'tutor_lesson_details_response', 'cas_private_editor_attachments', PHP_INT_MAX );
 
 /* No srcset: it would list the public uploads addresses of the sizes. The plain src above is used. */
 add_filter(

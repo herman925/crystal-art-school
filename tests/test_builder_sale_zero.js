@@ -29,6 +29,12 @@ const window = { casBuilderSale: { value: field.value }, Tutor: { CourseBuilder:
 vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname, '../wp-content/themes/hello-elementor-child/js/cas-builder-sale.js'), 'utf8'), {
   window, document, HTMLInputElement: Input, Event: class {}, setInterval: fn => { tick = fn; return 1; }, clearInterval() {}, setTimeout() {}
 });
+sale.value = '0'; tick(); // Tutor normalizes an absent native price to numeric zero.
+const blankSwitch = control.querySelector('input');
+blankSwitch.checked = true; blankSwitch.listeners.change();
+assert.equal(JSON.parse(field.value).amount, '', 'Turning On sale on must wait for an explicit amount.');
+sale.value = ''; blankSwitch.listeners.change();
+assert.equal(JSON.parse(field.value).amount, '');
 sale.value = '0'; inputEvent({ target: sale });
 sale.value = ''; tick(); // Tutor's controlled input renders zero as empty.
 const toggle = control.querySelector('input'); toggle.checked = true; toggle.listeners.change();

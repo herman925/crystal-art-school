@@ -24,9 +24,7 @@ ADMIN_POWERS = ["manage_options", "edit_theme_options", "activate_plugins", "ins
 def block(name: str) -> str:
     """The text of a PHP array constant or function, from its name to its closing line."""
     start = ROLE.index(name)
-    end = ROLE.find("\n);", start)
-    if end < 0:
-        end = ROLE.find("\n}", start)
+    end = ROLE.index("\n}" if name.startswith("function ") else "\n);", start)
     return ROLE[start:end]
 
 

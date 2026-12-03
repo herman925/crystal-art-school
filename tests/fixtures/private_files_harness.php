@@ -18,6 +18,7 @@ $GLOBALS['cas_status'] = 200;
 
 function add_action( $hook, $cb, $priority = 10, $args = 1 ) { $GLOBALS['cas_hooks'][ $hook ][] = $cb; }
 function add_filter( $hook, $cb, $priority = 10, $args = 1 ) {}
+function doing_action( $hook ) { return false; }
 function current_filter() { return $GLOBALS['cas_test_filter'] ?? ''; }
 function wp_die( $message, $title = '', $args = array() ) { status_header( $args['response'] ?? 500 ); exit; }
 function get_post_meta( $id, $key = '', $single = false ) { return $GLOBALS['cas_meta'][ $id ][ $key ] ?? ''; }

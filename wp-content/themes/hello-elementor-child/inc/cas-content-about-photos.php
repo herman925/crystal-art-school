@@ -293,13 +293,7 @@ function cas_about_photos_apply( $set, $input ) {
 	$by_id = array();
 
 	foreach ( $records as $post ) {
-		/*
-		 * The strip is scoped, but every record is still gated individually: a photograph
-		 * filed in this set but authored by somebody else must not become editable through
-		 * this screen. core's map_meta_cap already refuses other users' records, and the role
-		 * module's own gate refuses post types off its allowlist; this is the third check and
-		 * it is the one that keeps a per-record write honest.
-		 */
+		// Verify every record before changing the strip, including cross-author rows.
 		if ( ! current_user_can( 'edit_post', (int) $post->ID ) ) {
 			return new WP_Error( 'about_photos_denied', 'You cannot change every photograph in this strip. Nothing has been saved.' );
 		}

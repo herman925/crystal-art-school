@@ -34,7 +34,7 @@ class ContentBuilderContract(unittest.TestCase):
         self.assertIn("cas_builder_course_for_item( $lesson, 'lesson' ) !== $course", BUILDER)
         for action in ("tutor_save_topic", "tutor_delete_topic", "tutor_save_lesson", "tutor_delete_lesson", "tutor_lesson_details", "tutor_update_course_content_order"):
             self.assertIn(action, BUILDER)
-        self.assertIn("cas_builder_owns_course( $course )", BUILDER)
+        self.assertIn("cas_builder_can_edit_course( $course )", BUILDER)
 
     def test_no_role_grants_or_automatic_instructor_provisioning(self):
         for forbidden in ("add_role(", "add_cap(", "set_role(", "update_user_meta(", "approve_instructor("):
@@ -52,7 +52,7 @@ class ContentBuilderContract(unittest.TestCase):
         self.assertNotIn("update_option(", BUILDER)
 
     def test_initial_paid_state_requires_fresh_native_draft(self):
-        for check in ("cas_builder_fresh_course( $id )", "cas_builder_owns_course( $id )", "cas_builder_nonce_valid()",
+        for check in ("cas_builder_fresh_course( $id )", "cas_builder_can_edit_course( $id )", "cas_builder_nonce_valid()",
                       "'tutor_create_new_draft_course' !==", "metadata_exists( 'post', $id, CAS_PRICE_PENDING_META )"):
             self.assertIn(check, GATE)
         self.assertIn("'tutor_draft_course_created'", GATE)
