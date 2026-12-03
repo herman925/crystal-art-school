@@ -51,7 +51,7 @@ Original paintings and prints are **not** sold natively. On `Gallery.dc.html`:
 
 This is a deliberate Phase-1 decision: native artwork commerce (its own product flow,
 shipping, fulfilment) is out of scope, so artwork links out to an existing Etsy shop
-instead. See the project's `CLAUDE.md` decision log for the rationale.
+instead. See the [artwork commerce decision](agents/decision-log.md#2026-05-25--shopping-cart-in-header--etsy-bridge-phase-1-commerce-plan) for the rationale.
 
 ---
 

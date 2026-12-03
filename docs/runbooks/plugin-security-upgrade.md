@@ -113,7 +113,7 @@ Even under these rules, the Worker takes no rollback or restore action until the
 
 ### 2.4 Out-of-scope plugin and licence rules
 
-- **"Tutor LMS Certificate Builder PRO" (1.3.2)** is listed in the owner's Themeum account. **Never install it.** Certificates are deliberately off (CLAUDE.md, 2026-09-30). **Confirmed NOT installed on production 2026-10-20** by a pinned read-only full plugin list (`wp --skip-plugins --skip-themes --skip-update-check plugin list`): elementor, elementor-pro, hostinger-auto-updates-plugin, seo-by-rank-math, tutor, tutor-pro, tutor-stripe, and the three must-use plugins. No certificate folder exists under `wp-content/plugins`.
+- **"Tutor LMS Certificate Builder PRO" (1.3.2)** is listed in the owner's Themeum account. **Never install it.** The [2026-08-28 addon decision](../agents/decision-log.md#2026-08-28--all-28-tutor-pro-addons-were-disabled-including-a-contracted-p0) keeps course certificates off. **Confirmed NOT installed on production 2026-10-20** by a pinned read-only full plugin list (`wp --skip-plugins --skip-themes --skip-update-check plugin list`): elementor, elementor-pro, hostinger-auto-updates-plugin, seo-by-rank-math, tutor, tutor-pro, tutor-stripe, and the three must-use plugins. No certificate folder exists under `wp-content/plugins`.
 - Licence keys for Tutor Pro and Elementor Pro must never appear in output, chat or this runbook.
 - **Pro zips are installed from the staged files in §8.1, never through `wp plugin update` or `wp plugin install`.**
 - **Do not install either Pro plugin into cas-local.** The licences cover one site, and #148 stays on option 2 (Head, 2026-10-20).
@@ -154,7 +154,7 @@ its size on 2026-10-20 has not been recorded.
 ### 2.7 Patchstack and Hostinger API
 
 - `HOSTINGER_API_TOKEN` in `.env`: `/api/hosting/v1/accounts` returned 404 and `/api/hosting/v1/websites` returned 500 (2026-10-20). Not usable here.
-- The Hostinger connector named in CLAUDE.md (`wordpress_plugins_list-installed`) is not available in this session. Patchstack was checked on its public pages instead.
+- The Hostinger connector named in the [September incident decisions](../agents/decision-log.md#2026-09-30--incident-hardening-email-and-payments-decisions) (`wordpress_plugins_list-installed`) is not available in this session. Patchstack was checked on its public pages instead.
 
 ---
 
@@ -239,7 +239,7 @@ Baseline 2026-10-20: 2 lines; hash `e8f604606d2997a314706478e1e0bca7d59c4168e2bb
 
 **S0 baseline (noclobber).** At S0 the copy is written only if `roles-S0.json` is absent. If it already exists, the block **stops**: a re-run belongs in a new RUN folder, never over an existing baseline. At every later step the fresh copy is written under its own name (`roles-<STEP>.json`, also noclobber) and compared with the S0 baseline. At S0 the comparison is the baseline with itself, so it reads `lost: 0` by construction; the check bites at S1 and later.
 
-If check 1 fails, or check 3 reports any lost capability, **stop**. Restore the grant under the Operator's approval (CLAUDE.md 2026-08-23 "Course photo strip built; course ownership and capabilities settled") and re-check.
+If check 1 fails, or check 3 reports any lost capability, **stop**. Restore the grant under the Operator's approval ([course ownership and capabilities decision](../agents/decision-log.md#course-ownership-and-capabilities--the-blocker-nobody-had-noticed)) and re-check.
 
 ---
 
@@ -575,7 +575,7 @@ expect_version() {                  # usage: expect_version PLUGIN EXPECTED
 ```
 
 - Run as a §5.7 pipe. Save to `$LB/schema-before.tsv` and `$LB/schema-after-<STEP>.tsv` (local). A diff must show **no changed rows** except where a documented migration (§5.4) explains one.
-- Table count must stay **45** unless a documented migration adds one. The email table (`init_email_table_deployment`) must NOT appear, because the tutor-email addon is off (CLAUDE.md, 2026-09-30).
+- Table count must stay **45** unless a documented migration adds one. The email table (`init_email_table_deployment`) must NOT appear, because the tutor-email addon is off ([September 30 handoff](../HANDOFF.md#6f-payment-test-of-2026-09-30-and-the-student-screen-decision)).
 
 ### 5.3a Production schema snapshot and STOP rule (Head, 2026-10-20)
 
@@ -714,7 +714,7 @@ diff -rq <OLD>/tutor/templates <NEW>/tutor/templates > "$LB/template-changes.txt
 | Child override (`wp-content/themes/hello-elementor-child/tutor/…`) | Upstream template | Changed 4.1.0 → 4.1.3 | Check |
 |---|---|---|---|
 | `login-form.php` | `templates/login-form.php` | **Yes, 7 lines** | `diff -u <NEW>/tutor/templates/login-form.php <child>/login-form.php`. The child is a copy of an older upstream. Re-apply the 4.1.3 change to the child copy by review. |
-| `shared/tour.php` | `templates/shared/tour.php` | **Yes, 4 lines** | `diff -u <NEW>/tutor/templates/shared/tour.php <child>/shared/tour.php`. The onboarding tour is suppressed (CLAUDE.md, 2026-09-30); confirm it is still suppressed. |
+| `shared/tour.php` | `templates/shared/tour.php` | **Yes, 4 lines** | `diff -u <NEW>/tutor/templates/shared/tour.php <child>/shared/tour.php`. The onboarding tour is suppressed ([student-screen decision](../HANDOFF.md#6f-payment-test-of-2026-09-30-and-the-student-screen-decision)); confirm it is still suppressed. |
 | `ecommerce/cas-checkout-billing-fields.php` | `templates/ecommerce/billing.php` | **Yes, 8 lines** | Confirm the child's billing-field hook still applies to the new `billing.php`. |
 
 Other child overrides (`account.php`, `dashboard-isolated.php`, `ecommerce/checkout.php`,

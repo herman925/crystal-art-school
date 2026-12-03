@@ -11,6 +11,13 @@ Claude Design authoring workflow.
 
 ---
 
+## WordPress build and decisions
+
+For WordPress architecture, deployment status and open verification, start with the [build handoff](HANDOFF.md).
+For changes to editable fields, consult the [editability register](EDITABILITY-REGISTER.md). The
+[dated decision log](agents/decision-log.md) preserves the earlier scope discussions and corrections.
+The numbered pages below describe the static prototype.
+
 ## Contents
 
 | # | Page | What's in it |
@@ -36,7 +43,7 @@ numbered pages above; those are public.
 
 | File | What it is |
 |---|---|
-| `20260804_Design_Direction.md` | **The specification.** Single source of truth for the current round. Nothing here supersedes it. |
+| `20260804_Design_Direction.md` | **The specification.** Baseline for the August design round. Later written owner decisions apply to the specific fields or features they name. |
 | `20260804_Design Discussion Minutes.md` | Minutes of the meeting the direction came from. |
 | `20260807_About_Copy_Provenance.md` | Where each line of About came from, the discrepancies still open with the client, and the scope position on the brand-mark cut-outs. |
 
