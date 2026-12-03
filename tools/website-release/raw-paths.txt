@@ -2,6 +2,7 @@ wp-content/mu-plugins/cas-ajax-guard.php
 wp-content/mu-plugins/cas-audit-log.php
 wp-content/mu-plugins/cas-content-customize-cap.php
 wp-content/mu-plugins/cas-elementor-mcp-guard.php
+wp-content/mu-plugins/cas-hero-lock.php
 wp-content/mu-plugins/cas-signup-lock.php
 wp-content/plugins/cas-bunny-uploader/assets/editor.css
 wp-content/plugins/cas-bunny-uploader/assets/editor.js
@@ -218,6 +219,7 @@ wp-content/themes/hello-elementor-child/inc/cas-private-files.php
 wp-content/themes/hello-elementor-child/inc/cas-registration-invites.php
 wp-content/themes/hello-elementor-child/inc/cas-sales.php
 wp-content/themes/hello-elementor-child/inc/cas-showcase.php
+wp-content/themes/hello-elementor-child/inc/cas-video-token.php
 wp-content/themes/hello-elementor-child/js/cas-about-photos.js
 wp-content/themes/hello-elementor-child/js/cas-artwork-picker.js
 wp-content/themes/hello-elementor-child/js/cas-artwork-publishing.js

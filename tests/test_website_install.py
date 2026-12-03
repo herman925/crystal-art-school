@@ -46,7 +46,7 @@ class WebsiteInstallTest(unittest.TestCase):
         self.tools.mkdir(parents=True)
         self.archive = self.home / "release.tar"
         self.before = {ASSET: b"/* old asset */", LOADER: b"<?php /* old loader */",
-                       package.VIDEO: b"<?php /* expected Git comments */"}
+                       package.HERO: b"<?php /* hero */", package.VIDEO: b"<?php /* signer */"}
         for path, data in self.before.items():
             put(repo, path, data)
             put(self.root, path, data)
@@ -63,11 +63,9 @@ class WebsiteInstallTest(unittest.TestCase):
         self.wp = wp.start()
         self.addCleanup(wp.stop)
         policy["baseline"] = self.base
-        for path, rule in policy["exceptions"].items():
-            host = b"fixture host " + path.encode()
-            put(self.root, path, host)
-            rule.update(decision="preserve-exact", installed=package.digest(host))
-        policy["exceptions"][package.VIDEO]["git"] = package.digest(self.before[package.VIDEO])
+        mu = self.root / package.ROOTS[2]
+        mu.chmod(0o555)
+        self.addCleanup(mu.chmod, 0o755)
         for group in ["tutor_dependencies", "tutor_patch_postimages"]:
             for path in policy[group]:
                 value = b"fixture dependency " + path.encode()
@@ -81,7 +79,7 @@ class WebsiteInstallTest(unittest.TestCase):
                       LOADER: b"<?php require __DIR__ . '/inc/example.php';"}
         for path, data in self.after.items():
             put(repo, path, data)
-        (self.tools / "raw-paths.txt").write_text("\n".join(sorted(self.after)) + "\n")
+        (self.tools / "raw-paths.txt").write_text("\n".join(sorted(self.before.keys() | self.after.keys())) + "\n")
         sha = self.commit()
         self.manifest, _, self.payload = package.plan(sha, sha, FORM)
         self.make_archive()
@@ -177,7 +175,7 @@ class WebsiteInstallTest(unittest.TestCase):
         changed["changes"][0]["old"] = "0"*64
         with self.assertRaisesRegex(ValueError, "pre/postimage mismatch"):
             self.invoke("install", changed)
-        for name in [package.THEME + "../foreign", package.HERO, package.VIDEO, package.FORM]:
+        for name in [package.THEME + "../foreign", package.HERO, package.ROOTS[2] + "another.php", package.VIDEO, package.FORM]:
             changed["changes"][0]["path"] = name
             with self.assertRaisesRegex(ValueError, "unsafe change"):
                 self.invoke("install", changed)
@@ -205,17 +203,10 @@ class WebsiteInstallTest(unittest.TestCase):
             self.invoke("install")
         self.assertEqual((saved / Path(ASSET).name).read_bytes(), self.before[ASSET])
 
-    def test_pending_decision_version_and_dependency_drift(self):
+    def test_version_and_dependency_drift(self):
         for p in [package.THEME + "style.css", package.ROOTS[1] + "cas-bunny-uploader.php"]:
             with self.assertRaisesRegex(ValueError, "header changed"):
                 install.check_headers(p, b"/*\n * Version: 99\n */\n", self.environment)
-        for path in self.policy["exceptions"]:
-            policy = copy.deepcopy(self.policy)
-            policy["exceptions"][path]["decision"] = "pending"
-            self.policy_file.write_text(json.dumps(policy))
-            with self.assertRaisesRegex(ValueError, "unresolved baseline exception"):
-                self.invoke("install")
-        self.policy_file.write_text(json.dumps(self.policy))
         self.wp.return_value = {**self.environment, "wordpress": "foreign"}
         with self.assertRaisesRegex(ValueError, "environment drift"):
             self.invoke("install")

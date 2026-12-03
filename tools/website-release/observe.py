@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 
@@ -24,6 +25,10 @@ def physical(path):
 
 def inventory(paths):
     allowed = set(map(Path, paths))
+    mu = Path(ROOTS[2])
+    physical(mu)
+    if stat.S_IMODE(mu.stat().st_mode) != 0o555:
+        fail("expected 0555 MU directory")
     files = set()
     for path in allowed:
         if not any(Path(root) in path.parents for root in (*ROOTS, TUTOR)) or ".." in path.parts:
@@ -78,7 +83,7 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["--encode-paths"]:
             manifest = json.load(sys.stdin)
-            groups = ("files", "exceptions", "tutor_patch_postimages", "tutor_dependencies")
+            groups = ("files", "tutor_patch_postimages", "tutor_dependencies")
             paths = sorted(p for group in groups for p in manifest[group])
             print(base64.b64encode(json.dumps(paths).encode()).decode())
             sys.exit(0)

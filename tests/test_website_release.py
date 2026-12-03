@@ -27,6 +27,7 @@ class ReleaseTest(unittest.TestCase):
         self.extra = package.THEME + "extra.js"
         self.write(self.code, "<?php /* old */\n")
         self.write(package.VIDEO, "<?php /* git */\n")
+        self.write(package.HERO, "<?php /* hero */\n")
         self.write(package.RECIPE, "# fixture\n")
         base = self.commit()
         pins = patch.multiple(package, VENDOR_REV=base, FORM_HASH=package.digest(b"form"))
@@ -34,7 +35,6 @@ class ReleaseTest(unittest.TestCase):
         self.addCleanup(pins.stop)
         self.policy = json.loads((TOOLS / "policy.json").read_text())
         self.policy["baseline"] = base
-        self.policy["exceptions"][package.VIDEO]["git"] = package.digest(Path(package.VIDEO).read_bytes())
         self.allow([self.code])
         self.policy_sha = self.commit()
 
@@ -50,7 +50,7 @@ class ReleaseTest(unittest.TestCase):
 
     def allow(self, paths):
         self.write(package.HERE + "policy.json", json.dumps(self.policy))
-        self.write(package.HERE + "raw-paths.txt", "".join(p + "\n" for p in sorted(paths)))
+        self.write(package.HERE + "raw-paths.txt", "".join(p + "\n" for p in sorted([*paths, package.HERO, package.VIDEO])))
 
     def plan(self, target=None):
         return package.plan(self.policy_sha, target or self.policy_sha, b"form")
@@ -58,7 +58,7 @@ class ReleaseTest(unittest.TestCase):
     def test_identical_and_reviewed_changes(self):
         manifest, expected, payload = self.plan()
         self.assertEqual({r["action"] for r in manifest["files"].values()}, {"keep"})
-        self.assertEqual(set(payload), {self.code, package.FORM})
+        self.assertEqual(set(payload), {self.code, package.FORM, package.HERO, package.VIDEO})
         self.assertEqual(len(expected), 17)
         self.write(self.code, "<?php /* new */\n")
         self.write(self.extra, "const fresh = 1;\n")
@@ -114,17 +114,19 @@ class ReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "implicit deletions"):
             self.plan()
 
-    def test_exception_decisions_never_supply_payload(self):
-        for rule in self.policy["exceptions"].values():
-            rule["decision"] = "preserve-exact"
-        self.allow([self.code])
+    def test_protected_git_files_require_baseline_bytes(self):
+        for path in (package.HERO, package.VIDEO):
+            original = Path(path).read_text()
+            self.write(path, "<?php /* different */")
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "protected file change"):
+                self.plan(self.commit())
+            self.write(path, original)
+        extra_mu = package.ROOTS[2] + "extra.php"
+        self.write(extra_mu, "<?php")
+        self.allow([self.code, extra_mu])
         self.policy_sha = self.commit()
-        manifest, _, payload = self.plan()
-        self.assertTrue(all(row["decision"] == "preserve-exact" for row in manifest["exceptions"].values()))
-        self.assertTrue(set(self.policy["exceptions"]).isdisjoint(payload))
-        self.write(package.VIDEO, "<?php /* different */")
-        with self.assertRaisesRegex(ValueError, "exception Git bytes drifted"):
-            self.plan(self.commit())
+        with self.assertRaisesRegex(ValueError, "protected file change"):
+            self.plan()
 
     def test_changed_patch_and_symbolic_target_refused(self):
         self.write(package.RECIPE, "changed")
@@ -140,11 +142,17 @@ class ReleaseTest(unittest.TestCase):
     def test_scoped_observer_requires_regular_files(self):
         for root in observe.ROOTS:
             Path(root).mkdir(parents=True, exist_ok=True)
-        paths = [self.code, self.extra, package.VIDEO]
+        paths = [self.code, self.extra, package.VIDEO, package.HERO]
+        mu = Path(observe.ROOTS[2])
+        mu.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "expected 0555"):
+            observe.inventory(paths)
+        mu.chmod(0o555)
+        self.addCleanup(mu.chmod, 0o755)
         self.assertNotIn(self.extra, observe.inventory(paths))
         self.write(self.extra, "unexpected")
         with self.assertRaisesRegex(ValueError, "unrecognized path"):
-            observe.inventory([self.code, package.VIDEO])
+            observe.inventory([self.code, package.VIDEO, package.HERO])
         Path(self.extra).unlink()
         Path(self.extra).symlink_to(Path(self.code).resolve())
         with self.assertRaisesRegex(ValueError, "symlink"):

@@ -76,6 +76,10 @@ def compare(expected, actual, label):
             raise ValueError(f"{label} at {path}: expected {expected.get(path)}, saw {actual.get(path)}")
 
 
+def protected(path):
+    return path.startswith(ROOTS[2]) or path in {VIDEO, FORM, REWRITE}
+
+
 def plan(policy_sha, target, form):
     policy = json.loads(blob(f"{policy_sha}:{HERE}policy.json"))
     require(policy["environment"]["docroot"] == "~/domains/crystalau.com/public_html",
@@ -86,9 +90,7 @@ def plan(policy_sha, target, form):
         segments = path.split("/")
         require(path.startswith(ROOTS) and all(re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_.+-]*", s)
                 for s in segments) or path == REWRITE, f"outside website scope: {path}")
-    exceptions = policy["exceptions"]
-    require(set(exceptions) == {HERO, VIDEO}, "both owner decisions must be explicit")
-    require(not set(paths).intersection({HERO, VIDEO, FORM}), "protected or generated raw path")
+    require(FORM not in paths, "generated Account form cannot be a raw path")
     base = commit(policy["baseline"])
     git("merge-base", "--is-ancestor", base, target)
     # A change to a vendor patch or the recipe requires separate version qualification.
@@ -96,19 +98,11 @@ def plan(policy_sha, target, form):
             git("rev-parse", VENDOR_REV + ":tools/vendor-patches"), "vendor inventory changed")
     old, new = tree(base), tree(target)
     require(not (old.keys() - new.keys()), f"implicit deletions: {sorted(old.keys() - new.keys())}")
-    compare(dict.fromkeys(set(paths) | {VIDEO}, True), dict.fromkeys(new, True), "candidate scope")
+    compare(dict.fromkeys(paths, True), dict.fromkeys(new, True), "candidate scope")
     expected = {**policy["tutor_patch_postimages"], **policy["tutor_dependencies"]}
     require(all(re.fullmatch(r"wp-content/plugins/tutor/(?:[\w-]+/)*[\w.-]+", p) and
                 re.fullmatch("[0-9a-f]{64}", h)
                 for p, h in expected.items()), "invalid external dependency pin")
-    for path, rule in exceptions.items():
-        require(rule["decision"] in ("pending", "preserve-exact"), f"unknown decision for {path}")
-        require(re.fullmatch("[0-9a-f]{64}", rule["installed"]), f"missing host pin for {path}")
-        for files in (old, new):
-            hashed = digest(blob(files[path])) if path in files else None
-            require(hashed == rule["git"], f"exception Git bytes drifted at {path}")
-        expected[path] = rule["installed"]
-
     payload = {path: blob(new[path]) for path in paths}
     payload[FORM] = form
     files = {}
@@ -118,7 +112,7 @@ def plan(policy_sha, target, form):
         if before:
             expected[path] = before
         action = "keep" if before == after else ("create" if before is None else "replace")
-        require(path != REWRITE or action == "keep", "rewrite rule change requires separate review")
+        require(action == "keep" or not protected(path), f"protected file change requires separate review: {path}")
         files[path] = dict(source="generated" if path == FORM else "git", old=before, new=after,
                            action=action)
     manifest = dict(format=1, policy_commit=policy_sha, candidate=target, **policy, files=files,
@@ -211,7 +205,7 @@ def main():
     print(json.dumps(dict(candidate=args.commit, policy=args.policy_commit,
                           comparison="supplied observations" if args.observations else "reference only",
                           sha256=digest(data), packaged=len(payload), changes=changes,
-                          exceptions=manifest["exceptions"], production_approval="required"), indent=2))
+                          production_approval="required"), indent=2))
 
 
 if __name__ == "__main__":

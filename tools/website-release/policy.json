@@ -1,5 +1,5 @@
 {
-  "baseline": "c94dc761ab67c97c56922e9526b9fa6e76f84717",
+  "baseline": "a563a98793fb268274fefa2fa4b9798d710e9dea",
   "environment": {
     "active_plugins": {
       "cas-bunny-uploader": "1.1.2",
@@ -12,18 +12,6 @@
     "stylesheet": "hello-elementor-child",
     "template": "hello-elementor",
     "wordpress": "7.1.5"
-  },
-  "exceptions": {
-    "wp-content/mu-plugins/cas-hero-lock.php": {
-      "decision": "pending",
-      "git": null,
-      "installed": "f4f581bc5c98af351a938e5fed81efa95a49b18e70c58ed7911235e111e1b2d5"
-    },
-    "wp-content/themes/hello-elementor-child/inc/cas-video-token.php": {
-      "decision": "pending",
-      "git": "211f94d1901682e2f8d0fa3082761b41e36c6982285ff41ac67f774f3f93c359",
-      "installed": "9f953de58d9563127ee573460b826ac80a2eaf6e8a246723354bf7326082fe54"
-    }
   },
   "tutor_dependencies": {
     "wp-content/plugins/tutor/assets/js/lazy-chunks/tutor-course-builder-additional.js": "393ccd8a1e7ee70a081eedb563aa959117bb0ef0a01f9cbf7b30e674cc0c39f7",

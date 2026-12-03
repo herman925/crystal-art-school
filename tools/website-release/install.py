@@ -38,7 +38,7 @@ def approved(plan_bytes):
     require(re.fullmatch("[a-f0-9]{64}", plan["artifact_sha256"]), "artifact SHA-256 required")
     for row in plan["changes"]:
         path = row["path"]
-        require(path.startswith(package.ROOTS) and path not in {package.HERO, package.VIDEO, package.FORM}
+        require(path.startswith(package.ROOTS) and not package.protected(path)
                 and all(re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_.+-]*", s) for s in path.split("/")),
                 f"protected or unsafe change: {path}")
         require(set(row) == {"path", "old", "new"} and re.fullmatch("[a-f0-9]{64}", row["new"])
@@ -66,14 +66,11 @@ def inputs(archive, plan, tools):
     require(digest(data) == plan["artifact_sha256"], "artifact digest differs from approval")
     policy = load((tools / "policy.json").read_bytes())
     paths = set((tools / "raw-paths.txt").read_text().splitlines()) | {package.FORM}
-    require(set(policy["exceptions"]) == {package.HERO, package.VIDEO}
-            and all(x["decision"] == "preserve-exact" for x in policy["exceptions"].values()),
-            "unresolved baseline exception")
     require(policy["environment"]["docroot"] == "~/domains/crystalau.com/public_html", "foreign site")
     for path in paths:
-        require((path == package.REWRITE or (path.startswith(package.ROOTS) and all(
-            re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_.+-]*", part) for part in path.split("/"))))
-            and path not in policy["exceptions"], f"unapproved destination: {path}")
+        require(path == package.REWRITE or (path.startswith(package.ROOTS) and all(
+            re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_.+-]*", part) for part in path.split("/"))),
+            f"unapproved destination: {path}")
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as tar:
         members = tar.getmembers()
         names = {"files/" + p for p in paths} | {"manifest.json"}
@@ -86,8 +83,7 @@ def inputs(archive, plan, tools):
         compare(policy, {k: manifest[k] for k in policy}, "host policy mismatch")
         require(set(manifest["files"]) == paths, "artifact allowlist mismatch")
         changes = {}
-        before = {**policy["tutor_dependencies"], **policy["tutor_patch_postimages"],
-                  **{p: v["installed"] for p, v in policy["exceptions"].items()}}
+        before = {**policy["tutor_dependencies"], **policy["tutor_patch_postimages"]}
         for path, row in manifest["files"].items():
             old, new = row["old"], row["new"]
             content = tar.extractfile("files/" + path).read()
@@ -101,7 +97,7 @@ def inputs(archive, plan, tools):
             if old is not None:
                 before[path] = old
             if action != "keep":
-                require(path != package.REWRITE, "protected rewrite rule")
+                require(not package.protected(path), f"protected file change: {path}")
                 check_headers(path, content, policy["environment"])
                 changes[path] = content
     ordered = [r["path"] for r in plan["changes"]]
@@ -354,7 +350,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                     journal["environment"] = environment
                     journal["protected"] = {p: h for p, h in expected.items() if
                                             p.startswith(observe.TUTOR + "/") or
-                                            p in {package.HERO, package.VIDEO, package.FORM}}
+                                            package.protected(p)}
                     save(stage, journal)
                     store_file(stage / "approval.json", plan_bytes)
                     sync_dir(stage)

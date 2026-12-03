@@ -1,12 +1,12 @@
 # Operator install and rollback
 
-This consumer has been rehearsed on disposable Linux filesystems. The current policy has two pending exceptions. Both must receive owner decisions and the reconciled stack must reach reviewed main before the first production release. GitHub runs packaging and local fixture tests. Production installation requires a separate operator action.
+This consumer has been rehearsed on disposable Linux filesystems. Its baseline is the reconciled main from #294 and #295. GitHub runs packaging and local fixture tests. Production installation requires a separate operator action.
 
 ## Prepare the approval
 
 1. Read the current main SHA through authenticated GitHub access. Match it to the reviewed merge and check it out on the operator machine. Use the **Website package dry-run** push run ID and attempt from that merge, the pinned public Tutor template and a new local output directory. From the clean checkout run `python3 -B tools/website-release/fetch_main.py --commit "$revision" --run "$run_id" --attempt "$attempt" --template "$work/account.php" --output "$work/verified"`. This local-only command checks the canonical repository and source repository IDs, workflow path and registered ID, successful push event, main branch, exact SHA, run and attempt. It checks the selected artifact's immutable ID, producer metadata and ZIP digest, accepts exactly two regular files, reconstructs the tar and compares the downloaded plan against the generated template. PR and manual runs are for review. The operator command accepts only a main push.
 2. Follow the [package preflight](README.md) with that SHA, `$work/verified/website.tar`, the pinned public template, and fresh observations from the verified host. Add `--plan-template "$work/approval.json"` to the **verify** command and compare this fresh template to `$work/verified/plan.json` before editing the approval. Keep GitHub downloads and unapproved artifacts on the operator machine. Retain the run, attempt, artifact ID and both ZIP and tar digests in the private release record. Rebuild after a rebase, squash or different merge SHA.
-3. Review each exact path and old/new SHA-256. A null old hash records required absence. Assets and the generated template precede PHP modules. Entry points (the child functions file, uploader bootstrap and MU plugins) come last. Confirm dependencies within each group and edit the order to match the tested intermediate states. Rehearse mixed-loader behavior and specify affected smoke checks for this release. A multi-file switch exposes intermediate states.
+3. Review each exact path and old/new SHA-256. A null old hash records required absence. Assets and the generated template precede PHP modules. Entry points (the child functions file and uploader bootstrap) come last. Confirm dependencies within each group and edit the order to match the tested intermediate states. Rehearse mixed-loader behavior and specify affected smoke checks for this release. A multi-file switch exposes intermediate states.
 4. Put the verified host identity array from `identify` into `site` and the external owner approval reference into `approval`. Have the owner approve the **final plan digest**, SHA, artifact digest, path order, conditional rollback and smoke checks. Retain that digest independently of the transferred plan. The authorization argument confirms this approval at the write entry point. It does not authenticate the approver.
 
 ## Host boundary
@@ -34,11 +34,36 @@ test "$(sha256sum "$work/approval.json" | cut -d' ' -f1)" = "$approved_plan_dige
 "${remote[@]}" "$operator install --plan $input/approval.json --archive $input/website.tar --authorize install:$approved_plan_digest"
 ```
 
-The operation checks the installed versions, exception and dependency pins, full owned-file inventory, and expected absences under one nonblocking lock. It verifies staged digests and PHP/JS syntax, preserves mode/UID/GID when replacing a file, creates new files as 0644, and backs up only changed existing files. Backups and staging must share the site's filesystem. Each changed file needs an existing physical, writable parent. The site's MU plugin directory is intentionally 0555. A plan changing an MU file stops before the first replacement and needs its separately reviewed procedure. Version/parent-theme changes, special permission bits and changed files with extended attributes require separate qualification.
+The operation checks the installed versions, protected files and dependency pins, full owned-file inventory, and expected absences under one nonblocking lock. It verifies staged digests and PHP/JS syntax, preserves mode/UID/GID when replacing a file, creates new files as 0644, and backs up only changed existing files. Backups and staging must share the site's filesystem. Each changed file needs an existing physical, writable parent. The site's MU plugin directory is intentionally 0555. A plan changing an MU file stops before the first replacement and needs its separately reviewed procedure. Version/parent-theme changes, special permission bits and changed files with extended attributes require separate qualification.
 
 Read-only qualification on 3 December found Python 3.9.25, PHP CLI 8.3.37 and WP-CLI 2.12.0. The default SSH PATH lacked Node. The command-scoped PATH above resolved the system Node v24.22.3 and both PHP and Node accepted syntax checks on empty stdin. The prospective private directories were absent. Their parent and the sampled target paths shared a device. Reconfirm the actual changed paths, permissions and versions during each release. Creating private directories, acquiring the host lock, preserving ownership, hard-linking, renaming, syncing and authorized rollback on this host still require an approved window.
 
 All cooperating releases use the lock on the fixed private directory `~/.crystal-website-releases/`. Reserve an exclusive window with other writers, including existing manual release operators. Ordinary filesystem replacement has a check-to-rename interval for a writer that ignores the lock. The installer checks parent identity, target inode, mode, ownership and bytes immediately before each replacement, uses an exclusive hard link for new files, then checks identity and bytes on readback. It checks the complete inventory and versions again before recording success. Complete the approved functional/HTTP smoke checks separately.
+
+## Private Hostinger rehearsal for separate approval
+
+Reserve a short operator window on the pinned SSH account for crystalau.com (port 65002). Approve only a fresh `~/.crystal-rehearsal.XXXXXXXX` tree. This exercise uses two synthetic tests from the exact reviewed commit. They call the host consumer with a temporary fixture home and stub the WordPress metadata query. The public site, real release lock and receipt directory are outside the exercise. It needs no HTTP endpoint, WP-CLI, database access, production tar or production approval file.
+
+1. On the operator machine, export exactly `tests/test_website_install.py` and `tools/website-release/{install.py,package.py,observe.py,policy.json}` from the approved SHA. Record their SHA-256 values. Connect with the pinned transport above. Check the physical passwd home, UID, free space and that the home and site root share a device. Stop on a mismatch. Under `umask 077`, create the rehearsal tree with `mktemp -d "$HOME/.crystal-rehearsal.XXXXXXXX"`. Check that it is physical, owned by the SSH user and mode 0700. Transfer only those five files under their repository-relative names there. Verify every digest.
+2. From that physical rehearsal directory, run the following in a fresh Bash shell. The two tests use a synthetic site and private receipt tree on this filesystem. They exercise lock contention on the fixture lock, exclusive creation, replacement, staged PHP/JS syntax checks, metadata preservation, fsync, installed readback and reverse rollback, including a simulated partial failure.
+
+```bash
+set -euo pipefail
+umask 077
+box=$(pwd -P)
+[[ "$(dirname "$box")" == "$(getent passwd "$(id -u)" | cut -d: -f6)" ]]
+[[ "$(basename "$box")" =~ ^\.crystal-rehearsal\.[A-Za-z0-9]{8}$ ]]
+[[ "$(stat -c '%u:%a' "$box")" == "$(id -u):700" ]]
+mkdir -m 700 "$box/tmp"
+export TMPDIR="$box/tmp" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export PATH=/usr/local/bin:/usr/bin:/bin:/opt/alt/alt-nodejs24/root/usr/bin
+python3 -IB -c 'import os,tempfile; assert tempfile.gettempdir() == os.environ["TMPDIR"]'
+python3 -IB tests/test_website_install.py -v \
+  WebsiteInstallTest.test_serial_install_scoped_backup_and_reverse_rollback \
+  WebsiteInstallTest.test_install_lock_and_mid_release_failure
+```
+
+3. Record the SHA, device, runtime versions and two test outcomes privately. A pass requires both tests to complete with restored preimages and the created file absent. Preserve failures for inspection. On success remove only this run's verified private tree. The fixture qualifies these filesystem operations on the host account. A public rollout additionally needs fresh production preimages, the real exclusive window, an approved site-bound plan and the release-specific functional and HTTP checks.
 
 ## Inspect an interruption and roll back
 
@@ -58,4 +83,4 @@ receipt="~/.crystal-website-releases/$approved_plan_digest"
 
 ## Future main connection
 
-After the workflow is merged, the first main push should produce a successful run with `event=push`, `head_branch=main` and `head_sha` equal to that merge. Verify the run and downloadable pair with the operator fetch command above. A draft PR check cannot establish delivery of that future event. Production activation still requires resolution of both owner decisions, fresh parity for the actual merged SHA, the exclusive-writer window and a bounded approved installation with readback and smoke checks. Baselines advance from a successful accepted release receipt.
+After the workflow is merged, the first main push should produce a successful run with `event=push`, `head_branch=main` and `head_sha` equal to that merge. Verify the run and downloadable pair with the operator fetch command above. A draft PR check cannot establish delivery of that future event. Production activation still requires fresh parity for the actual merged SHA, the exclusive-writer window and a bounded approved installation with readback and smoke checks. Baselines advance from a successful accepted release receipt.
