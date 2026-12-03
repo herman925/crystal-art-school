@@ -1,5 +1,7 @@
 name: Website package dry-run
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -7,10 +9,11 @@ permissions:
 
 jobs:
   package:
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+      REVISION: ${{ github.event.pull_request.head.sha || github.event.after || github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -19,6 +22,7 @@ jobs:
           persist-credentials: false
       - run: python3 -B tests/test_website_release.py
       - run: python3 -B tests/test_website_install.py
+      - run: python3 -B tests/test_website_producer.py
       - name: Stage public source and reproduce package
         shell: bash
         run: |
@@ -34,7 +38,9 @@ jobs:
           node tests/test_dashboard_phone.cjs "$RUNNER_TEMP/form.php"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: website-dry-run-${{ env.REVISION }}
-          path: ${{ runner.temp }}/website.tar
+          name: website-${{ env.REVISION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/website.tar
+            ${{ runner.temp }}/plan.json
           if-no-files-found: error
           retention-days: 7

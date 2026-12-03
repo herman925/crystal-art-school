@@ -244,6 +244,17 @@ class WebsiteInstallTest(unittest.TestCase):
         self.assertEqual(self.invoke("status")["phase"], "rolled-back")
         self.baseline()
 
+    def test_read_only_parent_blocks_all_replacements_before_receipt(self):
+        parent = (self.root / MODULE).parent
+        parent.chmod(0o555)
+        try:
+            with self.assertRaisesRegex(ValueError, "target parent is not writable"):
+                self.invoke("install")
+            self.assertFalse(self.receipt().exists())
+            self.baseline()
+        finally:
+            parent.chmod(0o755)
+
     def test_final_readback_failure_compensates(self):
         check = install.validate_site
         def readback(env, expected, changes):

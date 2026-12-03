@@ -194,6 +194,8 @@ def prepare(folder, root, plan, changes, plan_id):
         with directory(path.parent) as parent:
             ds = os.fstat(parent)
             require(ds.st_dev == folder.stat().st_dev, "private stage must share target filesystem")
+            require(ds.st_mode & 0o222 and os.access(".", os.W_OK | os.X_OK, dir_fd=parent, effective_ids=True),
+                    f"target parent is not writable for this release: {path.parent}")
             old, data = snapshot(parent, path.name)
             require((old["hash"] if old else None) == row["old"], f"stale preimage: {path}")
         mode = old["mode"] if old else 0o644
