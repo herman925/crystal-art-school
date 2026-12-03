@@ -57,7 +57,10 @@ final class CAS_Builder_Sale {
 			self::error( 'The saved price changed. Reload this course before saving again.' );
 		}
 		$amount = cas_price_clean( $control['amount'] ?? null );
-		if ( ! array_key_exists( 'amount', $control ) ) { $amount = $sale; } // Existing open editors retain their prior positive-sale behavior.
+		if ( ! array_key_exists( 'amount', $control ) ) {
+			// Older forms cannot distinguish a blank native field from an entered zero.
+			$amount = '0.00' === $sale && '0.00' !== cas_price_sale_amount( $old ) ? '' : $sale;
+		}
 		if ( null === $amount || ( $amount !== $sale && ! ( '' === $amount && '0.00' === $sale ) ) ) { self::error( 'The Sale Price is still updating. Try saving again.', 400 ); }
 		$new = cas_price_proposed( $regular, $amount, $control['on'] ?? null );
 		if ( ! $new ) { self::error( 'Use a positive Regular Price and a lower Sale Price. Zero is free while On sale is on; blank is not a sale amount.', 400 ); }

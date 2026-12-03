@@ -189,7 +189,9 @@ function cas_builder_sort_compatible( $course, $needs_widening ) {
 		}
 	} catch ( Throwable $error ) { return false; }
 	$utils = tutor_utils();
-	if ( ! is_object( $utils ) || get_class( $utils ) !== \TUTOR\Utils::class ) { return false; }
+	if ( ! is_object( $utils ) ) { return false; }
+	if ( get_class( $utils ) !== \TUTOR\Utils::class &&
+		( $utils !== cas_builder_editor_utils() || ! $utils->can_user_edit_course( get_current_user_id(), $course ) ) ) { return false; }
 	$hooks = array( 'save_post_courses' => 'save_course_meta' );
 	if ( wp_doing_ajax() ) {
 		$action = $_REQUEST['action'] ?? '';
@@ -468,7 +470,14 @@ function cas_builder_enable_editor( $course_id ) {
 		}
 		return $data;
 	}, PHP_INT_MAX );
-	$GLOBALS['tutor_utils_object'] = new class( $course_id ) extends \TUTOR\Utils {
+	$GLOBALS['tutor_utils_object'] = cas_builder_editor_utils( $course_id );
+}
+
+/** Keep the exact installed object for this request's vendor compatibility check. */
+function cas_builder_editor_utils( $course_id = null ) {
+	static $adapter;
+	if ( null === $course_id ) { return $adapter; }
+	$adapter = new class( $course_id ) extends \TUTOR\Utils {
 		private $course_id;
 		public function __construct( $course_id ) {
 			$this->course_id = (int) $course_id;
@@ -484,6 +493,7 @@ function cas_builder_enable_editor( $course_id ) {
 			return $this->can_user_edit_course( $user_id ?: get_current_user_id(), $course );
 		}
 	};
+	return $adapter;
 }
 
 /** Publish only for an authenticated, nonce-backed authorized course native save with the actual publish cap. */

@@ -67,7 +67,7 @@ function cas_elementor_blog_request_post_id( $user_id, $is_ajax ) {
  * The outer field selects the autosave document; Page Manager uses settings.post_status for the
  * actual transition. Save Draft on a published post uses native revision autosave, not unpublish.
  */
-function cas_elementor_blog_save_status_allowed( $post_id, $data ) {
+function cas_elementor_blog_save_status_allowed( $post_id, $data, $user_id ) {
 	$status = $data['status'] ?? null;
 	if ( ! isset( $data['settings'] ) || ! is_array( $data['settings'] ) || $status !== ( $data['settings']['post_status'] ?? null ) ) {
 		return false;
@@ -78,7 +78,7 @@ function cas_elementor_blog_save_status_allowed( $post_id, $data ) {
 		return false;
 	}
 	return 'autosave' === $status || $current === $status
-		|| ( 'draft' === $current && 'publish' === $status && current_user_can( 'publish_post', $post_id ) );
+		|| ( 'draft' === $current && 'publish' === $status && user_can( $user_id, 'publish_post', $post_id ) );
 }
 
 
@@ -87,7 +87,7 @@ function cas_elementor_blog_save_status_allowed( $post_id, $data ) {
  * authorised post (or absent, for user-scoped actions). Any unknown, malformed or mismatched entry
  * denies the whole batch.
  */
-function cas_elementor_blog_batch_allowed( $post_id ) {
+function cas_elementor_blog_batch_allowed( $post_id, $user_id ) {
 	$raw = $_REQUEST['actions'] ?? ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$requests = is_string( $raw ) ? json_decode( wp_unslash( $raw ), true ) : null;
 	if ( ! is_array( $requests ) || empty( $requests ) ) {
@@ -104,7 +104,7 @@ function cas_elementor_blog_batch_allowed( $post_id ) {
 		}
 		if ( 'save_builder' === $req['action'] ) {
 			// Validate against one starting status, not a state another save in the batch could change.
-			if ( $saw_save || ! cas_elementor_blog_save_status_allowed( $post_id, $data ) ) {
+			if ( $saw_save || ! cas_elementor_blog_save_status_allowed( $post_id, $data, $user_id ) ) {
 				return false;
 			}
 			$saw_save = true;
@@ -136,8 +136,8 @@ function cas_elementor_blog_batch_allowed( $post_id ) {
  * Decides whether the cas_content Elementor closure should be lifted for this request.
  * Only ever called for non-REST requests (the guard rejects REST before calling this).
  */
-function cas_elementor_blog_allows_request() {
-	$user_id = get_current_user_id();
+function cas_elementor_blog_allows_request( $user_id = null ) {
+	$user_id = $user_id ?? get_current_user_id();
 	if ( ! $user_id || ! cas_content_is_owner( $user_id ) ) {
 		return false;
 	}
@@ -147,7 +147,7 @@ function cas_elementor_blog_allows_request() {
 	}
 	if ( 'elementor_ajax' === $action ) {
 		$post_id = cas_elementor_blog_request_post_id( $user_id, true );
-		return $post_id > 0 && cas_elementor_blog_batch_allowed( $post_id );
+		return $post_id > 0 && cas_elementor_blog_batch_allowed( $post_id, $user_id );
 	}
 	return false;
 }

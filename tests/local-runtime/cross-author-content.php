@@ -10,6 +10,12 @@ function editorial_check( $ok, $message ) {
 	if ( ! $ok ) { throw new RuntimeException( $message ); }
 }
 editorial_check( in_array( wp_parse_url( home_url(), PHP_URL_HOST ), array( 'localhost', '127.0.0.1' ), true ), 'Loopback fixture required' );
+// Pinned to the December 3 read-only Hostinger inventory. Stop before creating fixtures.
+$theme = wp_get_theme();
+editorial_check( '7.1.5' === get_bloginfo( 'version' ) && '4.1.3' === TUTOR_VERSION && '4.1.3' === TUTOR_PRO_VERSION
+	&& '4.3.5' === ELEMENTOR_VERSION && '4.3.2' === ELEMENTOR_PRO_VERSION
+	&& 'hello-elementor-child' === $theme->get_stylesheet() && '1.0.0' === $theme->get( 'Version' )
+	&& 'hello-elementor' === $theme->get_template() && '3.4.9' === $theme->parent()->get( 'Version' ), 'Editorial acceptance requires the production-matched runtime' );
 $owner = username_exists( 'cas_owner' );
 editorial_check( $owner && cas_content_is_owner( $owner ), 'Expected the real restricted owner entitlement' );
 $admin = get_users( array( 'role' => 'administrator', 'number' => 1 ) )[0]->ID;
@@ -71,6 +77,39 @@ foreach ( array_merge( CAS_CONTENT_POST_TYPES, array( 'page' ) ) as $type ) {
 	echo "PASS $type draft/published, two authors, native save/publish/trash/restore and three negative actors\n";
 }
 
+$layout = '<!-- wp:heading --><h2 class="wp-block-heading">Paper</h2><!-- /wp:heading -->';
+$page = editorial_record( 'page', $admin, 'draft', 0, $layout );
+$own_page = editorial_record( 'page', $owner );
+$article = editorial_record( 'post', $admin );
+$editor = editorial_user( 'editor' );
+$user_list = array( 'name' => 'post_author', 'echo' => false, 'capability' => array( get_post_type_object( 'page' )->cap->edit_posts ) );
+wp_set_current_user( $editor );
+$html = wp_dropdown_users( $user_list );
+editorial_check( str_contains( $html, "value='$editor'" ) && $html === wp_dropdown_users( array_merge( $user_list, array( 'capability' => array( 'edit_pages' ) ) ) ), 'Native Page author choices lost' );
+$request_before = $_REQUEST;
+$_REQUEST = array( 'action' => 'elementor', 'post' => $article );
+foreach ( array( $owner, $staff ) as $session ) {
+	wp_set_current_user( $session );
+	editorial_check( user_can( $owner, 'edit_post', $page ) && ! user_can( $staff, 'edit_post', $page ), 'Actor leaked into Page object capability' );
+	editorial_check( user_can( $owner, 'edit_posts' ) && ! user_can( $staff, 'edit_posts' ), 'Actor leaked into the Elementor request capability' );
+	editorial_check( user_can( $owner, $user_list['capability'][0] ) && ! user_can( $staff, $user_list['capability'][0] ), 'Actor leaked into Page list capability' );
+}
+$_REQUEST = $request_before;
+wp_set_current_user( $owner );
+editorial_check( '' === wp_dropdown_users( $user_list ), 'Owner received Page author picker' );
+editorial_check( false === apply_filters( 'pre_delete_post', null, get_post( $own_page ), true ), 'Owner-authored Page must also be Trash-only' );
+editorial_check( ! isset( apply_filters( 'bulk_actions-edit-page', array( 'delete' => 'Delete' ) )['delete'] ), 'Page bulk permanent deletion is shown' );
+$old_page = get_post( $page );
+editorial_check( ! cas_content_page_layout_error( $old_page, str_replace( 'Paper', 'Canvas', $layout ), 0, 0 ), 'Copy change denied' );
+editorial_check( is_wp_error( cas_content_page_layout_error( $old_page, $layout . $layout, 0, 0 ) ), 'Added section accepted' );
+editorial_check( is_wp_error( cas_content_page_layout_error( $old_page, $layout, $own_page, 0 ) ), 'Hierarchy change accepted' );
+editorial_check( is_wp_error( cas_content_page_layout_error( $old_page, str_replace( 'wp-block-heading', 'other-layout', $layout ), 0, 0 ) ), 'Layout attribute change accepted' );
+$request = new WP_REST_Request( 'POST', '/wp/v2/pages/' . $page );
+$request->set_param( 'content', $layout . $layout );
+$response = rest_do_request( $request );
+editorial_check( 403 === $response->get_status() && $layout === get_post( $page )->post_content, 'Native Page update failed to protect section order' );
+echo "PASS mixed-session Page permissions, editor author picker, owner Trash controls and structure checks\n";
+
 $course = editorial_record( 'courses', $admin );
 $topic  = editorial_record( 'topics', $admin, 'publish', $course );
 $lesson = editorial_record( 'lesson', $student, 'publish', $topic );
@@ -80,9 +119,18 @@ $file = wp_insert_attachment( array( 'post_title' => $run, 'post_author' => $adm
 $cover  = editorial_record( 'attachment', $admin, 'inherit' );
 update_post_meta( $lesson, '_thumbnail_id', $cover );
 update_post_meta( $lesson, '_tutor_attachments', array( $file ) );
+update_post_meta( $course, '_tutor_attachments', array( $file ) );
 editorial_check( cas_private_is( $file ), 'Fixture PDF was not moved into private storage' );
+$lesson_details = \Tutor\Models\LessonModel::get_lesson_details( $lesson );
+editorial_check( (int) $lesson_details['attachments'][0]->id === $file, 'Eligible lesson file missing' );
 $film = CAS_Bunny_Uploader::insert( 'catalog', $course, $lesson, array( 'target' => 'lesson', 'state' => 'ready', 'video_id' => wp_generate_uuid4() ) );
 wp_set_current_user( $owner );
+$lesson_details = \Tutor\Models\LessonModel::get_lesson_details( $lesson );
+editorial_check( array() === $lesson_details['attachments'], 'Foreign lesson details disclose private material' );
+if ( tutor_utils()->is_addon_enabled( 'tutor-course-attachments' ) ) {
+	$course_details = apply_filters( 'tutor_course_details_response', array( 'ID' => $course ) );
+	editorial_check( array() === $course_details['course_attachments'], 'Foreign course details disclose private material' );
+}
 $library = CAS_Bunny_Uploader::api( 'library', array( 'course' => $course, 'id' => '', 'target' => 'lesson' ) );
 editorial_check( in_array( $film['id'], array_column( $library, 'id' ), true ), 'Approved film absent from foreign course picker' );
 $highlights = CAS_Bunny_Uploader::api( 'library', array( 'course' => $course, 'id' => '', 'target' => 'course' ) );
@@ -94,7 +142,7 @@ foreach ( array( $lesson, $course ) as $id ) {
 	editorial_check( current_user_can( 'delete_post', $id ) && wp_trash_post( $id ) && 'trash' === get_post_status( $id ), 'Curriculum trash' );
 	editorial_check( current_user_can( 'delete_post', $id ) && wp_untrash_post( $id ) && 'draft' === get_post_status( $id ), 'Curriculum restore' );
 }
-editorial_check( (int) get_post_meta( $lesson, '_thumbnail_id', true ) === $cover && array( $file ) === get_post_meta( $lesson, '_tutor_attachments', true ), 'Restore lost media' );
+editorial_check( (int) get_post_meta( $lesson, '_thumbnail_id', true ) === $cover && array( $file ) === get_post_meta( $lesson, '_tutor_attachments', true ) && array( $file ) === get_post_meta( $course, '_tutor_attachments', true ), 'Restore lost media' );
 // Exercise the historical order-item guard without creating a payable order.
 $wpdb->query( 'START TRANSACTION' );
 try {

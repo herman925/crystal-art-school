@@ -78,7 +78,7 @@ function get_userdata( $id ) { return $GLOBALS['users'][$id] ?? false; }
 function get_post( $id ) { return $GLOBALS['posts'][$id] ?? null; }
 function get_post_status( $id ) { return get_post( $id )->post_status ?? false; }
 function user_can( $id, $cap, $post_id ) {
-    return 'edit_post' === $cap && get_post( $post_id )->post_author === $id;
+    return ( 'edit_post' === $cap && get_post( $post_id )->post_author === $id ) || ( 'publish_post' === $cap && $GLOBALS['publish'] && $post_id === 5 );
 }
 function current_user_can( $cap, $id ) {
     if ( 'edit_post' === $cap ) {

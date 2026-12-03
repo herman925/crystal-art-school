@@ -44,20 +44,24 @@ class BuilderSortRuntime(unittest.TestCase):
         actual = cls.php(cls.admin, "return hash_file('sha256',get_stylesheet_directory().'/inc/cas-content-builder.php');")
         if actual != cls.fx["module_sha256"]:
             raise RuntimeError("Loaded source differs from fixture source")
-        cls.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), NoRedirect)
-        cls.op.open(cls.base + "/wp-login.php", timeout=30).read()
-        fields = {"log": "w1sortowner", "pwd": cls.fx["users"]["w1sortowner"]["password"], "testcookie": "1", "redirect_to": cls.base + "/wp-admin/"}
+        cls.op, cls.nonce = cls.login_as("w1sortowner")
+
+    @classmethod
+    def login_as(cls, login):
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), NoRedirect)
+        op.open(cls.base + "/wp-login.php", timeout=30).read()
+        fields = {"log": login, "pwd": cls.fx["users"][login]["password"], "testcookie": "1", "redirect_to": cls.base + "/wp-admin/"}
         try:
-            cls.op.open(urllib.request.Request(cls.base + "/wp-login.php", data=urllib.parse.urlencode(fields).encode()), timeout=30).read()
+            op.open(urllib.request.Request(cls.base + "/wp-login.php", data=urllib.parse.urlencode(fields).encode()), timeout=30).read()
         except urllib.error.HTTPError as error:
             if error.code != 302:
                 raise
-        hub = cls.op.open(cls.base + "/wp-admin/admin.php?page=cas-content-hub", timeout=30).read().decode()
+        hub = op.open(cls.base + "/wp-admin/admin.php?page=cas-content-hub", timeout=30).read().decode()
         form = re.search(r'<form id="cas-builder-add-course".*?</form>', hub, re.S)
         nonce = re.search(r'name="' + re.escape(cls.fx["nonce_field"]) + r'" value="([^"]+)"', form.group(0) if form else "")
         if not nonce:
             raise RuntimeError("No real session-bound Tutor nonce in the hub form")
-        cls.nonce = nonce.group(1)
+        return op, nonce.group(1)
 
     @classmethod
     def php(cls, uid, body):
@@ -237,6 +241,16 @@ class BuilderSortRuntime(unittest.TestCase):
         self.assertEqual([int(i) for i in ids], [self.fx["lessons"]["a1"]])
 
     def test_real_last_draft_move_allows_an_explicit_empty_source_topic_on_both_entrypoints(self):
+        self.check_last_draft_move()
+
+    def test_restricted_owner_moves_foreign_draft_on_both_entrypoints(self):
+        if "cas_owner" not in self.fx["users"]:
+            self.skipTest("Supply the dedicated restricted owner in the private sort fixture")
+        self.assertNotEqual(self.owner, self.fx["users"]["cas_owner"]["id"])
+        self.op, self.nonce = self.login_as("cas_owner")
+        self.check_last_draft_move()
+
+    def check_last_draft_move(self):
         for action in (None, self.fx["courses"]["own"]):
             self.setUp()
             matrix = self.matrix(indexed=True)

@@ -282,7 +282,9 @@ function cas_private_guard_metadata( $check, $post_id, $key, $value ) {
 		// Tutor resubmits (or clears) materials on ordinary content saves. A content
 		// edit on another author's course must preserve its protected list and binding.
 		if ( $course && (int) $course->post_author !== get_current_user_id() && cas_content_is_owner( get_current_user_id() ) ) {
-			if ( $deleting || cas_private_reference_ids( $value ) === cas_private_reference_ids( get_post_meta( $post_id, $key, true ) ) ) {
+			$visible = $deleting ? array() : cas_private_reference_ids( $value );
+			$assigned = cas_private_reference_ids( get_post_meta( $post_id, $key, true ) );
+			if ( $deleting || ( is_array( $visible ) && ! array_diff( $visible, $assigned ?: array() ) ) ) {
 				return false;
 			}
 			wp_die( 'Private file assignments on this course require its author or administrator.', '', array( 'response' => 403 ) );
@@ -636,6 +638,24 @@ function cas_private_tutor_attachment_data( $data ) {
 	return $data;
 }
 add_filter( 'tutor/posts/attachments', 'cas_private_tutor_attachment_data' );
+
+/** Tutor embeds exercise-file metadata in its native editor responses. Use the
+ * download decision for the current actor before sending any protected file detail.
+ */
+function cas_private_editor_attachments( $data ) {
+	if ( ! cas_private_is_content_user() ) { return $data; }
+	foreach ( array( 'attachments', 'course_attachments' ) as $key ) {
+		if ( ! isset( $data[ $key ] ) || ! is_array( $data[ $key ] ) ) { continue; }
+		$data[ $key ] = array_values( array_filter( $data[ $key ], static function ( $item ) {
+			$item = (array) $item;
+			$id = (int) ( $item['id'] ?? 0 );
+			return $id > 0 && ( ! cas_private_is( $id ) || cas_private_can_download( $id ) );
+		} ) );
+	}
+	return $data;
+}
+add_filter( 'tutor_course_details_response', 'cas_private_editor_attachments', PHP_INT_MAX );
+add_filter( 'tutor_lesson_details_response', 'cas_private_editor_attachments', PHP_INT_MAX );
 
 /* No srcset: it would list the public uploads addresses of the sizes. The plain src above is used. */
 add_filter(
