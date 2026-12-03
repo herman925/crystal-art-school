@@ -1,0 +1,13 @@
+name: Course Builder guardrails
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  course-builder:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: tests/local-runtime/check-course-builder

@@ -36,10 +36,14 @@ add_filter( 'tutor_localize_data', function ( $data ) {
 	if ( current_user_can( 'manage_cas_content' ) ) {
 		if ( ! is_array( $data['visibility_control'] ?? null ) ) { $data['visibility_control'] = array(); }
 		if ( ! is_array( $data['visibility_control']['course_builder'] ?? null ) ) { $data['visibility_control']['course_builder'] = array(); }
-		foreach ( array( 'admin', 'instructor' ) as $role ) { $data['visibility_control']['course_builder'][ 'basics_tags_' . $role ] = 'off'; }
-		if ( function_exists( 'cas_content_is_user' ) && cas_content_is_user( get_current_user_id() ) ) {
-			foreach ( array( 'admin', 'instructor' ) as $role ) {
-				foreach ( array( 'general', 'content_drip', 'enrollment' ) as $option ) { $data['visibility_control']['course_builder'][ 'basics_options_' . $option . '_' . $role ] = 'off'; }
+		$limited = function_exists( 'cas_content_is_user' ) && cas_content_is_user( get_current_user_id() );
+		foreach ( array( 'admin', 'instructor' ) as $role ) {
+			foreach ( array( 'basics_tags', 'basics_options_content_drip', 'basics_options_enrollment', 'additional_attachments' ) as $key ) {
+				$data['visibility_control']['course_builder'][ $key . '_' . $role ] = 'off';
+			}
+			// Q&A is the only remaining General field once Difficulty is in the sidebar.
+			if ( $limited || 'on' !== ( $data['settings']['enable_q_and_a_on_course'] ?? '' ) ) {
+				$data['visibility_control']['course_builder'][ 'basics_options_general_' . $role ] = 'off';
 			}
 		}
 	}
@@ -54,13 +58,40 @@ add_filter( 'tutor_admin_menu', function ( $menu ) {
 	return $menu;
 } );
 
-/** Hidden Tags must survive native course saves, including omitted client fields. */
-function cas_course_preserve_hidden_tags() {
+/** Tutor serializes hidden fields too. Only the server knows their current saved values. */
+function cas_course_preserve_hidden_builder_fields() {
 	if ( ! current_user_can( 'manage_cas_content' ) || ! function_exists( 'cas_builder_nonce_valid' ) || ! cas_builder_nonce_valid() ) { return; }
 	$raw = $_POST['course_id'] ?? '';
 	$id = is_scalar( $raw ) && ctype_digit( (string) $raw ) ? (int) $raw : 0;
 	$post = $id ? get_post( $id ) : null;
 	if ( ! $post || 'courses' !== $post->post_type || ! current_user_can( 'edit_post', $id ) ) { return; }
+	// Pro deletes attachments when the edit marker is set and the list is empty.
+	unset( $_POST['_tutor_attachments_main_edit'], $_POST['tutor_attachments'], $_REQUEST['_tutor_attachments_main_edit'], $_REQUEST['tutor_attachments'] );
+
+	// Both native save handlers write this flag. Let Tutor initialize an unset course to "no".
+	unset( $_POST['is_public_course'], $_POST['_tutor_is_public_course'] );
+	add_filter( 'update_post_metadata', static function ( $check, $post_id, $key ) use ( $id ) {
+		if ( $id === (int) $post_id && '_tutor_is_public_course' === $key && metadata_exists( 'post', $id, $key ) ) {
+			return true;
+		}
+		return $check;
+	}, 10, 3 );
+
+	// Tutor merges missing settings but coerces submitted numeric strings to integers.
+	$hidden = array_flip( array( 'enable_content_drip', 'content_drip_type', 'maximum_students', 'enrollment_expiry', 'course_enrollment_period', 'enrollment_starts_at', 'enrollment_ends_at', 'pause_enrollment' ) );
+	$_POST['course_settings'] = array_diff_key( (array) ( $_POST['course_settings'] ?? array() ), $hidden );
+	if ( 'future' === ( $_POST['post_status'] ?? '' ) ) {
+		// Native schedule validation needs the actual enrollment window before save_post.
+		$saved = (array) get_post_meta( $id, '_tutor_course_settings', true );
+		$_POST['course_settings']['course_enrollment_period'] = $saved['course_enrollment_period'] ?? 'no';
+		$_POST['course_settings']['enrollment_starts_at'] = $saved['enrollment_starts_at'] ?? '';
+		add_action( 'tutor_save_course', static function ( $course_id ) use ( $id ) {
+			if ( $id === (int) $course_id ) {
+				unset( $_POST['_tutor_course_settings']['course_enrollment_period'], $_POST['_tutor_course_settings']['enrollment_starts_at'] );
+			}
+		}, 1 );
+	}
+
 	$tags = wp_get_post_terms( $id, 'course-tag', array( 'fields' => 'ids' ) );
 	if ( is_wp_error( $tags ) ) { wp_send_json( array( 'status_code' => 503, 'message' => 'Course labels could not be checked. Please try again.' ), 503 ); }
 	if ( $tags ) {
@@ -71,7 +102,7 @@ function cas_course_preserve_hidden_tags() {
 		unset( $_POST['course_tags'], $_REQUEST['course_tags'] );
 	}
 }
-add_action( 'wp_ajax_tutor_update_course', 'cas_course_preserve_hidden_tags', 3 );
+add_action( 'wp_ajax_tutor_update_course', 'cas_course_preserve_hidden_builder_fields', 3 );
 
 add_action( 'tutor_after_course_builder_load', function () {
 	if ( ! current_user_can( 'manage_cas_content' ) ) { return; }

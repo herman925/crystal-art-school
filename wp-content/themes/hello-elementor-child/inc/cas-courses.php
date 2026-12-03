@@ -18,40 +18,10 @@
 
 defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/cas-course-medium.php';
+require_once __DIR__ . '/cas-course-duration.php';
 
-/**
- * Human runtime from the lesson films, rounded like the prototype.
- */
 function cas_course_runtime( $course_id ) {
-	$seconds = cas_course_total_seconds( $course_id );
-
-	if ( ! $seconds ) {
-		return '';
-	}
-
-	$minutes = (int) round( $seconds / 60 );
-	$h = intdiv( $minutes, 60 );
-	$m = $minutes % 60;
-
-	if ( $h && $m ) {
-		return $h . 'h ' . $m . 'm';
-	}
-
-	if ( $h ) {
-		return $h . 'h';
-	}
-
-	return $m ? $m . 'm' : '';
-}
-
-/**
- * Total runtime in seconds.
- *
- * Tutor's saved course duration can omit seconds. The visible lesson rows carry
- * the actual film runtimes, so the course fact and duration filter use their sum.
- */
-function cas_course_total_seconds( $course_id ) {
-	return array_sum( array_column( cas_lesson_outline( $course_id )['items'], 'seconds' ) );
+	return cas_compact_video_duration( cas_course_total_seconds( $course_id ) );
 }
 
 /**

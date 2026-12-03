@@ -1,0 +1,16 @@
+{
+  "wordpress": "7.1.5",
+  "tutor": "4.1.3",
+  "tutor-pro": "4.1.3",
+  "order_ids": "after",
+  "sha256": {
+    "tutor/classes/Lesson.php": "f66afd2ad2898a13e161ecb1bdb12a2585ac1999027097f15761d0146bc1c606",
+    "tutor/assets/js/tutor-course-builder.js": "8c8aa545c0c65848cd3b9743307952efafdaa050f14ac736ad1ba2bb99e4fbe0",
+    "tutor/assets/js/lazy-chunks/tutor-course-builder-curriculum.js": "b6dc9418ca5d3cadd50be52ef508887276788fab2bcc7a0276723a82b12fddf4",
+    "tutor/assets/js/lazy-chunks/tutor-course-builder-additional.js": "393ccd8a1e7ee70a081eedb563aa959117bb0ef0a01f9cbf7b30e674cc0c39f7",
+    "tutor/includes/tutor-template-functions.php": "fe1d998e1e88e152835738e700c92cfd6ccb3a8d1918b4a786b4cca30c33ec9f",
+    "tutor/restapi/REST_Course.php": "e80e23dc072842b06816df11fe3abd52b4134ed9f1769c7f45d2ccfe87bf92a0",
+    "tutor/templates/ecommerce/cart.php": "085344733d7d4600cb5c0d0de89af8a731adb737f850fab9de372ee09f2a8eb2",
+    "tutor-pro/classes/VisibilityFieldControl.php": "6acd70abe2bc785de2b9f1e4b2755f8d964286bb2b7a3e8d6faf7120137ed67a"
+  }
+}

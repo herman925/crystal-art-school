@@ -20,7 +20,7 @@ function get_post_field( $key, $id ) { return 'Lesson description'; }
 $allowed = true;
 $nonce = true;
 $writes = array();
-function current_user_can( $cap, $id ) { global $allowed; return $allowed && 117 !== $id; }
+function current_user_can( $cap, $id = null ) { global $allowed; return $allowed && 117 !== $id; }
 function wp_attachment_is_image( $id ) { return in_array( $id, array( 115, 116, 117, 118, 119 ), true ); }
 function get_post_status( $id ) { return 118 === $id ? 'trash' : 'inherit'; }
 function cas_private_is( $id ) { return 119 === $id; }
@@ -95,12 +95,84 @@ check( str_contains( cas_render_course_syllabus( array( 'items' => array( $items
 check( ! str_contains( cas_render_course_syllabus( array( 'items' => array( $items[0] ) ), true ), 'free preview' ), 'An enrolled visitor must see the normal unlocked syllabus.' );
 echo "PASS: lesson authoring guards, combined numbering, phase totals, detail disclosures, escaping and flat syllabuses\n";
 
-$fixture_outline = array( 'items' => array( array( 'seconds' => 9300 ), array( 'seconds' => 35 ) ) );
-function cas_lesson_outline( $id ) { global $fixture_outline; return $fixture_outline; }
+function get_posts( $args ) {
+	$topic = (object) array( 'ID' => 20, 'post_title' => 'Techniques', 'post_status' => 'publish' );
+	if ( 'topics' === $args['post_type'] ) { return array( $topic ); }
+	check( 'lesson' === $args['post_type'] && array( 20 ) === $args['post_parent__in'], 'Query lessons under this course topic.' );
+	$lessons = array();
+	foreach ( array( 201 => 'publish', 202 => 'publish', 203 => 'draft' ) as $id => $status ) {
+		if ( in_array( $status, (array) $args['post_status'], true ) ) {
+			$lessons[] = (object) array( 'ID' => $id, 'post_title' => 'Film ' . $id, 'post_status' => $status, 'post_parent' => 20 );
+		}
+	}
+	return $lessons;
+}
 require __DIR__ . '/../wp-content/themes/hello-elementor-child/inc/cas-courses.php';
-check( 9335 === cas_course_total_seconds( 34 ) && '2h 36m' === cas_course_runtime( 34 ), 'Course runtime must sum film seconds and round the displayed minutes.' );
-$fixture_outline = array( 'items' => array( array( 'seconds' => 3595 ) ) );
-check( '1h' === cas_course_runtime( 34 ), 'Rounded minutes must carry into hours.' );
-$fixture_outline = array( 'items' => array() );
-check( '' === cas_course_runtime( 34 ), 'A course with no timed films must not invent a duration.' );
-echo "PASS: runtime derives from actual films, rounds seconds, carries hours and handles empty courses\n";
+$film = array( 'source' => 'embedded', 'source_embedded' => '<iframe src="https://example.test/film"></iframe>' );
+$fixture_meta[201]['_video'] = $film + array( 'runtime' => array( 'hours' => 2, 'minutes' => 35 ) );
+$fixture_meta[202]['_video'] = $film + array( 'runtime' => array( 'seconds' => 35 ) );
+check( 9335 === cas_course_total_seconds( 34 ) && '2h 35m' === cas_course_runtime( 34 ), 'Each saved lesson record contributes its runtime, even with a shared film.' );
+$fixture_meta[201]['_video']['runtime'] = array( 'minutes' => 59, 'seconds' => 55 );
+unset( $fixture_meta[202]['_video'] );
+check( '59m' === cas_course_runtime( 34 ), 'Public labels must use the same whole minutes as the populated Tutor basket.' );
+$fixture_meta[201]['_video']['runtime'] = array( 'seconds' => 25 );
+check( '25s' === cas_course_runtime( 34 ), 'A known sub-minute duration must remain visible.' );
+$fixture_meta[34]['_course_duration'] = array( 'hours' => 9 );
+$fixture_meta[201]['_video'] = array( 'runtime' => array( 'hours' => 9 ) );
+check( 0 === cas_course_total_seconds( 34 ) && '' === cas_course_runtime( 34 ), 'Legacy course duration and orphaned runtime cannot supply missing films.' );
+function maybe_serialize( $data ) { return is_array( $data ) ? serialize( $data ) : $data; }
+$zero = array( 'hours' => 0, 'minutes' => 0, 'seconds' => 0 );
+$archived = array( '_course_duration' => array( serialize( array( 'hours' => 9 ) ) ), 'other_key' => array( 'preserved' ) );
+check( array( $zero ) === cas_course_duration_meta( null, 34, '_course_duration', false ), 'Tutor REST keeps its list of duration arrays, including a computed zero.' );
+$bulk = cas_course_duration_meta( $archived, 34, '', false );
+check( $zero === unserialize( $bulk['_course_duration'][0] ) && $bulk['other_key'] === $archived['other_key'], 'A bulk export can only see the computed value and keeps other metadata.' );
+check( true === cas_ignore_course_duration_write( null, 34, '_course_duration' ) && null === cas_ignore_course_duration_write( null, 34, '_video' ), 'Native writes ignore manual course duration and preserve independent video handling.' );
+echo "PASS: saved lesson runtimes alone determine duration, including empty courses\n";
+
+function absint( $value ) { return abs( (int) $value ); }
+function get_current_user_id() { return 2; }
+function cas_content_is_user( $id ) { return 2 === $id; }
+function cas_builder_owns_course( $id ) { return 34 === $id; }
+function get_post_status_object( $status ) { return (object) array( 'label' => ucfirst( $status ) ); }
+function check_ajax_referer( $action, $key ) { check( 'cas_course_video_times_34' === $action && 'nonce' === $key, 'Course-bound nonce.' ); }
+function wp_send_json_success( $html ) { $GLOBALS['step_two'] = $html; }
+
+$visibility = array();
+foreach ( $hooks['tutor_localize_data'] as $filter ) {
+	$visibility = $filter( $visibility );
+}
+foreach ( array( 'admin', 'instructor' ) as $role ) {
+	check( 'off' === $visibility['visibility_control']['course_builder'][ 'additional_total_course_duration_' . $role ], "Manual $role duration inputs must be hidden." );
+}
+
+$_POST = array( 'course_id' => 34 );
+$legacy = array( 'hours' => '9', 'minutes' => '13', 'seconds' => '19' );
+$archived['_course_duration'] = array( serialize( $legacy ) );
+$fixture_meta[34]['_course_duration'] = $legacy;
+$meta_read = $hooks['get_post_metadata'][0];
+foreach ( array( 1863, 0 ) as $seconds ) {
+	$fixture_meta[201]['_video'] = $film + array( 'runtime' => array( 'minutes' => 31, 'seconds' => 3 ) );
+	$fixture_meta[203]['_video'] = $film + array( 'runtime' => array( 'seconds' => 58 ) );
+	if ( 0 === $seconds ) { unset( $fixture_meta[201]['_video'], $fixture_meta[203]['_video'] ); }
+	$tuple = $seconds ? array( 'hours' => 0, 'minutes' => 31, 'seconds' => 3 ) : $zero;
+	// WP metadata filters see the incoming value only through the write API's fourth argument.
+	foreach ( array( 'add_post_metadata', 'update_post_metadata' ) as $name ) {
+		$check = null;
+		foreach ( $hooks[ $name ] ?? array() as $filter ) {
+			$check = $filter( $check, 34, '_course_duration', array( 'hours' => '888', 'minutes' => '0' ) );
+		}
+		check( true === $check, "$name must short-circuit the stale submission with success." );
+	}
+	check( array( $tuple ) === $meta_read( null, 34, '_course_duration', true ), 'WP unwraps the first element for the native basket/model single read.' );
+	check( array( $tuple ) === $meta_read( null, 34, '_course_duration', false ), 'REST receives a list of integer tuples.' );
+	check( array( '_course_duration' => array( serialize( $tuple ) ), 'other_key' => array( 'preserved' ) ) === $meta_read( $archived, 34, '', false ), 'Bulk export preserves serialized rows.' );
+	check( ( $seconds ? 'short' : '' ) === cas_course_duration_bucket( 34 ), 'Published Length must use only published lesson runtime.' );
+	check( ( $seconds ? '31m' : '' ) === cas_course_runtime( 34 ), 'Published compact label.' );
+	$hooks['wp_ajax_cas_course_video_times'][0]();
+	$builder_total = $seconds ? '0:32:01' : '0:00:00';
+	foreach ( array( 'Topic subtotal', 'Grand total' ) as $label ) {
+		check( str_contains( $step_two, "$label</th><td>$builder_total</td>" ), "Step 2 $label must include saved drafts." );
+	}
+	check( str_contains( $step_two, 'Film 203 (Draft)' ) && str_contains( $step_two, 'Unavailable' ) && ! str_contains( $step_two, '<input' ), 'Step 2 is a read-only report of saved lessons.' );
+}
+echo "PASS: Step 2, stale submission, legacy mismatch, published Length and native metadata shapes\n";

@@ -18,8 +18,9 @@ class BuilderSortCompatibilityUnit(unittest.TestCase):
         compatible = source.split("function cas_builder_sort_compatible", 1)[1].split("/** Only a fully checked", 1)[0]
         self.assertIn("'4.1.3' !== TUTOR_VERSION", compatible)
         self.assertIn("'4.1.3' !== ( $header['Version'] ?? '' )", compatible)
-        self.assertIn("ff2420312a655fda5c853d4e8fa5e270ec8fed835f369117b2adba7544855467", compatible)
-        self.assertIn("b5fbf74b3747b742f5f75abb3ce9043ca566670aead26fa5908087f4cacf4cf9", compatible)
+        pins = json.loads((ROOT / "tools/vendor-patches/tutor-4.1.3-native-order-ids.json").read_text())
+        for version in ("before", "after"):
+            self.assertIn(f"'{pins['classes/Course.php'][version]}' => '{pins['classes/Utils.php'][version]}'", compatible)
         validate = source.split("function cas_builder_validate_content_order", 1)[1].split("/** The same vendor saver", 1)[0]
         self.assertLess(validate.index("cas_builder_sort_compatible"), validate.index("->get_course_contents"))
         self.assertIn("$validator->invoke( new \\TUTOR\\Course( false )", validate)

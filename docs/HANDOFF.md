@@ -216,8 +216,7 @@ checkpoint is the pending update. No alternative credential or access route was 
 ---
 
 Written 2026-08-23; current-state update 2026-08-30. This is the "read this first" document for anyone picking the build up.
-`CLAUDE.md` in the project root is still the authoritative decision log; this file is the
-current-state snapshot that log does not give you.
+The [dated decision log](agents/decision-log.md) records the reasoning behind this build snapshot.
 
 ---
 
@@ -398,7 +397,7 @@ memory for the full picture.
   is literally `cas_owner`.
 - **REST API** is available: Application Password `claude-code-tooling` on `cas_dev`, in
   `.secrets/.env` as `WORDPRESS_APP_PASSWORD*`. Use it for media uploads; structural work
-  still needs `wp eval` over SSH. See the tooling entry in `CLAUDE.md`.
+  still needs `wp eval` over SSH. See the [WordPress REST tooling entry](agents/decision-log.md#the-rest-api-is-worth-using-for-content-only) and its [Tutor Pro follow-up](agents/decision-log.md#2026-08-23-later--tutor-lms-pro-has-its-own-rest-api-and-it-closes-the-topics-gap).
 - **Bunny**, **Namecheap**, **Elementor**, **Tutor** logins are all in the same `.env`.
 - **Rotated 2026-09-30** (see the incident log, section 5): both WordPress admin passwords, the app password, the Tutor API key, the Bunny library key and pull-zone key, the DB password and the WordPress salts. `.secrets/.env.bak-2026-09-30` and `.secrets/.env.bak-H-2026-09-30` hold the old values. Keys added to `.env` on 2026-09-30: `HOSTINGER_MAIL`, `HOSTINGER_MAILPASSWORD`, `STRIPE_TEST_*` (including `STRIPE_TEST_WEBHOOK_SECRET`), `PAYPAL_CLIENTID`, `PAYPAL_SECRET` (sandbox), and `CAS_PAYTEST_STUDENT_*` (temporary: remove at cleanup). `wp plugin update tutor-pro` prints the licence key in its output; never paste that output.
 
@@ -739,7 +738,7 @@ them does not cost a working link and an afternoon.
 - **The YouTube link is not fabricated.** `https://youtube.com/@crystallauart` resolves 200 to
   a channel titled "Crystalauart", and the prototype's `js/site-footer.js` annotates it
   "Supplied by the client 2026-08-08" — with a separate pending-placeholder branch for links
-  that genuinely are outstanding. The `CLAUDE.md` 2026-07-22 entry about invented handles
+  that genuinely are outstanding. The [2026-07-22 entry](agents/decision-log.md#2026-07-22--prototype-shipped-to-github-pages-course-split-real-assets-drive-video) about invented handles
   concerns `@crystalsartschool`, which is a different string. It is unconfirmed in writing by
   Crystal, which is a smaller and different thing to raise.
 - **The Customizer section titles render correctly.** "Home — Free videos card" and "Home —
@@ -818,7 +817,7 @@ proved, not suspected. Ordered by what a visitor sees.
 ## 6b. Session of 2026-08-28 — decisions, two new contracted gaps, and the execution order
 
 A design session settled every decision the parity tickets were blocked on. Full reasoning is in
-`CLAUDE.md`'s two entries for this date; this is the state it left behind.
+the [August 28 entries](agents/decision-log.md#2026-08-28--fellow-tier-moves-from-discord-to-tutor-qa--assignments), including the [evening tier removal](agents/decision-log.md#2026-08-28-evening--client-removes-the-membership-tiers-entirely-supersedes-the-entry-above).
 
 **The count moved 63 → 65.** A spec audit found two things the parity audit had missed, both
 **contracted rather than nice-to-have**:
@@ -1008,7 +1007,7 @@ docs-site/                             the client site guide (docs.crystalau.com
 docs/EDITABILITY-REGISTER.md           281 rows: 192 OK, 41 DEFECT, 48 UNDECIDED, the defect list, decision briefs
 docs/editability-register.tsv          the same register, machine-readable
 docs/                                  this file, plus the 2026-07-22 decision and spec docs
-CLAUDE.md                              the decision log — read it before changing scope
+docs/agents/decision-log.md            the decision log — read it before changing scope
 ```
 
 **Pull before you read the theme locally.** Local `main` is often behind `origin/main`, where
@@ -1038,7 +1037,6 @@ The four questions live in post type `cas_overview_qa` (menu position 25, order 
 Attributes); four seeded posts (IDs 238-241) carry her copy. The overview renders even while
 the four courses are now published by the owner (confirmed 2026-10-20), and course 269 is private; (Corrected 2026-10-20 (owner confirmed publication); previous wording: "no course is published;") the lifetime-access sentence is withheld per §7.4.
 
-A note on the prototype: it is the newer, authoritative source. `CLAUDE.md`'s May 2026
-entries record a scope argument about layered heroes and parallax that the project moved on
+A note on the prototype: it is the newer, authoritative source. The [May 2026 entries](agents/decision-log.md#agreed-references-baseline) record a scope argument about layered heroes and parallax that the project moved on
 from — the agreed hero is a three-slide carousel. Check the prototype's markup before
 reasoning from that log.

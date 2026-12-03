@@ -41,9 +41,9 @@ Posts are authored in the block editor; post *templates* are not editable.
   for a bright image as well as a dark one, and the CMS field needs a note next to
   it saying so. An editable image with a scrim tuned only for the current photo is
   an unfinished implementation.
-- The layered hero on the front page is not covered by any of this. It is not
-  client-editable, and the reasons are commercial rather than technical; see the
-  project decision log.
+- The original layered-hero exception belongs to the May scope discussions. The
+  [August 22 correction](../agents/decision-log.md#2026-08-22-correction--the-hero-lock-entry-above-rests-on-a-superseded-premise)
+  confirms the agreed three-slide carousel has editable text and images.
 
 ## References
 

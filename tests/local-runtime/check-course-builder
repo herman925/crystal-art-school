@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+if (( $# > 1 )); then echo "Usage: $0 [fast|integration]" >&2; exit 2; fi
+case "${1:-fast}" in
+  fast)
+    php tests/test_course_builder_photos.php
+    node --check wp-content/themes/hello-elementor-child/js/cas-course-duration.js
+    python3 -B tests/local-runtime/test_preflight.py
+    python3 tests/test_builder_sort_compat_unit.py
+    ;;
+  integration)
+    container=${CAS_REVIEW_CONTAINER:?Set CAS_REVIEW_CONTAINER to the running isolated duration WordPress container}
+    python3 tests/local-runtime/preflight.py --baseline tests/local-runtime/duration-ca87a4b.json \
+      --root /var/www/html --container "$container"
+    theme=wp-content/themes/hello-elementor-child
+    (cd "$theme" && sha256sum inc/{cas-course-duration,cas-content-builder,cas-courses,cas-lesson}.php \
+      js/cas-course-duration.js css/cas-builder-layout.css tutor/ecommerce/cart.php) |
+      docker exec -i -u www-data -w "/var/www/html/$theme" "$container" sha256sum -c -
+    docker exec -i -u www-data "$container" php < tests/local-runtime/duration-integration.php
+    ;;
+  *)
+    echo "Usage: $0 [fast|integration]" >&2
+    exit 2
+    ;;
+esac
