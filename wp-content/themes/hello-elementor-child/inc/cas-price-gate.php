@@ -261,7 +261,7 @@ add_filter( 'delete_post_metadata', 'cas_price_coordinate_native_meta', 1, 3 );
 /** Initialisation is allowed only for a fresh, native-created own draft tracked by the builder adapter. */
 add_action( 'tutor_draft_course_created', function ( $id ) {
 	if ( ! function_exists( 'cas_builder_fresh_course' ) || ! cas_builder_fresh_course( $id )
-		|| ! cas_builder_owns_course( $id, true ) || ! cas_builder_nonce_valid()
+		|| ! cas_builder_owns_course( $id ) || ! cas_builder_nonce_valid()
 		|| 'tutor_create_new_draft_course' !== ( $_POST['action'] ?? '' )
 		|| ! in_array( get_post_status( $id ), array( 'draft', 'auto-draft' ), true )
 		|| metadata_exists( 'post', $id, CAS_PRICE_PENDING_META )

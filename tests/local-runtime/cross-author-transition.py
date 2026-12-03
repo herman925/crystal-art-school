@@ -67,6 +67,13 @@ def main():
     try:
         subprocess.run(docker + ["sh", "-c", COPY_FIXTURE, "copy-overlay", root], check=True)
         stage({**candidate, "check.php": (HERE / "cross-author-transition.php").read_bytes()})
+        builder = THEME + "inc/cas-content-builder.php"
+        for scope, files in (("own", baseline), ("shared", candidate)):
+            stage({builder: files[builder]})
+            result = json.loads(subprocess.check_output(php + ["first-price", scope]))
+            if result.get("status_code") != 201:
+                raise RuntimeError(f"Native draft creation failed ({scope}): {result}")
+            print(f"PASS first price ({scope} builder): foreign type/marker preserved; native own draft paid/pending", flush=True)
         subprocess.run(php + ["seed"], check=True)
         previous = set(ORDER)
         all_new = set(ORDER)

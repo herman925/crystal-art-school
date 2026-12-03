@@ -29,6 +29,46 @@ $student = (int) username_exists( 'demo_student' );
 $staff = (int) username_exists( 'other_staff' );
 $admin = (int) get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) )[0];
 transition_check( $owner && $student && $staff && $admin, 'Expected synthetic fixture actors' );
+if ( 'first-price' === $argv[1] ) {
+	// Insert as the other restricted creator so WordPress records freshness in this request.
+	wp_set_current_user( $staff );
+	$foreign = wp_insert_post( array( 'post_type' => 'courses', 'post_status' => 'draft', 'post_title' => 'First price ' . wp_generate_uuid4() ), true );
+	transition_check( ! is_wp_error( $foreign ) && cas_builder_fresh_course( $foreign ), 'Foreign creator draft must be fresh' );
+	wp_set_current_user( $admin );
+	update_post_meta( $foreign, '_tutor_course_price_type', 'free' );
+	wp_set_current_user( $owner );
+	$_SERVER['REQUEST_METHOD'] = 'POST';
+	$_POST = array( 'action' => 'tutor_create_new_draft_course', tutor()->nonce => wp_create_nonce( tutor()->nonce_action ) );
+	$_REQUEST = $_POST;
+	transition_check( 'free' === get_post_meta( $foreign, '_tutor_course_price_type', true )
+		&& cas_builder_nonce_valid() && ! cas_builder_owns_course( $foreign )
+		&& ( 'shared' === $argv[2] ) === current_user_can( 'edit_post', $foreign ), 'Foreign draft edit scope' );
+	foreach ( array( CAS_PRICE_PENDING_META, 'tutor_course_price', 'tutor_course_sale_price' ) as $key ) {
+		transition_check( ! metadata_exists( 'post', $foreign, $key ), 'Foreign draft must begin without a marker or amounts' );
+	}
+	do_action( 'tutor_draft_course_created', $foreign );
+	transition_check( 'free' === get_post_meta( $foreign, '_tutor_course_price_type', true )
+		&& ! metadata_exists( 'post', $foreign, CAS_PRICE_PENDING_META )
+		&& $staff === (int) get_post_field( 'post_author', $foreign ), 'Foreign draft initialization changed its type, marker or author' );
+	// An already pending draft keeps the creator's exact marker as well.
+	wp_set_current_user( $admin );
+	$pending = wp_generate_uuid4();
+	update_post_meta( $foreign, '_tutor_course_price_type', 'paid' );
+	add_post_meta( $foreign, CAS_PRICE_PENDING_META, $pending, true );
+	wp_set_current_user( $owner );
+	do_action( 'tutor_draft_course_created', $foreign );
+	transition_check( 'paid' === get_post_meta( $foreign, '_tutor_course_price_type', true )
+		&& array( $pending ) === get_post_meta( $foreign, CAS_PRICE_PENDING_META ), 'Foreign pending draft changed' );
+
+	// Tutor inserts the owner's draft and emits the creation hook before its 201 response.
+	add_action( 'tutor_draft_course_created', static function ( $id ) use ( $owner ) {
+		transition_check( $owner === (int) get_post_field( 'post_author', $id ) && 'draft' === get_post_status( $id )
+			&& cas_builder_fresh_course( $id ) && 'paid' === get_post_meta( $id, '_tutor_course_price_type', true )
+			&& wp_is_uuid( get_post_meta( $id, CAS_PRICE_PENDING_META, true ), 4 ), 'Native own draft did not initialize first pricing' );
+	}, 20 );
+	do_action( 'wp_ajax_tutor_create_new_draft_course' );
+	throw new RuntimeException( 'Missing native Tutor creation response' );
+}
 if ( 'seed' === $argv[1] ) {
 	wp_set_current_user( $admin );
 	$add = static function ( $type, $author, $parent = 0, $status = 'publish' ) {
