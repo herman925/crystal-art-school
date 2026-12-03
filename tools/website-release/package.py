@@ -133,6 +133,19 @@ def unique_keys(pairs):
     return result
 
 
+def install_tier(path):
+    if path in (THEME + "functions.php", ROOTS[1] + "cas-bunny-uploader.php") or path.startswith(ROOTS[2]):
+        return 2
+    return int(path.endswith(".php") and path != FORM)
+
+
+def operator_plan(manifest, package_hash):
+    paths = sorted(manifest["files"], key=lambda p: (install_tier(p), p))
+    return dict(approval="", site=None, candidate=manifest["candidate"], artifact_sha256=package_hash,
+                changes=[dict(path=p, old=manifest["files"][p]["old"], new=manifest["files"][p]["new"])
+                         for p in paths if manifest["files"][p]["action"] != "keep"])
+
+
 def archive(manifest, payload, temp):
     members = {"manifest.json": (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()}
     for path, data in payload.items():
@@ -162,10 +175,13 @@ def main():
     parser.add_argument("--policy-commit", required=True)
     parser.add_argument("--template", type=Path, required=True)
     parser.add_argument("--package", type=Path, required=True)
+    parser.add_argument("--plan-template", type=Path, help="write an ordered plan after verifying a main artifact")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--reference-only", action="store_true")
     mode.add_argument("--observations", type=Path, help="JSON output of observe.py")
     args = parser.parse_args()
+    if args.plan_template and (args.action != "verify" or args.commit != args.policy_commit):
+        parser.error("an operator plan requires verify and the same candidate and policy commit")
     with TemporaryDirectory() as folder:
         temp = Path(folder)
         policy_sha = commit(args.policy_commit)
@@ -185,6 +201,12 @@ def main():
                 os.link(output.name, args.package)
         else:
             require(args.package.read_bytes() == data, "package differs from verified reconstruction")
+            if args.plan_template:
+                for name in ("install.py", "observe.py", "raw-paths.txt", "policy.json"):
+                    require(Path(HERE, name).read_bytes() == blob(f"{policy_sha}:{HERE}{name}"),
+                            f"operator input differs from the verified commit: {name}")
+                with args.plan_template.open("x") as draft:
+                    draft.write(json.dumps(operator_plan(manifest, digest(data)), indent=2) + "\n")
     changes = {p: r for p, r in manifest["files"].items() if r["action"] != "keep"}
     print(json.dumps(dict(candidate=args.commit, policy=args.policy_commit,
                           comparison="supplied observations" if args.observations else "reference only",

@@ -1,0 +1,420 @@
+"""Host-side consumer of an independently verified website artifact (Linux)."""
+import argparse
+from contextlib import contextmanager
+import fcntl
+import io
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import stat
+import subprocess
+import sys
+import tarfile
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+import observe
+import package
+from package import compare, digest, require, unique_keys
+
+
+TOOLS = Path(__file__).resolve().parent
+DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+FINAL = {"installed", "rolled-back"}
+SIZE_LIMIT = 128 * 1024 ** 2
+
+
+def load(data):
+    return json.loads(data, object_pairs_hook=unique_keys)
+
+
+def approved(plan_bytes):
+    plan = load(plan_bytes)
+    require(set(plan) == {"approval", "site", "candidate", "artifact_sha256", "changes"}, "invalid plan fields")
+    require(isinstance(plan["approval"], str) and plan["approval"].strip(), "owner approval reference required")
+    require(re.fullmatch("[a-f0-9]{40}", plan["candidate"]), "immutable commit required")
+    require(re.fullmatch("[a-f0-9]{64}", plan["artifact_sha256"]), "artifact SHA-256 required")
+    for row in plan["changes"]:
+        path = row["path"]
+        require(path.startswith(package.ROOTS) and path not in {package.HERO, package.VIDEO, package.FORM}
+                and all(re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_.+-]*", s) for s in path.split("/")),
+                f"protected or unsafe change: {path}")
+        require(set(row) == {"path", "old", "new"} and re.fullmatch("[a-f0-9]{64}", row["new"])
+                and (row["old"] is None or re.fullmatch("[a-f0-9]{64}", row["old"])), "invalid change row")
+    return plan
+
+
+def check_headers(path, content, environment):
+    if path == package.THEME + "style.css":
+        expected = {"Version": environment["child_version"], "Template": environment["template"]}
+    elif path == package.ROOTS[1] + "cas-bunny-uploader.php":
+        expected = {"Version": environment["active_plugins"]["cas-bunny-uploader"]}
+    else:
+        return
+    header = content[:8192].decode(errors="replace")
+    for field, value in expected.items():
+        match = re.search(r"^[ \t/*#@]*" + field + r":[ \t]*(.+?)\s*$", header, re.M | re.I)
+        require(match and match[1].strip() == value, f"version or theme header changed: {path} {field}")
+
+
+def inputs(archive, plan, tools):
+    require(archive.resolve(strict=True) == archive.absolute() and archive.is_file() and
+            archive.stat().st_size <= SIZE_LIMIT, "invalid artifact path, size or type")
+    data = archive.read_bytes()
+    require(digest(data) == plan["artifact_sha256"], "artifact digest differs from approval")
+    policy = load((tools / "policy.json").read_bytes())
+    paths = set((tools / "raw-paths.txt").read_text().splitlines()) | {package.FORM}
+    require(set(policy["exceptions"]) == {package.HERO, package.VIDEO}
+            and all(x["decision"] == "preserve-exact" for x in policy["exceptions"].values()),
+            "unresolved baseline exception")
+    require(policy["environment"]["docroot"] == "~/domains/crystalau.com/public_html", "foreign site")
+    for path in paths:
+        require((path == package.REWRITE or (path.startswith(package.ROOTS) and all(
+            re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_.+-]*", part) for part in path.split("/"))))
+            and path not in policy["exceptions"], f"unapproved destination: {path}")
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as tar:
+        members = tar.getmembers()
+        names = {"files/" + p for p in paths} | {"manifest.json"}
+        require(len(members) == len(names) and {m.name for m in members} == names and
+                all(m.type == tarfile.REGTYPE and m.mode == 0o644 for m in members),
+                "unexpected archive member, duplicate or link")
+        manifest = load(tar.extractfile("manifest.json").read())
+        require(manifest["format"] == 1 and manifest["policy_commit"] == manifest["candidate"] ==
+                plan["candidate"], "foreign artifact revision")
+        compare(policy, {k: manifest[k] for k in policy}, "host policy mismatch")
+        require(set(manifest["files"]) == paths, "artifact allowlist mismatch")
+        changes = {}
+        before = {**policy["tutor_dependencies"], **policy["tutor_patch_postimages"],
+                  **{p: v["installed"] for p, v in policy["exceptions"].items()}}
+        for path, row in manifest["files"].items():
+            old, new = row["old"], row["new"]
+            content = tar.extractfile("files/" + path).read()
+            require(digest(content) == new and (old is None or re.fullmatch("[a-f0-9]{64}", old)),
+                    f"invalid file digests: {path}")
+            action = "keep" if old == new else ("create" if old is None else "replace")
+            require(action == row["action"] and row["source"] == ("generated" if path == package.FORM else "git"),
+                    f"invalid file action/source: {path}")
+            if path == package.FORM:
+                require(old == new == package.FORM_HASH, "Account override differs from pinned recipe")
+            if old is not None:
+                before[path] = old
+            if action != "keep":
+                require(path != package.REWRITE, "protected rewrite rule")
+                check_headers(path, content, policy["environment"])
+                changes[path] = content
+    ordered = [r["path"] for r in plan["changes"]]
+    require(len(ordered) == len(changes) and set(ordered) == set(changes), "approved change set differs")
+    tiers = [package.install_tier(p) for p in ordered]
+    require(tiers == sorted(tiers), "install dependencies before modules and loaders")
+    for row in plan["changes"]:
+        path = row["path"]
+        require(row == dict(path=path, old=before.get(path), new=digest(changes[path])),
+                f"approval pre/postimage mismatch: {path}")
+    return policy["environment"], before, changes
+
+
+@contextmanager
+def directory(path):
+    """Pin each directory component; a renamed parent cannot redirect a write through a link."""
+    require(path.is_absolute() and ".." not in path.parts, "expected absolute physical directory")
+    fd = os.open("/", DIRECTORY)
+    try:
+        for part in path.parts[1:]:
+            child = os.open(part, DIRECTORY, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def identity(st):
+    return [st.st_dev, st.st_ino]
+
+
+def snapshot(parent, name):
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
+    except FileNotFoundError:
+        return None, None
+    with os.fdopen(fd, "rb") as source:
+        st = os.fstat(fd)
+        require(stat.S_ISREG(st.st_mode) and st.st_size <= SIZE_LIMIT, f"invalid target type/size: {name}")
+        attrs = sorted(os.listxattr(fd))
+        data = source.read(st.st_size + 1)
+        end = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        require(identity(st) == identity(end) and st.st_ctime_ns == end.st_ctime_ns, f"racing target: {name}")
+        return dict(inode=identity(st), hash=digest(data), mode=stat.S_IMODE(st.st_mode),
+                    uid=st.st_uid, gid=st.st_gid, xattrs=attrs), data
+
+
+def stamp(path):
+    with directory(path.parent) as parent:
+        return snapshot(parent, path.name)[0]
+
+
+def store_file(path, data, mode=0o600, owner=None):
+    with path.open("xb") as out:
+        out.write(data)
+        out.flush()
+        if owner is not None:
+            os.fchown(out.fileno(), owner["uid"], owner["gid"])
+        os.fchmod(out.fileno(), mode)
+        os.fsync(out.fileno())
+
+
+def sync_dir(path):
+    with directory(path) as fd:
+        os.fsync(fd)
+
+
+def save(folder, journal):
+    tmp = folder / (".journal-" + uuid4().hex)
+    store_file(tmp, json.dumps(journal, sort_keys=True).encode())
+    os.replace(tmp, folder / "journal.json")
+    sync_dir(folder)
+
+
+def site_id(root):
+    with directory(root) as fd:
+        return [os.uname().nodename, str(root), os.geteuid(), *identity(os.fstat(fd))]
+
+
+def validate_site(environment, expected, changes):
+    compare(environment, observe.environment(), "environment drift")
+    compare(expected, observe.inventory(expected.keys() | changes.keys()), "inventory drift")
+
+
+def prepare(folder, root, plan, changes, plan_id):
+    journal = dict(site=site_id(root), plan_id=plan_id, phase="installing", entries=[])
+    for i, row in enumerate(plan["changes"]):
+        path = root / row["path"]
+        with directory(path.parent) as parent:
+            ds = os.fstat(parent)
+            require(ds.st_dev == folder.stat().st_dev, "private stage must share target filesystem")
+            old, data = snapshot(parent, path.name)
+            require((old["hash"] if old else None) == row["old"], f"stale preimage: {path}")
+        mode = old["mode"] if old else 0o644
+        require(mode <= 0o777, "special permission bits require separate review")
+        if old:
+            require(not old["xattrs"], f"extended attributes require separate review: {path}")
+            backup = folder / f"backup-{i}"
+            store_file(backup, data)
+            require(digest(backup.read_bytes()) == old["hash"], "backup verification failed")
+            # Separate restoration inode keeps the private backup independent after rollback.
+            undo = folder / f"undo-{i}"
+            store_file(undo, backup.read_bytes(), mode, old)
+        new = folder / f"new-{i}{path.suffix}"
+        store_file(new, changes[row["path"]], mode, old)
+        if path.suffix in (".php", ".js"):
+            cmd = ["php", "-n", "-l"] if path.suffix == ".php" else ["node", "--check"]
+            subprocess.run([*cmd, new], check=True, capture_output=True)
+        after = stamp(new)
+        require(after["hash"] == row["new"] and not after["xattrs"], "staged bytes or attributes differ")
+        journal["entries"].append(dict(path=row["path"], parent=identity(ds), old=old, new=after,
+                                       undo=stamp(undo) if old else None, step="waiting"))
+    return journal
+
+
+@contextmanager
+def destination(root, journal, entry):
+    require(site_id(root) == journal["site"], "foreign document root or host")
+    path = root / entry["path"]
+    with directory(path.parent) as parent:
+        require(identity(os.fstat(parent)) == entry["parent"], f"parent identity changed: {path}")
+        yield parent, path.name
+
+
+def replace_from(anchor, parent, name, exclusive):
+    # Keep the private anchor linked for the life of the receipt, preventing inode reuse.
+    if exclusive:
+        os.link(anchor, name, dst_dir_fd=parent)
+    else:
+        temp = anchor.with_name(".move-" + uuid4().hex)
+        os.link(anchor, temp)
+        os.replace(temp, name, dst_dir_fd=parent)
+    os.fsync(parent)
+    sync_dir(anchor.parent)
+
+
+def install_entries(folder, root, journal):
+    for i, entry in enumerate(journal["entries"]):
+        with destination(root, journal, entry) as (parent, name):
+            new = folder / f"new-{i}{Path(name).suffix}"
+            require(stamp(new) == entry["new"], f"staged file changed: {name}")
+            entry["step"] = "applying"
+            save(folder, journal)
+            if snapshot(parent, name)[0] != entry["old"]:
+                entry["step"] = "waiting"  # No syscall attempted on this destination.
+                save(folder, journal)
+                raise ValueError(f"preimage identity changed: {name}")
+            replace_from(new, parent, name, entry["old"] is None)
+            require(snapshot(parent, name)[0] == entry["new"], f"readback failed: {name}")
+            entry["step"] = "installed"
+            save(folder, journal)
+
+
+def undo_state(current, entry):
+    step = entry["step"]
+    if step == "waiting":
+        return "untouched" if current == entry["old"] else "unattempted-drift"
+    if step == "applying" and current == entry["old"]:
+        return "untouched"
+    if step in ("undoing", "undone") and current == entry["undo"]:
+        return "restored"
+    if step in ("applying", "installed", "undoing") and current == entry["new"]:
+        return "owned"
+    return "conflict"
+
+
+def diagnose(root, journal):
+    states = {}
+    for entry in journal["entries"]:
+        with destination(root, journal, entry) as (parent, name):
+            states[entry["path"]] = undo_state(snapshot(parent, name)[0], entry)
+    return states
+
+
+def rollback(folder, root, journal):
+    journal["phase"] = "rolling-back"
+    save(folder, journal)
+    for i in reversed(range(len(journal["entries"]))):
+        entry = journal["entries"][i]
+        if entry["step"] == "waiting":
+            continue
+        with destination(root, journal, entry) as (parent, name):
+            state = undo_state(snapshot(parent, name)[0], entry)
+            require(state != "conflict", f"rollback conflict: {entry['path']}")
+            if state == "owned":
+                require(stamp(folder / f"new-{i}{Path(name).suffix}") == entry["new"],
+                        f"release inode anchor changed: {name}")
+                undo = folder / f"undo-{i}"
+                if entry["old"]:
+                    require(digest((folder / f"backup-{i}").read_bytes()) == entry["old"]["hash"]
+                            and stamp(undo) == entry["undo"] and entry["undo"]["hash"] == entry["old"]["hash"],
+                            f"rollback backup changed: {name}")
+                entry["step"] = "undoing"
+                save(folder, journal)
+                require(snapshot(parent, name)[0] == entry["new"], f"rollback identity changed: {name}")
+                if entry["old"]:
+                    replace_from(undo, parent, name, False)
+                else:
+                    os.unlink(name, dir_fd=parent)
+                    os.fsync(parent)
+                require(snapshot(parent, name)[0] == entry["undo"], f"rollback readback failed: {name}")
+            entry["step"] = "waiting" if state == "untouched" else "undone"
+            save(folder, journal)
+    require("conflict" not in diagnose(root, journal).values(), "rollback final readback conflict")
+    journal["phase"] = "rolled-back"
+    save(folder, journal)
+
+
+def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
+    plan = approved(plan_bytes)
+    key = digest(plan_bytes)
+    if action != "status":
+        require(authorization == action + ":" + key, f"explicit {action} authorization for exact plan required")
+    root = home / "domains/crystalau.com/public_html"
+    state = home / ".crystal-website-releases"
+    require(site_id(root) == plan["site"], "approved host or physical root differs")
+    if action == "install":
+        require(root not in archive.absolute().parents, "keep the artifact outside the document root")
+        environment, expected, changes = inputs(archive, plan, tools)
+        state.mkdir(mode=0o700, exist_ok=True)
+        sync_dir(home)
+    with directory(state) as lock, directory(root) as site:
+        st = os.fstat(lock)
+        require(st.st_uid == os.geteuid() and stat.S_IMODE(st.st_mode) == 0o700, "unsafe private state")
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        require(identity(os.fstat(site)) == plan["site"][-2:], "document root changed")
+        folder = state / key
+        for other in state.iterdir():
+            if other.name.startswith(".prepare-"):
+                continue  # Interrupted before receipt publication and before any public write.
+            require(re.fullmatch("[a-f0-9]{64}", other.name) and not other.is_symlink(), "foreign state entry")
+            if other != folder and action != "status":
+                require(load((other / "journal.json").read_bytes())["phase"] in FINAL,
+                        f"recover unfinished release {other.name} first")
+        original_cwd = os.open(".", DIRECTORY)
+        try:
+            os.fchdir(site)
+            if action == "install":
+                require(not folder.exists(), "receipt exists: inspect status or authorize rollback")
+                validate_site(environment, expected, changes)
+                # Publish a durable complete receipt before attempting the first target.
+                with TemporaryDirectory(dir=state, prefix=".prepare-") as scratch:
+                    stage = Path(scratch) / "release"
+                    stage.mkdir(mode=0o700)
+                    journal = prepare(stage, root, plan, changes, key)
+                    require(journal["site"] == plan["site"], "document root changed during staging")
+                    journal["environment"] = environment
+                    journal["protected"] = {p: h for p, h in expected.items() if
+                                            p.startswith(observe.TUTOR + "/") or
+                                            p in {package.HERO, package.VIDEO, package.FORM}}
+                    save(stage, journal)
+                    store_file(stage / "approval.json", plan_bytes)
+                    sync_dir(stage)
+                    validate_site(environment, expected, changes)
+                    os.rename(stage, folder)
+                    sync_dir(Path(scratch))
+                    sync_dir(state)
+                try:
+                    install_entries(folder, root, journal)
+                    after = {**expected, **{p: digest(data) for p, data in changes.items()}}
+                    validate_site(environment, after, changes)
+                    require(all(s == "owned" for s in diagnose(root, journal).values()), "final identity mismatch")
+                    journal["phase"] = "installed"
+                    save(folder, journal)
+                except Exception as failure:
+                    journal["failure"] = str(failure)
+                    rollback(folder, root, journal)
+                    raise
+            else:
+                journal = load((folder / "journal.json").read_bytes())
+                require(journal["site"] == site_id(root) and journal["plan_id"] == key, "foreign receipt")
+                recorded = [dict(path=r["path"], old=r["old"]["hash"] if r["old"] else None,
+                                 new=r["new"]["hash"]) for r in journal["entries"]]
+                require(recorded == plan["changes"],
+                        "receipt scope differs from approved plan")
+                if action == "rollback" and journal["phase"] != "rolled-back":
+                    compare(journal["environment"], observe.environment(), "rollback environment drift")
+                    for path, hashed in journal["protected"].items():
+                        live = stamp(root / path)
+                        require(live and live["hash"] == hashed, f"rollback protected path drift: {path}")
+                    rollback(folder, root, journal)
+            return dict(receipt=key, phase=journal["phase"], failure=journal.get("failure"),
+                        paths=diagnose(root, journal))
+        finally:
+            os.fchdir(original_cwd)
+            os.close(original_cwd)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["identify", "install", "status", "rollback"])
+    parser.add_argument("--plan", type=Path)
+    parser.add_argument("--archive", type=Path)
+    parser.add_argument("--authorize")
+    args = parser.parse_args()
+    home = Path(pwd.getpwuid(os.geteuid()).pw_dir)
+    if args.action == "identify":
+        print(json.dumps(site_id(home / "domains/crystalau.com/public_html")))
+        return
+    if not args.plan:
+        parser.error("--plan is required")
+    require(args.plan.resolve(strict=True) == args.plan.absolute() and args.plan.is_file()
+            and home / "domains/crystalau.com/public_html" not in args.plan.absolute().parents,
+            "use a physical approval file outside the document root")
+    if (args.action == "install") != bool(args.archive):
+        parser.error("--archive is required only for install")
+    print(json.dumps(operate(args.action, home, TOOLS, args.plan.read_bytes(),
+                             args.authorize, args.archive), indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError, tarfile.TarError) as exc:
+        sys.exit(f"Release stopped: {exc}")
