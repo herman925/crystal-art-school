@@ -185,7 +185,11 @@ function cas_content_hub_cards() {
 			'view'  => cas_content_hub_page_url( 'about' ),
 			'items' => array(
 				$item( 'Edit About: opening paragraph, quotation, essays and portrait', admin_url( 'admin.php?page=cas-content-about-page' ), CAS_CONTENT_HUB_CAP ),
-				cas_content_hub_list_item( 'Carousel photos: live drawing, exhibitions and Artful Living', 'cas_about_photo' ),
+				/* The two live-drawing strips have a screen each, so changing one cannot change
+				   the other. Exhibitions and Artful Living keep the per-photograph list. */
+				$item( 'Live drawing — upper strip: photographs and order', admin_url( 'admin.php?page=' . cas_about_photos_page_slug( 'live-drawing' ) ), CAS_CONTENT_HUB_CAP ),
+				$item( 'Live drawing — lower strip: photographs and order', admin_url( 'admin.php?page=' . cas_about_photos_page_slug( 'live-drawing-lower' ) ), CAS_CONTENT_HUB_CAP ),
+				cas_content_hub_list_item( 'Exhibition and Artful Living photos', CAS_ABOUT_PHOTO_POST_TYPE ),
 				cas_content_hub_list_item( 'Certificates: scans, honour wording, captions, order and pinned highlight', 'cas_certificate' ),
 			),
 			'muted' => 'Page layout: ask the webmaster.',

@@ -274,6 +274,7 @@ require_once get_stylesheet_directory() . '/inc/cas-pages.php';
 require_once get_stylesheet_directory() . '/inc/cas-editable.php';
 
 require_once get_stylesheet_directory() . '/inc/cas-about.php';
+require_once get_stylesheet_directory() . '/inc/cas-contact.php';
 
 require_once get_stylesheet_directory() . '/inc/cas-gallery.php';
 

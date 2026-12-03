@@ -150,10 +150,13 @@ function cas_content_request_targets_closed_type() {
 	if ( isset( $_REQUEST['post_type'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$types[] = sanitize_key( wp_unslash( $_REQUEST['post_type'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	}
+	// REST requests are never eligible for the owner blog exception.
+	$is_rest = ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || preg_match( '#/wp-json/|[?&]rest_route=#', isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 	if ( isset( $_REQUEST['action'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$action = sanitize_key( wp_unslash( $_REQUEST['action'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( false !== strpos( $action, 'elementor' ) ) {
-			return true;
+			// Owner-only blog exception (cas-content-elementor-blog.php). Any other Elementor request stays closed.
+			return $is_rest || ! ( function_exists( 'cas_elementor_blog_allows_request' ) && cas_elementor_blog_allows_request() );
 		}
 	}
 	if ( preg_match( '#/wp-json/wp/v2/([a-z0-9_-]+)|[?&]rest_route=/wp/v2/([a-z0-9_-]+)#', isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '', $m ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput

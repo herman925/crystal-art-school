@@ -9,11 +9,13 @@
 function cas_content_editor_load() {
 	$modules = array(
 		'cas-content-role',
+		'cas-content-elementor-blog',
 		'cas-certificates',
 		'cas-customizer-allowlist',
 		'cas-content-ui',
 		'cas-content-management',
 		'cas-content-about',
+		'cas-content-about-photos',
 		'cas-content-blog',
 		'cas-content-free-videos',
 		'cas-content-home',

@@ -4,11 +4,25 @@ defined( 'ABSPATH' ) || exit;
 
 function cas_content_ui_screen() {
 	$page = $_GET['page'] ?? null;
-	return is_string( $page ) && in_array( $page, array(
+
+	if ( ! is_string( $page ) || ! current_user_can( CAS_CONTENT_CAP ) ) {
+		return false;
+	}
+
+	$pages = array(
 		'cas-content-hub', 'cas-content-home-page', 'cas-content-about-page', 'cas-content-site-details',
 		'cas-content-about', 'cas-content-blog', 'cas-content-free-videos', 'cas-content-home',
 		'cas-content-contact', 'cas-content-hero', 'cas-content-home-images', 'cas-content-about-image', 'cas-content-brand-images',
-	), true ) && current_user_can( CAS_CONTENT_CAP );
+	);
+
+	/* The two About photograph strips. Derived from the same registry the screens use, so a
+	   new strip does not have to be added here as well. Function-guarded because this file
+	   loads before that module and a stripped-down test harness may not define it. */
+	if ( function_exists( 'cas_about_managed_strips' ) && function_exists( 'cas_about_photos_page_slug' ) ) {
+		$pages = array_merge( $pages, array_map( 'cas_about_photos_page_slug', cas_about_managed_strips() ) );
+	}
+
+	return in_array( $page, $pages, true );
 }
 
 function cas_content_ui_fonts() {

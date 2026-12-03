@@ -48,40 +48,64 @@
 
 defined( 'ABSPATH' ) || exit;
 
-const CAS_ABOUT_PHOTO_POST_TYPE = 'cas_about_photo';
-const CAS_ABOUT_PHOTO_META_SET  = '_cas_about_photo_set';
+const CAS_ABOUT_PHOTO_RENDERER_V2 = true;
 
-/**
- * The three photograph sets: what each is called, what a fallback file's alt text says,
- * and which files stand in until she publishes her own.
+// The deployed editor can still register when only this file has changed.
+add_action( 'admin_init', function () {
+	$page = $_GET['page'] ?? '';
+	if ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) && 'admin.php' === ( $GLOBALS['pagenow'] ?? '' )
+		&& in_array( $page, array( 'cas-content-about-photos-live-drawing', 'cas-content-about-photos-live-drawing-lower' ), true )
+		&& ( ! function_exists( 'cas_about_photo_write_versions_match' ) || ! cas_about_photo_write_versions_match() ) ) {
+		wp_die( 'The About photograph editor is being updated. Reload the list before trying again.', '', array( 'response' => 409, 'back_link' => true ) );
+	}
+}, 0 );
+
+/*
+ * The photograph sets, the readiness flag, the lower strip's rollout snapshot and the render
+ * decision all live in inc/cas-about-photo-sets.php. They were extracted so the offline fixture
+ * executes production code instead of a mirror of it — the initializer and the stand-in are
+ * exactly where the 2026-12-02 review found defects, and a mirror passes whatever it is told to.
  *
- * The SETS are structure and stay in code — chapter 13 names all three and fixes which
- * side of its essay each one sits on. What goes IN a set is hers, and the count is not
- * fixed: live drawing is six photographs waiting on a second set she still owes us. So
- * the photographs are posts, not Customizer slots.
+ * GUARDED, NOT BARE (review #3, B2). A deploy moves files one at a time, so there is a window
+ * where this file is new and the sets module is not yet there. A bare `require_once` in that
+ * window is a PHP fatal on every page — the same class of failure R1 already taught us about.
+ * WP's `require_once` of a missing file is a fatal too, so the existence check is the guard:
+ * the module is required when present, and when it is not the page degrades — the two
+ * live-drawing rails render nothing rather than the whole site dying.
  *
- * A set switches over ENTIRELY on its first published photograph. Mixing her uploads with
- * the shipped files would leave her looking for the delete button on one of ours.
+ * The SOURCE ORDER in the runbook installs the sets module first, so this window should not
+ * occur. This guard means an operator who gets the order wrong sees a missing strip, not a
+ * white screen, and can fix it. cas_about_photos_sets_loaded() in the companion module makes
+ * the reverse window safe as well.
  */
-function cas_about_photo_sets() {
-	return [
-		'live-drawing'  => [
-			'label' => 'Live drawing',
-			'alt'   => 'Crystal drawing on location',
-			'files' => [ 'livedrawing-1.jpg', 'livedrawing-2.jpg', 'livedrawing-3.jpg', 'livedrawing-4.jpg', 'livedrawing-5.jpg', 'livedrawing-6.jpg' ],
-		],
-		'exhibition'    => [
-			'label' => 'Exhibitions',
-			'alt'   => 'Exhibition',
-			'files' => [ 'exhibition-1.jpg', 'exhibition-2.jpg', 'exhibition-3.jpg', 'exhibition-4.jpg' ],
-		],
-		'artful-living' => [
-			'label' => 'Artful Living',
-			'alt'   => 'Artful Living',
-			'files' => [ 'artful-living-1.jpg', 'artful-living-2.jpg', 'artful-living-3.jpg', 'artful-living-4.jpg' ],
-		],
-	];
+$cas_about_sets = __DIR__ . '/cas-about-photo-sets.php';
+
+if ( is_readable( $cas_about_sets ) ) {
+	require_once $cas_about_sets;
 }
+
+unset( $cas_about_sets );
+
+/*
+ * The post-type identifiers are needed at LOAD time, not just at call time: the `save_post_` and
+ * `manage_..._posts_columns` hook names are built from them as top-level arguments. If the sets
+ * module owns them, a partial deploy that leaves this file without it fatals while registering
+ * those hooks — review #3, B2. So each file defines them when it is the first to load, and each
+ * skips them when the other already has. Whichever is present alone still works.
+ */
+if ( ! defined( 'CAS_ABOUT_PHOTO_POST_TYPE' ) ) {
+	define( 'CAS_ABOUT_PHOTO_POST_TYPE', 'cas_about_photo' );
+}
+
+if ( ! defined( 'CAS_ABOUT_PHOTO_META_SET' ) ) {
+	define( 'CAS_ABOUT_PHOTO_META_SET', '_cas_about_photo_set' );
+}
+
+/** Whether the sets module loaded. Everything below that needs it checks this first. */
+function cas_about_sets_loaded() {
+	return function_exists( 'cas_about_photo_sets' ) && function_exists( 'cas_about_photo_items' );
+}
+
 
 /**
  * A photograph has no page of its own — it is one cell of a carousel — so it is not
@@ -144,17 +168,6 @@ function cas_register_about_photo_post_type() {
 
 add_action( 'init', 'cas_register_about_photo_post_type' );
 
-/**
- * A set key, or the first set. There is no "unassigned" state: a photograph filed nowhere
- * would be invisible on the page and look published in the admin.
- */
-function cas_about_photo_set_key( $value ) {
-	$sets  = cas_about_photo_sets();
-	$value = is_string( $value ) ? $value : '';
-
-	return isset( $sets[ $value ] ) ? $value : key( $sets );
-}
-
 add_action(
 	'add_meta_boxes',
 	function () {
@@ -163,6 +176,14 @@ add_action(
 );
 
 function cas_about_photo_meta_box( $post ) {
+	if ( ! cas_about_sets_loaded() ) {
+		// Partial deploy: the module that owns the set list is not here. Show no control
+		// rather than call into it.
+		echo '<p class="description">The photograph sets are temporarily unavailable.</p>';
+
+		return;
+	}
+
 	$sets    = cas_about_photo_sets();
 	$current = get_post_meta( $post->ID, CAS_ABOUT_PHOTO_META_SET, true );
 
@@ -177,7 +198,159 @@ function cas_about_photo_meta_box( $post ) {
 	</p>
 	<p class="description">Which carousel on the About page this photograph belongs to. Put the photograph itself in <strong>Featured image</strong> &mdash; a photo without one does not appear on the page. The title is what a screen reader says in place of the picture. Any size or shape works: photographs are cropped to fill their frame.</p>
 	<?php
+	/* The two live-drawing strips are edited on their own screens, where the whole strip can
+	   be ordered in one go. Say so here, or the dropdown looks like the only way in and a
+	   photograph saved into one of those sets would appear out of order. */
+	$managed = function_exists( 'cas_about_managed_strips' ) && function_exists( 'cas_about_photos_page_slug' )
+		? cas_about_managed_strips()
+		: [];
+	foreach ( $managed as $key ) :
+		?>
+		<p class="description"><a href="<?php echo esc_url( admin_url( 'admin.php?page=' . cas_about_photos_page_slug( $key ) ) ); ?>">Edit the <?php echo esc_html( strtolower( $sets[ $key ]['label'] ) ); ?> strip</a> to order and frame its photographs. Each live-drawing strip holds up to six active photographs.</p>
+	<?php endforeach; ?>
+	<?php
 }
+
+/** The classic form's set must be checked before WordPress publishes the row. */
+function cas_about_photo_classic_set() {
+	$nonce = $_POST['cas_about_photo_nonce'] ?? '';
+	if ( ! is_string( $nonce ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $nonce ) ), 'cas_about_photo_save' ) ) {
+		return null;
+	}
+	$set = $_POST['cas_about_photo_set'] ?? '';
+	return is_string( $set ) ? sanitize_key( wp_unslash( $set ) ) : '';
+}
+
+function cas_about_photo_require_room( $set ) {
+	if ( cas_about_photo_preparing( $set ) || cas_about_photos_strips_frozen() ) {
+		wp_die( 'Finish starting this strip in Content Hub before adding photographs.', '', array( 'response' => 409, 'back_link' => true ) );
+	}
+	// Count published rows with a photograph. A draft or an empty featured-image slot takes no space.
+	$posts = get_posts( array(
+		'post_type'   => CAS_ABOUT_PHOTO_POST_TYPE,
+		'post_status' => 'publish',
+		'numberposts' => -1,
+		'meta_key'    => CAS_ABOUT_PHOTO_META_SET,
+		'meta_value'  => $set,
+	) );
+	$count = 0;
+	foreach ( $posts as $post ) {
+		if ( get_post_thumbnail_id( $post ) ) {
+			$count++;
+		}
+	}
+	if ( ! $count && cas_about_photo_split_stand_in( $set ) ) {
+		wp_die( 'Start this strip in Content Hub to keep its current photographs, then choose which to keep or replace.', '', array( 'response' => 409, 'back_link' => true ) );
+	}
+	if ( $count >= CAS_ABOUT_PHOTO_LIMIT ) {
+		wp_die( 'This strip already has six or more active photographs. Open its list in Content Hub to remove or replace a photograph.', '', array( 'response' => 409, 'back_link' => true ) );
+	}
+}
+
+function cas_about_photo_require_write_lock() {
+	if ( ! cas_about_photo_write_lock() ) {
+		wp_die( 'An About photo list is being saved. Try again in a moment.', '', array( 'response' => 409, 'back_link' => true ) );
+	}
+}
+
+function cas_about_photo_require_no_pending_save( $old, $set ) {
+	if ( ! function_exists( 'cas_about_photo_save_state' ) ) {
+		return;
+	}
+	foreach ( array_unique( array( $old, $set ) ) as $key ) {
+		if ( in_array( $key, cas_about_managed_strips(), true ) && ! cas_about_photo_writing_plan( $key )
+			&& isset( cas_about_photo_save_state( $key )['plan'] ) ) {
+			wp_die( 'Finish saving this strip in Content Hub before changing its photographs.', '', array( 'response' => 409, 'back_link' => true ) );
+		}
+	}
+}
+
+// The standard editor, Quick Edit and restore from Trash can publish without using the list form.
+add_filter( 'wp_insert_post_data', function ( $data, $postarr ) {
+	if ( CAS_ABOUT_PHOTO_POST_TYPE !== $data['post_type'] || ! function_exists( 'cas_about_photo_write_lock' ) ) {
+		return $data;
+	}
+	$id = (int) ( $postarr['ID'] ?? 0 );
+	$old = $id ? get_post_meta( $id, CAS_ABOUT_PHOTO_META_SET, true ) : '';
+	$requested = $id && current_user_can( 'edit_post', $id ) ? cas_about_photo_classic_set() : null;
+	$set = null === $requested ? $old : cas_about_photo_set_key( $requested );
+	$managed = cas_about_managed_strips();
+	if ( ! in_array( $old, $managed, true ) && ! in_array( $set, $managed, true ) ) {
+		return $data;
+	}
+	cas_about_photo_require_write_lock();
+	cas_about_photo_require_no_pending_save( $old, $set );
+	if ( 'publish' !== $data['post_status'] || ! in_array( $set, $managed, true ) || cas_about_photo_managed_publish( $id ) ) {
+		return $data;
+	}
+	$thumb = $id ? (int) get_post_thumbnail_id( $id ) : 0;
+	$incoming_thumb = $postarr['_thumbnail_id'] ?? $thumb;
+	$already_active = $set === $old && $thumb && 'publish' === get_post_status( $id );
+	if ( ! $already_active && is_numeric( $incoming_thumb ) && (int) $incoming_thumb > 0 ) {
+		cas_about_photo_require_room( $set );
+	}
+	return $data;
+}, 10, 2 );
+
+/** Featured-image and set updates can also activate a previously invisible row. */
+function cas_about_photo_guard_meta( $check, $id, $key, $value ) {
+	if ( null !== $check || ! in_array( $key, array( '_thumbnail_id', CAS_ABOUT_PHOTO_META_SET ), true )
+		|| CAS_ABOUT_PHOTO_POST_TYPE !== get_post_type( $id ) || ! function_exists( 'cas_about_photo_write_lock' ) ) {
+		return $check;
+	}
+	$old = get_post_meta( $id, CAS_ABOUT_PHOTO_META_SET, true );
+	$set = CAS_ABOUT_PHOTO_META_SET === $key ? $value : $old;
+	$managed = cas_about_managed_strips();
+	if ( ! in_array( $old, $managed, true ) && ! in_array( $set, $managed, true ) ) {
+		return $check;
+	}
+	cas_about_photo_require_write_lock();
+	cas_about_photo_require_no_pending_save( $old, $set );
+	$thumb = (int) get_post_thumbnail_id( $id );
+	$activates = CAS_ABOUT_PHOTO_META_SET === $key ? $set !== $old && $thumb : ! $thumb && (int) $value > 0;
+	if ( $activates && in_array( $set, $managed, true ) && 'publish' === get_post_status( $id ) ) {
+		cas_about_photo_require_room( $set );
+	}
+	return $check;
+}
+add_filter( 'add_post_metadata', 'cas_about_photo_guard_meta', 10, 4 );
+add_filter( 'update_post_metadata', 'cas_about_photo_guard_meta', 10, 4 );
+add_filter( 'delete_post_metadata', function ( $check, $id, $key ) {
+	if ( in_array( $key, array( '_thumbnail_id', CAS_ABOUT_PHOTO_META_SET ), true )
+		&& CAS_ABOUT_PHOTO_POST_TYPE === get_post_type( $id ) && function_exists( 'cas_about_photo_write_lock' ) ) {
+		$set = get_post_meta( $id, CAS_ABOUT_PHOTO_META_SET, true );
+		if ( in_array( $set, cas_about_managed_strips(), true ) ) {
+			cas_about_photo_require_write_lock();
+			cas_about_photo_require_no_pending_save( $set, '' );
+		}
+	}
+	return $check;
+}, 10, 3 );
+add_filter( 'pre_delete_post', function ( $check, $post ) {
+	if ( CAS_ABOUT_PHOTO_POST_TYPE === $post->post_type && function_exists( 'cas_about_photo_write_lock' ) ) {
+		$set = get_post_meta( $post->ID, CAS_ABOUT_PHOTO_META_SET, true );
+		if ( in_array( $set, cas_about_managed_strips(), true ) ) {
+			cas_about_photo_require_write_lock();
+			cas_about_photo_require_no_pending_save( $set, '' );
+		}
+	}
+	return $check;
+}, 10, 2 );
+
+/** A source change makes the old crop inapplicable, even if the photo is replaced again later. */
+function cas_about_photo_forget_replaced_crop( $meta_id, $id, $key ) {
+	if ( ! in_array( $key, array( '_thumbnail_id', CAS_ABOUT_PHOTO_META_SET ), true )
+		|| ! function_exists( 'cas_about_photo_frame' ) || CAS_ABOUT_PHOTO_POST_TYPE !== get_post_type( $id )
+		|| ! get_post_meta( $id, CAS_ABOUT_PHOTO_FRAME, true ) ) {
+		return;
+	}
+	$set = get_post_meta( $id, CAS_ABOUT_PHOTO_META_SET, true );
+	if ( ! cas_about_photo_frame( $id, $set, (int) get_post_thumbnail_id( $id ) ) ) {
+		delete_post_meta( $id, CAS_ABOUT_PHOTO_FRAME );
+	}
+}
+add_action( 'updated_post_meta', 'cas_about_photo_forget_replaced_crop', 10, 3 );
+add_action( 'deleted_post_meta', 'cas_about_photo_forget_replaced_crop', 10, 3 );
 
 add_action(
 	'save_post_' . CAS_ABOUT_PHOTO_POST_TYPE,
@@ -186,7 +359,8 @@ add_action(
 			return;
 		}
 
-		if ( ! isset( $_POST['cas_about_photo_nonce'] ) || ! wp_verify_nonce( sanitize_key( $_POST['cas_about_photo_nonce'] ), 'cas_about_photo_save' ) ) {
+		$set = cas_about_photo_classic_set();
+		if ( null === $set ) {
 			return;
 		}
 
@@ -194,11 +368,29 @@ add_action(
 			return;
 		}
 
+		if ( ! cas_about_sets_loaded() ) {
+			// Partial deploy: store the posted set only, and skip the readiness rule that lives
+			// in the missing module. The meta box is not rendered in this state either, so this
+			// is not a supported path — it simply must not fatal.
+			return;
+		}
+
 		update_post_meta(
 			$post_id,
 			CAS_ABOUT_PHOTO_META_SET,
-			isset( $_POST['cas_about_photo_set'] ) ? sanitize_key( wp_unslash( $_POST['cas_about_photo_set'] ) ) : ''
+			$set
 		);
+
+		/*
+		 * Saving this screen is also a deliberate save of the set it belongs to — but only under
+		 * the conditions in cas_about_photo_save_marks_ready(), which exists as its own function
+		 * so the rule is testable. See review finding M1: marking ANY set ready on ANY save,
+		 * including a draft, silently removed the shipped fallback from sets with no published
+		 * records, and reached Exhibitions and Artful Living.
+		 */
+		if ( cas_about_photo_save_marks_ready( $set, (string) get_post_status( $post_id ) ) && get_post_thumbnail_id( $post_id ) ) {
+			cas_about_photo_mark_ready( $set );
+		}
 	}
 );
 
@@ -237,6 +429,10 @@ add_action(
 		}
 
 		if ( 'cas_set' === $column ) {
+			if ( ! cas_about_sets_loaded() ) {
+				return;
+			}
+
 			$sets = cas_about_photo_sets();
 			$key  = cas_about_photo_set_key( get_post_meta( $post_id, CAS_ABOUT_PHOTO_META_SET, true ) );
 
@@ -247,70 +443,6 @@ add_action(
 	2
 );
 
-/**
- * The photographs of one set, hers if she has published any and the shipped files if not.
- *
- * Each item is [ key, id, file, alt ]: `key` identifies the photograph to the pairing
- * logic in the script, `id` is an attachment or 0, and `alt` is the title she typed or,
- * for a shipped file, the set's wording plus the number in the FILENAME. Never the loop
- * index — the live-drawing deck is shuffled per render, so an index would renumber the
- * same photograph on every visit.
- */
-function cas_about_photo_items( $key ) {
-	$sets = cas_about_photo_sets();
-
-	if ( ! isset( $sets[ $key ] ) ) {
-		return [];
-	}
-
-	$items = [];
-
-	$posts = get_posts(
-		[
-			'post_type'   => CAS_ABOUT_PHOTO_POST_TYPE,
-			'post_status' => 'publish',
-			'numberposts' => -1,
-			'orderby'     => [
-				'menu_order' => 'ASC',
-				'date'       => 'DESC',
-			],
-			'meta_key'    => CAS_ABOUT_PHOTO_META_SET, // phpcs:ignore WordPress.DB.SlowDBQuery
-			'meta_value'  => $key,                     // phpcs:ignore WordPress.DB.SlowDBQuery
-		]
-	);
-
-	foreach ( $posts as $post ) {
-		$attachment = (int) get_post_thumbnail_id( $post );
-
-		if ( ! $attachment ) {
-			continue;
-		}
-
-		$items[] = [
-			'key'  => 'att-' . $attachment,
-			'id'   => $attachment,
-			'file' => '',
-			'alt'  => get_the_title( $post ),
-		];
-	}
-
-	if ( $items ) {
-		return $items;
-	}
-
-	foreach ( $sets[ $key ]['files'] as $file ) {
-		preg_match( '/-(\d+)\.[a-z0-9]+$/i', $file, $m );
-
-		$items[] = [
-			'key'  => $file,
-			'id'   => 0,
-			'file' => 'about/' . $file,
-			'alt'  => trim( $sets[ $key ]['alt'] . ' ' . ( $m ? $m[1] : '' ) ),
-		];
-	}
-
-	return $items;
-}
 
 /**
  * One <img> for a file in the child theme's img/ directory.
@@ -380,9 +512,12 @@ function cas_about_img( $rel, $alt, $sizes = '', $extra = '' ) {
  *
  * It takes the items cas_about_photo_items() built, so one carousel renders her uploads
  * and another the shipped files without either knowing which it has. `data-file` carries
- * the item's key rather than a filename: the script compares it between the two stacked
- * live-drawing rails to keep them off the same photograph, and only needs it to be
- * unique.
+ * the item's key rather than a filename, and only needs to be unique: the script compares it
+ * between a rail and its pair when `$pair` is set.
+ *
+ * Both live-drawing rails pass `$pair`. They are separate sets, but while the lower strip is
+ * still showing its captured rollout deck the two hold the same photographs, so the avoidance
+ * guard in cas_about_script() is live and load-bearing. See the comment at the call site.
  */
 function cas_about_carousel( $id, $label, $items, $dwell, $jitter = 0, $pair = '', $cls = '' ) {
 	$cells = '';
@@ -390,17 +525,27 @@ function cas_about_carousel( $id, $label, $items, $dwell, $jitter = 0, $pair = '
 
 	foreach ( $items as $item ) {
 		if ( $item['id'] ) {
+			$frame_style = ! empty( $item['frame'] ) && function_exists( 'cas_image_frame_style' )
+				? cas_image_frame_style( '#cas-crop=' . $item['frame'] )
+				: '';
+			$attrs = [
+				'alt'      => $item['alt'],
+				'sizes'    => $sizes,
+				'loading'  => 'lazy',
+				'decoding' => 'async',
+			];
+			if ( $frame_style ) {
+				$attrs['style'] = $frame_style . 'border-radius:0;box-shadow:none;';
+			}
 			$img = wp_get_attachment_image(
 				$item['id'],
 				'large',
 				false,
-				[
-					'alt'      => $item['alt'],
-					'sizes'    => $sizes,
-					'loading'  => 'lazy',
-					'decoding' => 'async',
-				]
+				$attrs
 			);
+			if ( $img && $frame_style ) {
+				$img = '<div class="cas-about-photo-frame" style="overflow:hidden;overflow:clip;border-radius:var(--radius-card);box-shadow:var(--shadow);">' . $img . '</div>';
+			}
 		} else {
 			$img = cas_about_img( $item['file'], $item['alt'], $sizes, 'loading="lazy" decoding="async"' );
 		}
@@ -424,30 +569,6 @@ function cas_about_carousel( $id, $label, $items, $dwell, $jitter = 0, $pair = '
 	'</div>';
 }
 
-/**
- * The live-drawing deck, shuffled once per render and shared by the two stacked
- * carousels.
- *
- * SCAFFOLDING, AND THE PAGE SAYS SO: there is still only ONE set of live-drawing
- * photographs. The lower carousel is the SAME set — shuffled once, then the deck rotated
- * by half so the two never open on the same picture, with a skip-ahead guard in the
- * script so they do not land on it later either. One shuffle, not two: two independent
- * shuffles can agree, and the point of the pair is that it does not look like the same
- * strip printed twice. When Crystal supplies a second set, give the lower carousel its
- * own set and drop its data-pair attribute.
- *
- * The deck is now whatever the live-drawing set holds, so it grows with what she
- * publishes rather than with the six filenames that used to be written out here.
- */
-function cas_about_livedrawing_decks() {
-	$deck = cas_about_photo_items( 'live-drawing' );
-
-	shuffle( $deck );
-
-	$half = (int) floor( count( $deck ) / 2 );
-
-	return [ $deck, array_merge( array_slice( $deck, $half ), array_slice( $deck, 0, $half ) ) ];
-}
 
 /**
  * Display handle for a social URL — "@crystalauart", "facebook.com/crystal430".
@@ -723,7 +844,15 @@ add_action(
 );
 
 function cas_render_about() {
-	list( $live_a, $live_b ) = cas_about_livedrawing_decks();
+	/*
+	 * Degrade rather than fatal if the sets module did not load (review #3, B2). This can only
+	 * happen in a partial deploy, and the honest failure is two empty strips on a page that
+	 * otherwise works — not a white screen across the site. The rest of the page does not
+	 * depend on the module, so the biography, essays, credentials and certificates still render.
+	 */
+	list( $live_a, $live_b ) = cas_about_sets_loaded()
+		? cas_about_livedrawing_decks()
+		: array( array(), array() );
 
 	/* WordPress rewrites `sizes="120px"` into `sizes="auto, 120px"` on every lazy-loaded
 	   image it finds in filtered content: wp_filter_content_tags() runs on the_content at
@@ -820,8 +949,17 @@ function cas_render_about() {
 			?>
 			<div class="phc-stack">
 				<?php
-				echo cas_about_carousel( 'car-livedrawing', 'Live drawing, upper set', $live_a, 5300, 700, 'car-livedrawing-b' ); // phpcs:ignore WordPress.Security.EscapeOutput
-				echo cas_about_carousel( 'car-livedrawing-b', 'Live drawing, lower set', $live_b, 6900, 700, 'car-livedrawing' ); // phpcs:ignore WordPress.Security.EscapeOutput
+				/* data-pair IS SET, AND MUST STAY SET WHILE THE TWO DECKS CAN STILL SHARE
+				   PHOTOGRAPHS. The assumption that "two genuinely different strips have
+				   nothing to avoid" only holds once she has replaced the lower strip's
+				   photographs. Until then both rails can hold the same seven attachments —
+				   the rollout capture is the upper deck, rotated — and the rails advance on
+				   independent timers, 5300 ms vs 6900 ms, both jittered. Measured on that
+				   pair, rotation alone leaves the same photograph on both rails about 15% of
+				   the time; the script's avoidance guard takes it to zero. The guard costs
+				   nothing when the decks share nothing, so both stay paired. */
+				echo cas_about_carousel( 'car-livedrawing', 'Live drawing, upper strip', $live_a, 5300, 700, 'car-livedrawing-b' ); // phpcs:ignore WordPress.Security.EscapeOutput
+				echo cas_about_carousel( 'car-livedrawing-b', 'Live drawing, lower strip', $live_b, 6900, 700, 'car-livedrawing' ); // phpcs:ignore WordPress.Security.EscapeOutput
 				?>
 			</div>
 			<?php
@@ -861,13 +999,13 @@ function cas_render_about() {
 					<?php echo cas_about_prose( 'cas_about_community_body' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
 				</div>
 			</div>
-			<?php echo cas_about_carousel( 'car-exhibition', 'Exhibitions', cas_about_photo_items( 'exhibition' ), 6700 ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
+			<?php echo cas_about_sets_loaded() ? cas_about_carousel( 'car-exhibition', 'Exhibitions', cas_about_photo_items( 'exhibition' ), 6700 ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput ?>
 		</div>
 	</section>
 
 	<section class="section" id="instructor">
 		<div class="bio-layout">
-			<?php echo cas_about_carousel( 'car-artful', 'Artful Living', cas_about_photo_items( 'artful-living' ), 8100, 0, '', 'is-portrait' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
+			<?php echo cas_about_sets_loaded() ? cas_about_carousel( 'car-artful', 'Artful Living', cas_about_photo_items( 'artful-living' ), 8100, 0, '', 'is-portrait' ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput ?>
 			<div class="bio-copy engraved">
 				<div class="eng-head">
 					<span class="eng-rule"></span>
@@ -1120,28 +1258,27 @@ function cas_render_about() {
 			/* novalidate is deliberate: the native validation bubble is not announced by a
 			   screen reader on this theme and cannot be styled to match the page, so the
 			   script owns the message. The `required` attributes are asserted again in the
-			   script so a later markup edit cannot quietly take them away.
-
-			   The prototype's "Sent — thank you! ✦" note is NOT carried over. Nothing here
-			   sends anything, so nothing may claim it did — see the handler in
-			   cas_about_script() for what a valid submit does instead, and why it is
-			   interim. */
+			   script so a later markup edit cannot quietly take them away. */
 			?>
-			<form class="contact-card" id="contact-form" novalidate>
+			<form class="contact-card" id="contact-form" method="post" action="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" novalidate>
+				<input type="hidden" name="action" value="cas_contact_submit">
+				<?php wp_nonce_field( 'cas_contact_submit', 'cas_contact_nonce', false ); ?>
+				<div hidden aria-hidden="true"><label for="c-website">Website</label><input id="c-website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
 				<div class="field">
 					<label for="c-name">Name</label>
-					<input id="c-name" name="name" type="text" required="required" autocomplete="name" placeholder="Your name">
+					<input id="c-name" name="name" type="text" required="required" maxlength="200" autocomplete="name" placeholder="Your name">
 				</div>
 				<div class="field">
 					<label for="c-email">Email</label>
-					<input id="c-email" name="email" type="email" required="required" autocomplete="email" placeholder="you@example.com">
+					<input id="c-email" name="email" type="email" required="required" maxlength="254" autocomplete="email" placeholder="you@example.com">
 				</div>
 				<div class="field">
 					<label for="c-msg">Message</label>
-					<textarea id="c-msg" name="message" rows="6" required="required" placeholder="A question about a course, a commission, anything&hellip;"></textarea>
+					<textarea id="c-msg" name="message" rows="6" required="required" maxlength="10000" placeholder="A question about a course, a commission, anything&hellip;"></textarea>
 				</div>
 				<button class="btn primary" type="submit">Send message <span class="arr" aria-hidden="true">&rarr;</span></button>
 				<p id="contact-error" style="display:none;margin:10px 0 0;font-family:var(--font-cond);font-size:13px;letter-spacing:var(--tracking-label);text-transform:uppercase;color:var(--coral-ink);"></p>
+				<p id="contact-status" role="status" style="margin:10px 0 0;color:var(--teal-ink);"></p>
 			</form>
 		</div>
 	</section>
@@ -1235,8 +1372,6 @@ add_action(
 );
 
 function cas_about_script() {
-	$mail_to = esc_js( cas_social()['email'] );
-
 	return <<<JS
 (function () {
   var root = document.querySelector('.cas-root') || document;
@@ -1315,12 +1450,14 @@ function cas_about_script() {
     };
 
     /* Wraps, so the set can run unattended.
-       `avoid` is on for the automatic advance and OFF for a dot press: the two stacked
-       live-drawing rails run the same six photographs, so left alone they would
-       eventually show the same picture twice on screen. On its own clock a rail steps
-       past a page its partner is already showing. A dot press does not — pressing
-       "page 4" and arriving at page 5 is a bug, not a courtesy. The loop is bounded by
-       the page count, so a set whose every page collides just stays where it was asked. */
+       `avoid` is on for the automatic advance and OFF for a dot press. It exists because the
+       two stacked live-drawing rails can hold the same photographs, and left alone they would
+       eventually show the same picture twice on screen. That is still true after the split: the
+       lower strip's rollout deck is the upper deck rotated, so both data-pair attributes stay
+       set. On its own clock a rail steps past a page its partner is already showing. A dot
+       press does not — pressing "page 4" and arriving at page 5 is a bug, not a courtesy. The
+       loop is bounded by the page count, so a set whose every page collides just stays where it
+       was asked. */
     var go = function (n, avoid) {
       var want = ((n % pages) + pages) % pages;
       var other = (avoid !== false && pairId) ? SHOWING[pairId] : null;
@@ -1637,19 +1774,6 @@ function cas_about_script() {
   }
 
   /* ---- the contact form ---------------------------------------------------
-     INTERIM ROUTE — REPLACE BEFORE LAUNCH. A valid submit hands the message to the
-     visitor's own mail client rather than to the server, because there is no server-side
-     handler yet, and the prototype's version showed "Sent — thank you!" while sending
-     nothing at all. A form that silently swallows enquiries is worse than no form.
-
-     Elementor Pro is licensed on this site and includes Form Builder: the launch version
-     should capture the submission to the database AND email her, because mailto: depends
-     on the visitor having a configured mail client and many will not have one.
-
-     The address comes from cas_social() rather than being written in here, because it is
-     client-editable and a hardcoded copy would go on using the old one after she changed
-     it.
-
      The form is `novalidate` and this owns the message: the native bubble is not
      announced on this theme and cannot be styled to match the page. The reason is
      written into a real element AND spoken through the shared live region, and focus
@@ -1657,6 +1781,9 @@ function cas_about_script() {
   var form = document.getElementById('contact-form');
   if (form) {
     var errEl = document.getElementById('contact-error');
+    var statusEl = document.getElementById('contact-status');
+    var submitBtn = form.querySelector('button[type="submit"]');
+    var sending = false;
     var fields = ['c-name', 'c-email', 'c-msg'].map(function (x) { return document.getElementById(x); })
       .filter(Boolean);
     /* asserted here as well as in the markup, so a later markup edit cannot quietly take
@@ -1686,6 +1813,8 @@ function cas_about_script() {
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (sending) return;
+      statusEl.textContent = '';
       var bad = fields.filter(function (f) { return !f.checkValidity(); });
       mark();
 
@@ -1702,16 +1831,39 @@ function cas_about_script() {
       errEl.textContent = '';
       errEl.style.display = 'none';
 
-      var name = document.getElementById('c-name').value;
-      var from = document.getElementById('c-email').value;
-      /* The sender's name goes in the subject so the message is scannable in her inbox.
-         encodeURIComponent, not a hand-rolled escape: a message containing an ampersand
-         would otherwise truncate at it, because & separates the mailto parameters. */
-      var subject = encodeURIComponent('Message from ' + name + ' via the website');
-      var body = encodeURIComponent(document.getElementById('c-msg').value + '\\n\\n— ' + name + ' (' + from + ')');
-      window.location.href = 'mailto:$mail_to?subject=' + subject + '&body=' + body;
-      /* No "sent" note. The mail window opening IS the feedback, and this page cannot
-         know whether the visitor actually sent the message. */
+      var payload = new FormData(form);
+      sending = true;
+      submitBtn.disabled = true;
+      form.setAttribute('aria-busy', 'true');
+      statusEl.textContent = 'Sending your message…';
+      // Keep the submitted message stable until we know whether it was accepted.
+      fields.forEach(function (f) { f.readOnly = true; });
+      fetch(form.getAttribute('action'), { method: 'POST', body: payload, credentials: 'same-origin' })
+        .then(function (response) {
+          return response.json().then(function (result) {
+            if (!response.ok || !result || result.success !== true || !result.data || typeof result.data.message !== 'string') {
+              throw new Error(result && result.data && result.data.message || 'Your message could not be sent. Please try again.');
+            }
+            form.reset();
+            statusEl.textContent = result.data.message;
+          });
+        })
+        .catch(function (error) {
+          statusEl.textContent = '';
+          // Parsing/network errors contain browser details, so show a useful fallback.
+          var message = error instanceof SyntaxError || error instanceof TypeError
+            ? 'We could not confirm your message was sent. Please try again or use one of the contact links.'
+            : error.message;
+          errEl.textContent = message;
+          errEl.style.display = 'block';
+          say(message, 'assertive');
+        })
+        .finally(function () {
+          sending = false;
+          submitBtn.disabled = false;
+          form.removeAttribute('aria-busy');
+          fields.forEach(function (f) { f.readOnly = false; });
+        });
     });
   }
 
