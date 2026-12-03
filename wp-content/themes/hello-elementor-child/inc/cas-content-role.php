@@ -4,9 +4,7 @@
  *
  * manage_options is never granted to this role, and nothing here adds it to any role.
  * Theme CPTs and the Elementor library use the core 'post' capability type, so the role's
- * primitive caps (edit_posts and friends) cover every post type. The real limit is object
- * level: map_meta_cap refuses any post type that is not on the allowlist, and core already
- * refuses records the user did not author, because the role has no edit_others_* cap.
+ * primitive caps (edit_posts and friends) cover every post type. The object gate refuses post types outside the allowlist, with a separate owner entitlement for cross-author editorial workflows.
  */
 
 const CAS_CONTENT_ROLE         = 'cas_content';
@@ -70,6 +68,46 @@ function cas_content_is_user( $user_id ) {
 	return $user && in_array( CAS_CONTENT_ROLE, (array) $user->roles, true ) && ! in_array( 'administrator', (array) $user->roles, true );
 }
 
+/** True when this user is the exact owner account on the restricted role. */
+function cas_content_is_owner( $user_id ) {
+	$user = get_userdata( (int) $user_id );
+	return $user
+		&& 'cas_owner' === $user->user_login
+		&& array( CAS_CONTENT_ROLE ) === array_values( $user->roles )
+		&& user_can( $user_id, CAS_CONTENT_CAP );
+}
+
+/** Core's list, classic and bulk editors ask the *type*, separately from edit_post(ID).
+ * Give just the editorial types a distinct primitive and resolve it for the checked user.
+ * The shared core primitive also covers attachments, templates and plugin records.
+ */
+function cas_content_cross_author_type( $type ) {
+	return 'post' === $type;
+}
+
+add_action( 'registered_post_type', static function ( $type, $object ) {
+	if ( cas_content_cross_author_type( $type ) ) {
+		$object->cap->edit_others_posts = 'cas_editorial_' . $object->cap->edit_others_posts;
+	}
+}, 10, 2 );
+
+add_filter( 'map_meta_cap', static function ( $caps, $cap, $user_id ) {
+	foreach ( $caps as &$required ) {
+		if ( str_starts_with( $required, 'cas_editorial_' ) ) {
+			$required = cas_content_is_owner( $user_id ) ? CAS_CONTENT_CAP : substr( $required, strlen( 'cas_editorial_' ) );
+		}
+	}
+	return $caps;
+}, 9, 3 );
+
+/** Core Quick Edit and some native savers supply the acting user as author. */
+add_filter( 'wp_insert_post_data', static function ( $data, $input, $raw, $update ) {
+	if ( $update && cas_content_cross_author_type( $data['post_type'] ) && cas_content_is_owner( get_current_user_id() ) ) {
+		$data['post_author'] = get_post_field( 'post_author', $input['ID'], 'raw' );
+	}
+	return $data;
+}, -1, 4 );
+
 /** Create or refresh the role. Runs on init; the version option makes it a one-time write per change. */
 function cas_content_role_install() {
 	if ( (int) get_option( 'cas_content_role_version' ) === CAS_CONTENT_ROLE_VERSION && get_role( CAS_CONTENT_ROLE ) ) {
@@ -117,6 +155,9 @@ function cas_content_map_meta_cap( $caps, $cap, $user_id, $args ) {
 	$post = $id > 0 ? get_post( $id ) : null;
 	if ( ! $post || ! in_array( $post->post_type, CAS_CONTENT_POST_TYPES, true ) || ( 'edit_tutor_lesson' === $cap && 'lesson' !== $post->post_type ) ) {
 		return array( 'do_not_allow' );
+	}
+	if ( 'delete_post' === $cap && cas_content_cross_author_type( $post->post_type ) && cas_content_is_owner( $user_id ) ) {
+		$caps = array_replace( $caps, array_fill_keys( array_keys( $caps, 'delete_others_posts', true ), CAS_CONTENT_CAP ) );
 	}
 	if ( 'lesson' === $post->post_type && in_array( $cap, array( 'edit_post', 'edit_tutor_lesson' ), true ) ) {
 		$course = cas_content_author_lesson_course( (int) $post->ID, $user_id );
