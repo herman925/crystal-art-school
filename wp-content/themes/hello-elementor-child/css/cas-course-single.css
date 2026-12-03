@@ -26,6 +26,22 @@
 .cas-course-page .syl-more:focus { background: transparent; color: var(--muted); }
 .cas-course-page .syl-more:hover { background: transparent; color: var(--coral-ink); }
 .cas-course-page .course-buy button.btn { line-height: normal; }
+/* Webpage review W002: the course Add to cart button takes the same brushed-steel
+   finish as the nav .cart-btn (the --steel token, #2b2823 ink), not the copper
+   .btn.primary. Scoped to this one button on the course page, so the View course
+   link, the other buttons and the disabled and focus states are unchanged. The
+   ink measures 5.26:1 on the darkest steel stop. Colour is !important only to
+   beat .btn.primary's !important colour rules, as #complete-btn does. */
+.cas-course-page .course-buy button.btn[data-cas-add-to-cart] {
+  background-color: #c9c4bc;
+  background-image: linear-gradient(180deg, rgba(255,255,255,.30), transparent 55%), var(--steel);
+  color: #2b2823 !important; -webkit-text-fill-color: #2b2823 !important;
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(0,0,0,.22);
+}
+/* Keep the hover lift every .btn gets; the rule above would otherwise hold the resting shadow. */
+.cas-course-page .course-buy button.btn[data-cas-add-to-cart]:hover {
+  box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(0,0,0,.22);
+}
 .cas-course-page .syl-phase-btn { text-align: start; white-space: normal; font: 13.3333px Arial, sans-serif; line-height: normal; }
 .cas-course-page .syl-more { white-space: normal; line-height: normal; }
 .cas-course-page .syl-phase-btn:hover,
