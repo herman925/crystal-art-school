@@ -28,6 +28,7 @@ wp-content/themes/hello-elementor-child/css/cas-content-materials.css
 wp-content/themes/hello-elementor-child/css/cas-content-ui.css
 wp-content/themes/hello-elementor-child/css/cas-content-writing.css
 wp-content/themes/hello-elementor-child/css/cas-course-single.css
+wp-content/themes/hello-elementor-child/css/cas-free-video-editor.css
 wp-content/themes/hello-elementor-child/css/cas-free-videos.css
 wp-content/themes/hello-elementor-child/css/cas-home.css
 wp-content/themes/hello-elementor-child/css/cas-lesson.css
