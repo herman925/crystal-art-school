@@ -274,6 +274,34 @@ function cas_add_free_video_meta_box() {
 }
 add_action( 'add_meta_boxes', 'cas_add_free_video_meta_box' );
 
+/**
+ * The Featured image preview is landscape for every post type, because core pins
+ * it to a 2:1 box. On a Short that shows the cover in a shape the public page
+ * never uses — the Shorts rail is 9:16. One scoped stylesheet makes the preview
+ * match the section; it keys off the Section control above, so it is already
+ * right on first load and follows a switch, a replaced cover, a picked frame and
+ * a save/reopen without any state of its own. See the file's own comment.
+ */
+function cas_free_video_editor_assets() {
+	$screen = get_current_screen();
+	if ( ! $screen || CAS_FV_POST_TYPE !== $screen->post_type ) {
+		return;
+	}
+
+	$path = get_stylesheet_directory() . '/css/cas-free-video-editor.css';
+	if ( ! is_readable( $path ) ) {
+		return;
+	}
+
+	wp_enqueue_style(
+		'cas-free-video-editor',
+		get_stylesheet_directory_uri() . '/css/cas-free-video-editor.css',
+		array(),
+		filemtime( $path )
+	);
+}
+add_action( 'enqueue_block_editor_assets', 'cas_free_video_editor_assets' );
+
 function cas_render_free_video_meta_box( $post ) {
 	wp_nonce_field( 'cas_save_free_video_details', 'cas_free_video_nonce' );
 
@@ -307,9 +335,12 @@ function cas_render_free_video_meta_box( $post ) {
 	</p>
 	<p class="description">
 		<strong>Cover photograph:</strong> set it under <em>Featured image</em>. A card
-		with no cover is not shown on the page at all. Landscape rows want roughly
-		1280 &times; 720; Shorts want an upright picture. Any size works, because the
-		image is cropped to fit the slot.
+		with no cover is not shown on the page at all. The picture is cropped to fill
+		its slot, so any size works. For the sharpest result, upload for the shape of
+		the row: the landscape sections want roughly 1280 &times; 720, and
+		<strong>Shorts want an upright 9:16 picture, about 1080 &times; 1920</strong>.
+		The preview beside <em>Featured image</em> turns upright when the section is
+		Shorts, so you see the crop the page will show.
 	</p>
 	<?php
 }
