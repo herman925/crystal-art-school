@@ -1,0 +1,37 @@
+/* Free video editor: the cover preview follows the section.
+   Scoped to the Free videos editor only. Nothing here touches a public page.
+
+   The dashboard's Featured image panel is WordPress's own component, and core
+   pins its preview to a landscape box:
+   .editor-post-featured-image__preview .editor-post-featured-image__preview-image
+   { object-fit: cover; width: 100%; aspect-ratio: 2 / 1; }
+   So a Short showed its cover in a wide letterbox while the public Shorts row
+   shows the same picture upright (css/cas-free-videos.css:
+   .fv-grid.is-vertical .fv-thumb { aspect-ratio: 9 / 16 } with the image
+   object-fit: cover). This rule makes the editor preview match the surface it
+   is previewing.
+
+   Why CSS and not script: the section is a plain <select> in the Video details
+   box, and the selected option is the one source of truth. Keying the preview
+   off option[value="shorts"]:checked makes it correct on first load, when the
+   section is switched, after the cover is replaced or a frame is picked, and
+   after save/reopen — because the browser recomputes it whenever the option's
+   checked state changes, with no state to keep in step and nothing to fall out
+   of date. It also holds while the Video details box is collapsed: WordPress
+   hides that box with display:none, and :checked is state, not visibility.
+
+   The box stays a true 9:16 whatever the sidebar width. Width is capped (not
+   the height) so the portrait picture cannot tower over the panel, and the
+   height follows from the ratio. Core already centres the preview button on its
+   flex axis, so a narrower picture sits in the middle by itself. object-fit:
+   cover is restated for the same reason core sets it: the picture is framed,
+   never stretched or rewritten. */
+
+body.post-type-cas_free_video:has(#cas-fv-section option[value="shorts"]:checked)
+	.editor-post-featured-image__preview .editor-post-featured-image__preview-image {
+	width: min(100%, 169px);
+	height: auto;
+	aspect-ratio: 9 / 16;
+	object-fit: cover;
+	object-position: 50% 50%;
+}
