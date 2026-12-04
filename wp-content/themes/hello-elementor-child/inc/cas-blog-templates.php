@@ -737,6 +737,9 @@ function cas_render_blog_post() {
 	$banner  = cas_blog_image( $post, 'full', $banner_sizes, true );
 	$article = cas_blog_sectionise( apply_filters( 'the_content', get_the_content( null, false, $post ) ) );
 
+	// Use the banner's width only when the viewed Blog post actually renders a banner.
+	$article_class = ( $banner && (int) $post->ID === get_queried_object_id() ) ? ' article-banner-width' : '';
+
 	ob_start();
 	?>
 	<div class="container" style="padding-top:28px;">
@@ -756,7 +759,7 @@ function cas_render_blog_post() {
 	</div>
 
 	<main class="container" id="content" tabindex="-1">
-		<div class="article">
+		<div class="article<?php echo esc_attr( $article_class ); ?>">
 			<?php if ( ! $banner ) : ?>
 				<?php
 				// Without a featured image there is no banner, and the title has nowhere
@@ -1158,6 +1161,22 @@ function cas_blog_styles() {
    min-height — a fixed 1173.3px at every width in that band. A definite width
    takes the inline size back off the aspect ratio. */
 .post-banner { width: 100%; }
+
+/* Item 84 / Y002: the article and banner use equivalent page containers.
+   Keep the existing gutters; the 1025px cutoff is a viewport width, not a device check. */
+@media (min-width: 1025px) {
+  .article-banner-width { max-width: none; }
+  /* Keep the original .article measure on the template's trailing blocks only. */
+  .article.article-banner-width > :is(.blog-author-card, .blog-comments, .prevnext) {
+    max-width: min(760px, 55ch);
+    margin-inline: auto;
+  }
+  /* Replace Elementor's fallback only; keep kit and saved container spacing. */
+  :where(.article-banner-width > .elementor[data-elementor-type="wp-post"]) > .e-con.e-con-full {
+    --padding-left: var(--container-default-padding-left, 0px);
+    --padding-right: var(--container-default-padding-right, 0px);
+  }
+}
 
 /* repeat(3, 1fr) left a card-shaped hole whenever the rail had fewer than three
    cards, which it does on a site with three posts. One column per card, centred. */
