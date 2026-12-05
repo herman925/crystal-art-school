@@ -48,6 +48,20 @@ class ProducerTest(unittest.TestCase):
             with self.subTest(items=items), self.assertRaises(ValueError):
                 select(items)
 
+    def test_blog_profile_has_distinct_artifact_identity(self):
+        profile = fetch.package.BLOG_PROFILE
+        self.assertEqual(fetch.package.artifact_name(self.sha, 12, 3), self.name)
+        named = fetch.package.artifact_name(self.sha, 12, 3, profile)
+        self.assertEqual(named, f"website-blog-template-v1-{self.sha}-12-3")
+        binding = dict(id=12, head_branch="main", head_sha=self.sha, repository_id=fetch.REPO_ID,
+                       head_repository_id=fetch.REPO_ID)
+        artifact = dict(id=44, expired=False, name=named, size_in_bytes=1000,
+                        digest="sha256:" + self.sha + "0"*24, workflow_run=binding)
+        info = dict(total_count=1, artifacts=[artifact])
+        self.assertEqual(fetch.check_artifact(info, 12, named, self.sha)["id"], 44)
+        with self.assertRaisesRegex(ValueError, "foreign or expired artifact"):
+            fetch.check_artifact(info, 12, self.name, self.sha)
+
     def test_zip_digest_and_only_two_regular_members(self):
         for extra in (None, "../foreign", "credentials.txt", "symlink"):
             with self.subTest(extra=extra), tempfile.TemporaryDirectory() as tmp:

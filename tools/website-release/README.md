@@ -10,6 +10,51 @@ The **Website package dry-run** Actions job builds the exact `after` SHA of a pu
 * The baseline package has 270 Git blobs (257 child theme, seven uploader and six MU) and one generated Account form. The tracked hero lock and historical video signer are byte-identical to the installed files. Ordinary releases require baseline bytes for the signer, every MU file, the generated form and the image rewrite rule. The observer requires the physical MU directory to remain 0555.
 * Of item 73's 282 mapped paths, 271 travel in this tar, six Tutor patch postimages are observed only, and five guide files under `docs_site/` belong to the separate guide installer. The observer checks seven additional Tutor dependencies, for 284 website and vendor preimages at this baseline.
 
+## Fixed Blog release profile
+
+`blog-template-v1` binds the exact item 84 replacement, all 272 owned rows,
+and the dependency observer's hashes to a distinct reference artifact. For the
+fixed owned tree, the existing workflow builds that artifact on a main push
+alongside the unchanged full-site artifact. `fetch_main.py --profile
+blog-template-v1` authenticates and reproduces it using the same main-only checks.
+
+The verifier and installer load only the exact, hash-checked helper bundle.
+`blog_profile.py` collects filesystem evidence only: physical site identity,
+all owned files (including protected/generated keeps), fixed core/theme and
+plugin hashes, and contextual Tutor hashes. It does not bootstrap WordPress,
+read configuration, or connect to a database. The full-site policy is unchanged.
+
+The Blog profile takes bounded, ordinary signed-out HTTPS samples
+under the existing lock before staging, after installed-file readback and,
+if needed, after disk restoration. It requires the old baseline on the two
+fixed banner articles and index, then the exact reviewed class and CSS on
+both articles (CSS only on the index). It compares normalized content,
+trailing sections, served Elementor stylesheet bytes, and the unchanged Home
+control. It records the phase and exact response hashes but does not infer
+uncached execution or any PHP worker identity from response headers.
+
+A failed candidate check enters guarded disk compensation first. A
+`disk-restored` receipt remains unfinished until the fixed public samples
+also match the old baseline, including the absence of candidate CSS/markers.
+Then the result is `sampled-public-baseline-verified`, not an origin or
+all-worker recovery claim. See [Blog release window and closeout](INSTALL.md#blog-release-window-and-closeout).
+
+Content is compared to the release-window baseline, not frozen to historical
+bytes or private settings. The independently matched CLI cases cover the
+ordinary schema and link hooks even if not present in the live samples.
+Public samples do not prove private state, cache convergence, writer drain,
+viewport geometry, or licensed editor behavior.
+
+The main-push reference plan is not installable: it has no approval,
+site or `blog_observation_sha256`. Use the [Blog profile preflight](INSTALL.md#blog-profile-preflight)
+to verify fresh filesystem evidence and bind the canonical observation digest
+and site to the unapproved plan. The installer re-observes and compares that
+digest under the lock before sampling the old pages or staging the replacement.
+This is not an exception to the full-site guard or authority to reuse #300.
+Require a new authenticated main artifact, exact site-bound approval, and
+operator evidence for the writer reservation and affected job drain. Tutor
+remains unqualified and both holds stand.
+
 ## Reproduce a candidate
 
 Run from the repository root in a checkout of the reviewed packaging code with both Git commits available. Requirements are Git, Python 3.9+, PHP CLI, Node, curl and tar. The same policy SHA, candidate SHA and pinned input produce identical archive bytes on Linux. For the current checkout, confirm its full SHA against the authenticated candidate ref.

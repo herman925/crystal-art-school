@@ -44,3 +44,27 @@ jobs:
             ${{ runner.temp }}/plan.json
           if-no-files-found: error
           retention-days: 7
+      - name: Build fixed Blog reference package when its owned tree matches
+        id: blog-reference
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          if [[ "$(git rev-parse "$REVISION:wp-content")" != cb38341d66e0fc2fd4e75495f642be93608352ff ]]; then
+            exit 0
+          fi
+          dir="$RUNNER_TEMP/blog-reference"
+          mkdir "$dir"
+          args=(--commit "$REVISION" --policy-commit "$REVISION" --reference-only
+                --profile blog-template-v1 --template "$RUNNER_TEMP/account.php" --package "$dir/website.tar")
+          python3 tools/website-release/package.py build "${args[@]}"
+          python3 tools/website-release/package.py verify "${args[@]}" --plan-template "$dir/plan.json"
+          printf 'built=true\n' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.blog-reference.outputs.built == 'true'
+        with:
+          name: website-blog-template-v1-${{ env.REVISION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/blog-reference/website.tar
+            ${{ runner.temp }}/blog-reference/plan.json
+          if-no-files-found: error
+          retention-days: 7
