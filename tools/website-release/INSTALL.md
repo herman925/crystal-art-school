@@ -92,6 +92,75 @@ receipt="~/.crystal-website-releases/$approved_plan_digest"
 * After process termination, inspect the saved receipt, then authorize rollback of that same plan. A new install cannot replay it. Rollback checks current versions, protected paths, root/parent identities, postimages and independent backups. It restores or removes owned changes in reverse order and verifies every result. If interrupted again, the same rollback can continue from its recorded intent. A completed rollback can be inspected repeatedly.
 * A third hash, a different inode with identical bytes, a changed backup or a foreign root stops recovery. Preserve the receipt and backups, identify the other release, and review the mixed state with its operator. Keep the unfinished transaction in place until reconciled. A later attempt needs a fresh observation and approval. A process killed before publishing a receipt can leave a private `.prepare-*` directory. Public writes start only after receipt publication.
 
+## Blog profile preflight
+
+Use the same authenticated main-push provenance and pinned SSH/site identity
+as above, but fetch with `fetch_main.py --profile blog-template-v1` and use
+its distinct verified tar and reference plan. Never reuse #300. For the
+separately authorized preflight, in the same private mode-0700 operator input
+directory, stage the five ordinary tool files listed under Host boundary
+**plus `blog_profile.py` and `blog_smoke.py`** from the verified main commit.
+Verify all seven staged tool hashes against the clean checkout before
+executing any tool, and both helper hashes against the reference plan's
+`profile_tools`. Use `identify` through the same pinned route to record the
+physical site identity as JSON in `"$work/site.json"`.
+
+With the scoped reservation in effect, collect filesystem-only evidence from
+those verified tools and verify it locally against the reconstructed artifact:
+
+```bash
+"${remote[@]}" "python3 -EBs $input/blog_profile.py" \
+  < "$work/site.json" > "$work/blog-observed.json"
+python3 -B tools/website-release/package.py verify --profile blog-template-v1 \
+  --commit "$revision" --policy-commit "$revision" --template "$work/account.php" \
+  --package "$work/verified/website.tar" --observations "$work/blog-observed.json" \
+  --plan-template "$work/blog-unapproved.json"
+```
+
+The verified draft must differ from the authenticated reference plan only by
+its verified `site` and `blog_observation_sha256`. Preserve both fields,
+retain the observation privately, and complete the exact plan approval above.
+Stage only the verified archive and exact approved plan alongside the verified
+tools for installation. Recheck main, hashes, and the reservation. The shared
+installer compares a new locked observation to the approved canonical digest
+before old-phase public sampling and replacement. Rollback uses the same
+saved approval bytes, its receipt identity, and verified helpers; it does not
+need a new artifact or use a substitute plan. Tutor hashes are observations,
+not qualification. No database connection is used by the profile.
+
+## Blog release window and closeout
+
+- Reserve the site file writer and acknowledge a scoped pause on Blog and
+  Elementor saves/publishes and competing deployment or cache writers. Check
+  the affected schedule/queue for pending publications, updater work, cache
+  jobs and in-flight Blog writes; exclude conflicting work by schedule or get
+  its operator to confirm pause and drain. Refresh the checks before staging
+  and replacement. A quiet sample and the installer lock support this
+  reservation; neither proves it. No site-wide pause or proof about unrelated
+  shared workers is required. Keep separate Tutor holds unchanged.
+- Use pinned inventory and the fixed ordinary signed-out HTTPS routes (no
+  redirects). With the old target hash verified, sample the expected old
+  phase before staging. After exact installed-file readback, require the
+  exact new marker and CSS on both banner articles, CSS only on the index,
+  and matching normalized sections and stylesheet bytes, including the
+  unrelated Home control. A missing response or mismatch fails the release.
+  This is evidence only of the sampled public output. Do not derive origin
+  execution or cache freshness from headers, flush caches, or claim private
+  settings or writer drain from the samples.
+- Keep the reservation and affected editing pause until `installed` with
+  the candidate samples verified, or `rolled-back` with
+  `blog_recovery: sampled-public-baseline-verified`. Disk compensation runs
+  first with the original inode/hash and backup guards; a public check
+  cannot prevent it. `disk-restored` records the verified old disk hash but
+  is nonfinal: if a sampled response is unavailable, differs from baseline,
+  or still has the candidate marker/CSS, status reports
+  `sampled-public-baseline-unverified` and other installs remain blocked.
+  Keep the reservation and retry the same authorized rollback command only
+  to recheck public closeout without restoring disk again. An old-looking
+  response can be cached, so matching restored samples verify sampled
+  output only, not origin freshness or every worker. Preserve the receipt
+  and stop on any disk identity conflict.
+
 ## Future main connection
 
 After the workflow is merged, the first main push should produce a successful run with `event=push`, `head_branch=main` and `head_sha` equal to that merge. Verify the run and downloadable pair with the operator fetch command above. A draft PR check cannot establish delivery of that future event. Production activation still requires fresh parity for the actual merged SHA, the exclusive-writer window and a bounded approved installation with readback and smoke checks. Baselines advance from a successful accepted release receipt.

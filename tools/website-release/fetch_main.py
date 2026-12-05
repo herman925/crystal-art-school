@@ -72,6 +72,7 @@ def main():
     parser.add_argument("--run", type=int, required=True)
     parser.add_argument("--attempt", type=int, required=True)
     parser.add_argument("--template", type=Path, required=True, help="pinned public Tutor template")
+    parser.add_argument("--profile", choices=[package.BLOG_PROFILE])
     parser.add_argument("--output", type=Path, required=True, help="new private local directory")
     args = parser.parse_args()
     revision = package.commit(args.commit)
@@ -82,7 +83,7 @@ def main():
     workflow = json.loads(api("actions/workflows/website-package.yml"))
     run = f"actions/runs/{args.run}"
     check_run(workflow, json.loads(api(run)), revision, args.run, args.attempt)
-    name = f"website-{revision}-{args.run}-{args.attempt}"
+    name = package.artifact_name(revision, args.run, args.attempt, args.profile)
     artifact = check_artifact(json.loads(api(f"{run}/artifacts?name={name}")), args.run, name, revision)
     with TemporaryDirectory(dir=args.output.parent) as scratch:
         stage = Path(scratch) / "verified"
@@ -93,7 +94,8 @@ def main():
         expected = Path(scratch) / "expected.json"
         subprocess.run([sys.executable, "-B", Path(package.__file__), "verify", "--reference-only",
                         "--commit", revision, "--policy-commit", revision, "--template", args.template,
-                        "--package", stage / "website.tar", "--plan-template", expected], check=True)
+                        "--package", stage / "website.tar", "--plan-template", expected,
+                        *package.profile_args(args.profile)], check=True)
         package.require(expected.read_bytes() == (stage / "plan.json").read_bytes(), "plan template differs")
         check_run(workflow, json.loads(api(run)), revision, args.run, args.attempt)
         check_main(revision)

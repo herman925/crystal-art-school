@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import signal
 import sys
+from types import SimpleNamespace
 import tarfile
 import tempfile
 import unittest
@@ -13,6 +14,8 @@ from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools/website-release"
 sys.path.insert(0, str(TOOLS))
+import blog_profile
+import blog_smoke
 import install
 import package
 
@@ -20,12 +23,110 @@ ASSET = package.THEME + "js/example.js"
 MODULE = package.THEME + "inc/example.php"
 LOADER = package.THEME + "functions.php"
 FORM = b"<?php /* synthetic account template */"
+BLOG_TEMPLATE = TOOLS.parents[1] / package.BLOG_CHANGE["path"]
 
 
 def put(base, name, data):
     p = base / name
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_bytes(data)
+
+
+class BlogSmokeTest(unittest.TestCase):
+    def html(self, route, after=False):
+        id = blog_smoke.ROUTES[route]
+        assets = blog_smoke.CSS_FILES - ({"post-530.css"} if id != 530 else set()) - ({"post-205.css"} if id is None else set())
+        links = "".join(f'<link rel="stylesheet" href="{blog_smoke.ORIGIN}{blog_smoke.CSS_PREFIX}{n}?ver={2 if after else 1}">'
+                        for n in sorted(assets))
+        delta = blog_smoke.BLOCK.search(BLOG_TEMPLATE.read_text())[0]
+        css = f'<style id="cas-blog-inline-css">.article {{color: black}}{delta if after else ""}</style>'
+        main = '<main id="content">Home control</main>'
+        if id:
+            prose = '<p>Synthetic body <a href="https://example.invalid" target="_blank" rel="noopener">Link</a></p>'
+            prose += '<div id="rank-math-rich-snippet-wrapper">Synthetic schema</div>'
+            if id == 530:
+                prose = f'<div data-elementor-type="wp-post" data-elementor-id="530"><div class="e-con e-con-full" style="padding: 23px">{prose}</div></div>'
+            marker = " article-banner-width" if after else ""
+            main = (f'<div data-elementor-type="single-post" data-elementor-id="205" class="post-{id}">'
+                    '<header class="post-banner"><img src="/banner.png" alt=""><h1>Article</h1></header>'
+                    f'<main id="content"><div class="article{marker}"><div class="byline">Author</div>{prose}'
+                    '<aside class="blog-author-card">Author bio</aside><div class="blog-comments">Comments</div>'
+                    '<div class="prevnext">Next post</div></div><section id="keep-reading">Related</section></main></div>')
+        elif route == "/blog/":
+            main = '<main id="content"><div id="blog-grid">Article cards</div></main>'
+        return (f'<html><head><title>Fixture</title>{links}{css if route != "/" else ""}</head>'
+                '<body class="elementor-kit-5"><header data-elementor-type="header" data-elementor-id="29">Header</header>'
+                f'{main}<footer data-elementor-type="footer" data-elementor-id="30">Footer</footer></body></html>')
+
+    def test_expected_delta_and_required_markers(self):
+        for route in blog_smoke.ROUTES:
+            before = blog_smoke.fingerprint(route, self.html(route), False)
+            after = blog_smoke.fingerprint(route, self.html(route, True), True)
+            self.assertEqual(before[0], after[0])
+            self.assertEqual(set(before[1]), set(after[1]))
+        route = "/how-to-collect-artworks/"
+        for old, changed in [("article article-banner-width", "article"), ("e-con-full", "e-con-boxed"),
+                             ('data-elementor-id="205"', 'data-elementor-id="206"')]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                blog_smoke.fingerprint(route, self.html(route, True).replace(old, changed), True)
+
+    def test_compares_real_content_shell_and_stylesheet_bytes(self):
+        state = {"phase": False, "from": None, "to": None, "css": b"unchanged"}
+
+        def response(path, mime, remaining):
+            self.assertGreater(remaining, 0)
+            if mime == b"text/css":
+                return state["css"]
+            html = self.html(path, state["phase"])
+            if state["from"]:
+                html = html.replace(state["from"], state["to"])
+            return html.encode()
+
+        with patch.object(blog_smoke, "get", side_effect=response):
+            sample = blog_smoke.capture("old")
+            before = sample["fingerprints"]
+            self.assertEqual(sample["scope"], "sampled-public-output")
+            self.assertEqual(sample["phase"], "old")
+            self.assertEqual(sample["responses"], {r: package.digest(self.html(r).encode()) for r in blog_smoke.ROUTES})
+            state["phase"] = True
+            self.assertEqual(before, blog_smoke.capture("new")["fingerprints"])
+            for old, new in [('rel="noopener"', 'rel="nofollow"'), ("Synthetic schema", "Different schema"),
+                             ("Next post", "Changed footer links"), ("Home control", "Changed Home"),
+                             ("Article cards", "Changed index")]:
+                state.update({"from": old, "to": new})
+                with self.subTest(old=old):
+                    self.assertNotEqual(before, blog_smoke.capture("new")["fingerprints"])
+            state.update({"from": None, "css": b"padding: 1px"})
+            self.assertNotEqual(before, blog_smoke.capture("new")["fingerprints"])
+
+    def test_transport_refuses_uncertain_or_unexpected_responses(self):
+        valid = (b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\n"
+                 b"X-Hcdn-Cache-Status: DYNAMIC\r\nX-Powered-By: PHP/8.3.37\r\n\r\n<html></html>")
+        with patch.object(blog_smoke.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout=valid)) as run:
+            self.assertEqual(blog_smoke.get("/", b"text/html", 3), b"<html></html>")
+            self.assertEqual(run.call_args.args[0][-1], "https://crystalau.com/")
+        for raw in (valid.replace(b"200 OK", b"302 Found"),
+                    valid.replace(b"text/html", b"text/plain"), valid.split(b"\r\n\r\n")[0]):
+            with patch.object(blog_smoke.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout=raw)), \
+                    self.assertRaises(ValueError):
+                blog_smoke.get("/", b"text/html", 3)
+
+
+    def test_capture_requires_every_route_and_correct_phase(self):
+        for missing in blog_smoke.ROUTES:
+            for phase, installed in (("old", False), ("new", True), ("restored", False)):
+                def response(path, mime, remaining):
+                    if path == missing:
+                        raise ValueError("unavailable route")
+                    return self.html(path, installed).encode() if mime == b"text/html" else b"style"
+
+                with self.subTest(phase=phase, missing=missing), patch.object(blog_smoke, "get", side_effect=response):
+                    with self.assertRaisesRegex(ValueError, "unavailable route"):
+                        blog_smoke.capture(phase)
+        for route in ("/how-to-collect-artworks/", "/about-choosing-watercolor/", "/blog/"):
+            with self.subTest(route=route), self.assertRaisesRegex(ValueError, "stylesheet does not match release phase"):
+                blog_smoke.fingerprint(route, self.html(route, True), False)
+
 
 
 class WebsiteInstallTest(unittest.TestCase):
@@ -112,6 +213,238 @@ class WebsiteInstallTest(unittest.TestCase):
         self.assertFalse((self.root / MODULE).exists())
         self.assertEqual((self.root / package.FORM).read_bytes(), FORM)
         self.assertEqual((self.root / "wp-content/uploads/untouched").read_bytes(), b"unrelated fixture")
+
+    def use_blog_fixture(self):
+        # Model the exact one-row boundary with synthetic bytes in a private root.
+        change = dict(path=ASSET, old=package.digest(self.before[ASSET]), new=package.digest(self.after[ASSET]))
+        scope = patch.object(package, "BLOG_CHANGE", change)
+        scope.start()
+        self.addCleanup(scope.stop)
+        del self.manifest["files"][MODULE], self.payload[MODULE]
+        paths = self.tools / "raw-paths.txt"
+        paths.write_text("".join(p + "\n" for p in paths.read_text().splitlines() if p != MODULE))
+        self.payload[LOADER] = self.before[LOADER]
+        kept = package.digest(self.before[LOADER])
+        self.manifest["files"][LOADER] = dict(source="git", action="keep", old=kept, new=kept)
+        self.manifest["profile"] = package.BLOG_PROFILE
+        self.manifest["profile_tools"] = {}
+        for name in package.BLOG_TOOLS:
+            data = (TOOLS / name).read_bytes()
+            put(self.tools, name, data)
+            self.manifest["profile_tools"][name] = package.digest(data)
+        # Authenticate real helper bytes, then replace only observation inputs in tests.
+        observer = package.load_blog_observer(self.tools, self.manifest["profile_tools"])
+        self.blog_files = dict(observer.FILE_PINS)
+        self.blog_requests = []
+        fixture_html = BlogSmokeTest().html
+
+        def response(path, mime, remaining):
+            if mime == b"text/css":
+                return b"unchanged fixture stylesheet"
+            # Exercise the real capture/phase checks while never using the network.
+            with install.directory(self.state) as fd, self.assertRaises(BlockingIOError):
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            after = (self.root / ASSET).read_bytes() == self.after[ASSET]
+            self.blog_requests.append((path, after))
+            return fixture_html(path, after).encode()
+
+        observer.smoke.get = response
+        self.blog_tutor = {p: "1" * 64 for group in ("tutor_dependencies", "tutor_patch_postimages")
+                           for p in self.policy[group]}
+        site = install.site_id(self.root)
+        observer.SITE_SHA256 = package.digest(json.dumps(site, separators=(",", ":")).encode())
+
+        def readback(tools, tutor_paths):
+            return dict(paths=self.blog_files, trees=observer.TREE_PINS,
+                        tutor_unqualified={p: self.blog_tutor[p] for p in tutor_paths})
+
+        observer.dependency_readback = readback
+        load = package.load_blog_observer
+
+        def fixture_observer(tools, pins):
+            load(tools, pins)
+            return observer
+
+        loader = patch.object(package, "load_blog_observer", side_effect=fixture_observer)
+        loader.start()
+        self.addCleanup(loader.stop)
+        inventory = patch.object(package, "BLOG_FILE_MAP_SHA256", package.digest(
+            json.dumps(self.manifest["files"], sort_keys=True, separators=(",", ":")).encode()))
+        inventory.start()
+        self.addCleanup(inventory.stop)
+        self.make_archive()
+        observation = dict(profile=package.BLOG_PROFILE, site=site,
+                           owned={p: r["old"] for p, r in self.manifest["files"].items()},
+                           **readback(self.tools, self.blog_tutor))
+        observer.verify(observation, site, observation["owned"], self.blog_tutor)
+        self.plan["blog_observation_sha256"] = package.blog_observation_digest(observation)
+
+    def test_blog_profile_requires_verified_preflight_and_exact_artifact(self):
+        self.use_blog_fixture()
+        missing_pin = {k: v for k, v in self.plan.items() if k != "blog_observation_sha256"}
+        with self.assertRaisesRegex(ValueError, "verified Blog preflight observation digest required"):
+            self.invoke("install", missing_pin)
+        self.assertFalse(self.state.exists())
+        key = next(iter(self.blog_tutor))
+        self.blog_tutor[key] = "2" * 64
+        with self.assertRaisesRegex(ValueError, "locked Blog observation differs"):
+            self.invoke("install")
+        self.blog_tutor[key] = "1" * 64
+        self.assertEqual(self.blog_requests, [])
+        self.assertFalse(self.receipt().exists())
+        revised = copy.deepcopy(self.manifest)
+        revised["files"][LOADER]["new"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "exact reviewed owned inventory"):
+            package.operator_plan(revised, self.plan["artifact_sha256"])
+        missing = {k: v for k, v in self.plan.items() if k not in ("profile", "profile_tools", "blog_observation_sha256")}
+        with self.assertRaisesRegex(ValueError, "artifact and plan profile differ"):
+            self.invoke("install", missing)
+        for fields, message in [
+            ({"profile": "other"}, "unrecognized release profile"),
+            ({"changes": []}, "exact reviewed replacement"),
+            ({"site": []}, "approved host"),
+            ({"artifact_sha256": "0" * 64}, "artifact digest"),
+        ]:
+            with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, message):
+                self.invoke("install", {**self.plan, **fields})
+        self.baseline()
+        self.assertEqual(list(self.state.iterdir()), [])
+
+    def test_blog_profile_rechecks_dependencies_at_readback(self):
+        self.use_blog_fixture()
+        old = install.blog_readback
+
+        def changed_after_install(plan, tools, expected, tutor_paths, **kwargs):
+            if expected[ASSET] == self.plan["changes"][0]["new"]:
+                self.blog_files[next(iter(self.blog_files))] = "different"
+            return old(plan, tools, expected, tutor_paths, **kwargs)
+
+        with patch.object(install, "blog_readback", side_effect=changed_after_install):
+            with self.assertRaisesRegex(ValueError, "Blog filesystem dependency drift"):
+                self.invoke("install")
+        self.assertEqual(self.invoke("status")["paths"], {ASSET: "restored"})
+        self.baseline()
+
+    def test_blog_observer_bytes_match_approved_reference(self):
+        self.use_blog_fixture()
+        # An ordinary edit to either file must prevent loading the verified bundle.
+        for name in package.BLOG_TOOLS:
+            original = (self.tools / name).read_bytes()
+            put(self.tools, name, original + b"\n")
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "observer bytes differ"):
+                self.invoke("install")
+            put(self.tools, name, original)
+        self.assertFalse(self.receipt().exists())
+        self.baseline()
+
+    def test_blog_public_render_drift_compensates_and_verifies_recovery(self):
+        self.use_blog_fixture()
+        baseline = {"fingerprints": {"home": "old"}, "phase": "old"}
+        candidate = {"fingerprints": {"home": "changed"}, "phase": "new"}
+        restored = {**baseline, "phase": "restored"}
+        with patch.object(
+                install, "blog_smoke", side_effect=[baseline, candidate, restored]) as smoke:
+            with self.assertRaisesRegex(ValueError, "Blog public render drift"):
+                self.invoke("install")
+        self.assertEqual([c.args[-1] for c in smoke.call_args_list], ["old", "new", "restored"])
+        result = self.invoke("status")
+        self.assertEqual(result["paths"], {ASSET: "restored"})
+        self.assertEqual(result["phase"], "rolled-back")
+        self.assertEqual(result["blog_recovery"], "sampled-public-baseline-verified")
+        self.baseline()
+
+    def test_blog_failed_recovery_smoke_holds_after_disk_restore(self):
+        self.use_blog_fixture()
+        baseline = {"fingerprints": {"home": "old"}, "phase": "old"}
+        with patch.object(
+                install, "blog_smoke", side_effect=[baseline, ValueError("candidate unavailable"),
+                                                   ValueError("public response unavailable")]):
+            with self.assertRaisesRegex(ValueError, "disk restored; sampled public baseline unverified"):
+                self.invoke("install")
+        result = self.invoke("status")
+        self.assertEqual(result["paths"], {ASSET: "restored"})
+        self.assertEqual(result["phase"], "disk-restored")
+        self.assertEqual(result["blog_disk_baseline"], {ASSET: self.plan["changes"][0]["old"]})
+        self.assertEqual(result["blog_recovery"], "sampled-public-baseline-unverified")
+        self.baseline()
+        # An unfinished receipt blocks another release until the same receipt closes.
+        with self.assertRaisesRegex(ValueError, "recover unfinished release"):
+            self.invoke("install", {**self.plan, "approval": "another synthetic approval"})
+        disk = install.stamp(self.root / ASSET)
+        for response in (ValueError("Blog smoke stylesheet does not match release phase"),
+                         {"phase": "restored", "fingerprints": {"home": "different"}}):
+            with self.subTest(response=response), patch.object(
+                    install, "blog_smoke", side_effect=[response]):
+                with self.assertRaisesRegex(ValueError, "sampled public baseline unverified"):
+                    self.invoke("rollback")
+            self.assertEqual(self.invoke("status")["phase"], "disk-restored")
+            self.assertEqual(install.stamp(self.root / ASSET), disk)
+        with patch.object(
+                install, "blog_smoke", return_value={**baseline, "phase": "restored"}) as smoke:
+            self.assertEqual(self.invoke("rollback")["phase"], "rolled-back")
+            self.assertEqual(smoke.call_args.args[-1], "restored")
+        self.assertEqual(self.invoke("status")["blog_recovery"], "sampled-public-baseline-verified")
+        self.assertEqual(install.stamp(self.root / ASSET), disk)
+
+    def test_blog_profile_reuses_lock_keep_inventory_and_interrupted_rollback(self):
+        self.use_blog_fixture()
+        self.state.mkdir(mode=0o700)
+        with install.directory(self.state) as fd:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaises(BlockingIOError):
+                self.invoke("install")
+        self.blog_files[next(iter(self.blog_files))] = "different"
+        with self.assertRaisesRegex(ValueError, "Blog filesystem dependency drift"):
+            self.invoke("install")
+        self.blog_files = dict(blog_profile.FILE_PINS)
+        for path, detail in [(ASSET, "inventory drift"), (LOADER, "inventory drift"),
+                             (MODULE, "unrecognized path")]:
+            put(self.root, path, b"drift")
+            with self.assertRaisesRegex(ValueError, detail):
+                self.invoke("install")
+            if path in self.before:
+                put(self.root, path, self.before[path])
+            else:
+                (self.root / path).unlink()
+        self.assertFalse(self.receipt().exists())
+        self.assertEqual(self.invoke("install")["paths"], {ASSET: "owned"})
+        journal_path = self.receipt() / "journal.json"
+        original = journal_path.read_bytes()
+        journal = json.loads(original)
+        self.assertEqual(journal["profile"], package.BLOG_PROFILE)
+        self.assertEqual(journal["blog_smoke_before"]["phase"], "old")
+        self.assertEqual(journal["blog_smoke_after"]["phase"], "new")
+        self.assertEqual(self.blog_requests, [(r, after) for after in (False, True) for r in blog_smoke.ROUTES])
+        self.assertEqual(set(journal["blog_smoke_after"]["responses"]), set(blog_smoke.ROUTES))
+        receipt_approval = self.receipt() / "approval.json"
+        exact_approval = receipt_approval.read_bytes()
+        receipt_approval.write_bytes(exact_approval + b"\n")
+        with self.assertRaisesRegex(ValueError, "exact recorded approval"):
+            self.invoke("rollback")
+        self.assertEqual((self.root / ASSET).read_bytes(), self.after[ASSET])
+        receipt_approval.write_bytes(exact_approval)
+        self.assertEqual(journal["tutor_unqualified"], self.blog_tutor)
+        t = next(iter(self.blog_tutor))
+        self.blog_tutor[t] = "2" * 64
+        with self.assertRaisesRegex(ValueError, "contextual Tutor state changed"):
+            self.invoke("rollback")
+        self.blog_tutor[t] = "1" * 64
+        del journal["profile"]
+        journal_path.write_text(json.dumps(journal))
+        with self.assertRaisesRegex(ValueError, "receipt profile differs"):
+            self.invoke("status")
+        journal_path.write_bytes(original)
+        replace = install.replace_from
+
+        def stop_after_undo(anchor, parent, name, exclusive):
+            replace(anchor, parent, name, exclusive)
+            raise KeyboardInterrupt("simulated interruption after undo rename")
+
+        with patch.object(install, "replace_from", stop_after_undo), self.assertRaises(KeyboardInterrupt):
+            self.invoke("rollback")
+        self.assertEqual(self.invoke("status")["paths"], {ASSET: "restored"})
+        self.assertEqual(self.invoke("rollback")["phase"], "rolled-back")
+        self.baseline()
 
     def test_serial_install_scoped_backup_and_reverse_rollback(self):
         sequence = []

@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tarfile
+from types import ModuleType
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 
@@ -23,6 +24,52 @@ VENDOR_REV = "c94dc761ab67c97c56922e9526b9fa6e76f84717"
 RECIPE = "tools/vendor-patches/build-account-override.py"
 FORM_HASH = "4db1b09d8285e3f532e47b5306ab2a013868982f906a90c6fa05e65754f3392c"
 REWRITE = THEME + "img/.htaccess"
+BLOG_PROFILE = "blog-template-v1"
+BLOG_TOOLS = ("blog_profile.py", "blog_smoke.py")
+BLOG_FILE_MAP_SHA256 = "43b862b2b36338e0b793a2aa8b2490125681a41b2b9b01bc4a81548daa40f767"
+BLOG_CHANGE = dict(
+    path=THEME + "inc/cas-blog-templates.php",
+    old="131a7d5ae4fbc492f8e41a91aba5e7824202764c1763350014603be1f65c79e2",
+    new="d2911fd6d5eae4fd48d7565f87984a85663d029bd6d193b9c97e4b97868de146",
+)
+
+
+def require_blog_scope(changes):
+    require(changes == [BLOG_CHANGE], "Blog profile requires the exact reviewed replacement")
+
+
+def require_blog_inventory(files):
+    require(digest(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()) ==
+            BLOG_FILE_MAP_SHA256, "Blog profile requires the exact reviewed owned inventory")
+
+
+def load_blog_observer(tools, expected):
+    require(set(expected) == set(BLOG_TOOLS), "invalid Blog observer digests")
+    sources = {name: (tools / name).read_bytes() for name in BLOG_TOOLS}
+    require(all(digest(data) == expected[name] for name, data in sources.items()),
+            "Blog observer bytes differ from plan")
+    name = "blog_profile.py"
+    module = ModuleType("blog_profile")
+    # Execute the verified snapshot, not a second read or an import-cache entry.
+    exec(compile(sources[name], str(tools / name), "exec"), module.__dict__)
+    smoke_name = "blog_smoke.py"
+    module.smoke = ModuleType("blog_smoke")
+    exec(compile(sources[smoke_name], str(tools / smoke_name), "exec"), module.smoke.__dict__)
+    return module
+
+
+def blog_observation_digest(observation):
+    return digest(json.dumps(observation, sort_keys=True, separators=(",", ":")).encode())
+
+
+def profile_args(profile):
+    return ["--profile", BLOG_PROFILE] if profile == BLOG_PROFILE else []
+
+
+def artifact_name(revision, run, attempt, profile=None):
+    require(profile in (None, BLOG_PROFILE), "unrecognized release profile")
+    prefix = "website" if profile is None else "website-" + profile
+    return f"{prefix}-{revision}-{run}-{attempt}"
 
 
 def require(condition, message):
@@ -135,9 +182,16 @@ def install_tier(path):
 
 def operator_plan(manifest, package_hash):
     paths = sorted(manifest["files"], key=lambda p: (install_tier(p), p))
-    return dict(approval="", site=None, candidate=manifest["candidate"], artifact_sha256=package_hash,
-                changes=[dict(path=p, old=manifest["files"][p]["old"], new=manifest["files"][p]["new"])
-                         for p in paths if manifest["files"][p]["action"] != "keep"])
+    result = dict(approval="", site=None, candidate=manifest["candidate"], artifact_sha256=package_hash,
+                  changes=[dict(path=p, old=manifest["files"][p]["old"], new=manifest["files"][p]["new"])
+                           for p in paths if manifest["files"][p]["action"] != "keep"])
+    if "profile" in manifest:
+        require(manifest["profile"] == BLOG_PROFILE, "unrecognized release profile")
+        require_blog_scope(result["changes"])
+        require_blog_inventory(manifest["files"])
+        result["profile"] = BLOG_PROFILE
+        result["profile_tools"] = manifest["profile_tools"]
+    return result
 
 
 def archive(manifest, payload, temp):
@@ -168,6 +222,7 @@ def main():
     parser.add_argument("--commit", required=True)
     parser.add_argument("--policy-commit", required=True)
     parser.add_argument("--template", type=Path, required=True)
+    parser.add_argument("--profile", choices=[BLOG_PROFILE])
     parser.add_argument("--package", type=Path, required=True)
     parser.add_argument("--plan-template", type=Path, help="write an ordered plan after verifying a main artifact")
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -183,10 +238,19 @@ def main():
                 "run the packaging tool from the selected policy commit")
         manifest, expected, payload = plan(policy_sha, commit(args.commit),
                                            generated_form(args.template, temp))
+        if args.profile:
+            manifest["profile"] = BLOG_PROFILE
+            manifest["profile_tools"] = {n: digest(blob(f"{policy_sha}:{HERE}{n}")) for n in BLOG_TOOLS}
+            operator_plan(manifest, "")
         if args.observations:
             observation = json.loads(args.observations.read_bytes(), object_pairs_hook=unique_keys)
-            compare(manifest["environment"], observation["environment"], "environment drift")
-            compare(expected, observation["sha256"], "inventory drift")
+            if args.profile:
+                observer = load_blog_observer(Path(__file__).resolve().parent, manifest["profile_tools"])
+                observer.verify(observation, observation["site"], {p: expected[p] for p in manifest["files"]},
+                                expected.keys() - manifest["files"].keys())
+            else:
+                compare(manifest["environment"], observation["environment"], "environment drift")
+                compare(expected, observation["sha256"], "inventory drift")
         data = archive(manifest, payload, temp)
         if args.action == "build":
             with NamedTemporaryFile(dir=args.package.parent) as output:
@@ -196,11 +260,16 @@ def main():
         else:
             require(args.package.read_bytes() == data, "package differs from verified reconstruction")
             if args.plan_template:
-                for name in ("install.py", "observe.py", "raw-paths.txt", "policy.json"):
+                for name in ("install.py", "observe.py", "raw-paths.txt", "policy.json",
+                             *(BLOG_TOOLS if args.profile else ())):
                     require(Path(HERE, name).read_bytes() == blob(f"{policy_sha}:{HERE}{name}"),
                             f"operator input differs from the verified commit: {name}")
                 with args.plan_template.open("x") as draft:
-                    draft.write(json.dumps(operator_plan(manifest, digest(data)), indent=2) + "\n")
+                    proposed = operator_plan(manifest, digest(data))
+                    if args.profile and args.observations:
+                        proposed.update(site=observation["site"],
+                                        blog_observation_sha256=blog_observation_digest(observation))
+                    draft.write(json.dumps(proposed, indent=2) + "\n")
     changes = {p: r for p, r in manifest["files"].items() if r["action"] != "keep"}
     print(json.dumps(dict(candidate=args.commit, policy=args.policy_commit,
                           comparison="supplied observations" if args.observations else "reference only",
