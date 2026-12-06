@@ -47,6 +47,15 @@ add_filter( 'cas_content_allowed_pages', function ( $pages ) {
 	return $pages;
 } );
 
+/** Keep Tutor's native Exit confirmation, but return the restricted admin builder to the Hub. */
+add_filter( 'tutor_course_builder_localized_data', static function ( $data, $id ) {
+	global $pagenow;
+	if ( is_admin() && 'admin.php' === $pagenow && 'create-course' === ( $_GET['page'] ?? '' ) && cas_builder_can_edit_course( $id ) ) {
+		$data['backend_course_list_url'] = admin_url( 'admin.php?page=' . CAS_CONTENT_HUB_SLUG );
+	}
+	return $data;
+}, 10, 2 );
+
 function cas_builder_render() {
 	$id = isset( $_GET['course_id'] ) && is_scalar( $_GET['course_id'] ) ? absint( $_GET['course_id'] ) : 0;
 	if ( ! $id || ! cas_builder_can_edit_course( $id ) ) {
