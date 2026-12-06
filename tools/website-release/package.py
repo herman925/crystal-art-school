@@ -39,6 +39,12 @@ def load_highlights(tools, expected):
 
 
 BLOG_PROFILE = "blog-template-v1"
+TUTOR_EXIT_SCOPE = "tutor-exit-v1"
+TUTOR_EXIT_CHANGE = dict(
+    path=THEME + "inc/cas-content-builder.php",
+    old="c8d3df7ba12225f9ed7618681863a2afaa47f6d5a2d2b4ed811d7a4ae334801e",
+    new="8daf2358726cce2bd982ee147e50bfbe2d3d635b162cd28bef10d32d274c6ecb",
+)
 BLOG_TOOLS = ("blog_profile.py", "blog_smoke.py")
 BLOG_FILE_MAP_SHA256 = "43b862b2b36338e0b793a2aa8b2490125681a41b2b9b01bc4a81548daa40f767"
 BLOG_CHANGE = dict(

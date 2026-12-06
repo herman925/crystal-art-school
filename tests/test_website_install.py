@@ -129,6 +129,43 @@ class BlogSmokeTest(unittest.TestCase):
 
 
 
+class TutorExitRollbackTest(unittest.TestCase):
+    def test_unattempted_drift_is_not_a_completed_rollback(self):
+        journal = {"scope": package.TUTOR_EXIT_SCOPE, "entries": [{"step": "waiting"}]}
+        with patch.object(install, "save") as save, patch.object(
+            install, "diagnose", return_value={MODULE: "unattempted-drift"}
+        ), patch.object(install, "replace_from") as replace:
+            with self.assertRaisesRegex(ValueError, "rollback disk baseline differs"):
+                install.rollback(None, None, journal)
+        self.assertEqual(journal["phase"], "rolling-back")
+        save.assert_called_once()
+        replace.assert_not_called()
+
+    def test_closeout_requires_complete_baseline_and_target_identity(self):
+        journal = {"scope": package.TUTOR_EXIT_SCOPE, "environment": {"wordpress": "7.1.5"},
+                   "protected": {ASSET: "keep", "wp-admin/menu.php": "dependency"},
+                   "entries": [{"step": "undone", "path": MODULE, "old": {"hash": "preimage"}}]}
+        with patch.object(install, "save") as save, patch.object(install, "diagnose") as diagnose, patch.object(
+            install, "validate_site", side_effect=[ValueError("inventory drift"), None, None]
+        ) as verify:
+            journal["phase"] = "disk-restored"
+            with self.assertRaisesRegex(ValueError, "inventory drift"):
+                install.close_tutor_exit_rollback(None, None, journal)
+            diagnose.assert_not_called()
+            diagnose.return_value = {MODULE: "unattempted-drift"}
+            with self.assertRaisesRegex(ValueError, "rollback disk baseline differs"):
+                install.close_tutor_exit_rollback(None, None, journal)
+            self.assertEqual(journal["phase"], "disk-restored")
+            save.assert_not_called()
+            diagnose.return_value = {MODULE: "restored"}
+            install.close_tutor_exit_rollback(None, None, journal)
+        verify.assert_called_with(journal["environment"], {**journal["protected"], MODULE: "preimage"}, {},
+                                  tutor_exit=True)
+        self.assertEqual(verify.call_count, 3)
+        self.assertEqual(journal["phase"], "rolled-back")
+        save.assert_called_once()
+
+
 class WebsiteInstallTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

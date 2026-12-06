@@ -12,6 +12,14 @@ import sys
 ROOTS = ("wp-content/themes/hello-elementor-child", "wp-content/plugins/cas-bunny-uploader",
          "wp-content/mu-plugins")
 TUTOR = "wp-content/plugins/tutor"
+TUTOR_EXIT_EXTERNAL = frozenset({
+    "wp-content/plugins/tutor-pro/tutor-pro.php",
+    "wp-admin/admin.php",
+    "wp-admin/menu.php",
+    "wp-admin/includes/menu.php",
+    "wp-admin/includes/plugin.php",
+    "wp-includes/version.php",
+})
 
 
 def fail(error):
@@ -23,7 +31,8 @@ def physical(path):
         fail(f"symlink in inventory path: {path}")
 
 
-def inventory(paths):
+def inventory(paths, *, tutor_exit=False):
+    external = set(map(Path, TUTOR_EXIT_EXTERNAL)) if tutor_exit else set()
     allowed = set(map(Path, paths))
     mu = Path(ROOTS[2])
     physical(mu)
@@ -31,12 +40,12 @@ def inventory(paths):
         fail("expected 0555 MU directory")
     files = set()
     for path in allowed:
-        if not any(Path(root) in path.parents for root in (*ROOTS, TUTOR)) or ".." in path.parts:
+        if (path not in external and not any(Path(root) in path.parents for root in (*ROOTS, TUTOR))) or ".." in path.parts:
             fail(f"outside observed roots: {path}")
         physical(path)
         if path.is_dir():
             fail(f"expected a file at {path}")
-        if Path(TUTOR) in path.parents:
+        if path in external or Path(TUTOR) in path.parents:
             files.add(path)
     for root in ROOTS:
         physical(Path(root))
@@ -87,11 +96,14 @@ if __name__ == "__main__":
             paths = sorted(p for group in groups for p in manifest[group])
             print(base64.b64encode(json.dumps(paths).encode()).decode())
             sys.exit(0)
+        tutor_exit = sys.argv[1:2] == ["--tutor-exit"]
+        if tutor_exit:
+            del sys.argv[1]
         root = Path.home() / "domains/crystalau.com/public_html"
         if root.resolve(strict=True) != root:
             fail("unexpected physical document root")
         os.chdir(root)
         names = json.loads(base64.b64decode(sys.argv[1], validate=True))
-        print(json.dumps(dict(environment=environment(), sha256=inventory(names)), sort_keys=True))
+        print(json.dumps(dict(environment=environment(), sha256=inventory(names, tutor_exit=tutor_exit)), sort_keys=True))
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         sys.exit(f"Observation failed: {exc}")

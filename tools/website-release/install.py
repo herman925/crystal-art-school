@@ -33,6 +33,10 @@ def load(data):
 def approved(plan_bytes):
     plan = load(plan_bytes)
     fields = {"approval", "site", "candidate", "artifact_sha256", "changes"}
+    if "scope" in plan:
+        require(plan["scope"] == package.TUTOR_EXIT_SCOPE and "profile" not in plan and
+                plan["changes"] == [package.TUTOR_EXIT_CHANGE], "invalid Tutor Exit scope")
+        fields.add("scope")
     if plan.get("profile") == package.HIGHLIGHTS_PROFILE:
         fields.update(("profile", "profile_tools", "highlights_observation_sha256"))
         pin = plan.get("highlights_observation_sha256")
@@ -84,13 +88,14 @@ def inputs(archive, plan, tools):
             archive.stat().st_size <= SIZE_LIMIT, "invalid artifact path, size or type")
     data = archive.read_bytes()
     require(digest(data) == plan["artifact_sha256"], "artifact digest differs from approval")
-    policy = load((tools / "policy.json").read_bytes())
-    paths = set((tools / "raw-paths.txt").read_text().splitlines()) | {package.FORM}
+    scoped = plan.get("scope") == package.TUTOR_EXIT_SCOPE
+    policy = load((tools / ("tutor-exit-policy.json" if scoped else "policy.json")).read_bytes())
+    if scoped:
+        require(policy["scope"] == plan["scope"], "Tutor Exit policy scope differs")
+        paths = {package.TUTOR_EXIT_CHANGE["path"]}
+    else:
+        paths = allowed = set((tools / "raw-paths.txt").read_text().splitlines()) | {package.FORM}
     require(policy["environment"]["docroot"] == "~/domains/crystalau.com/public_html", "foreign site")
-    for path in paths:
-        require(path == package.REWRITE or (path.startswith(package.ROOTS) and all(
-            re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_.+-]*", part) for part in path.split("/"))),
-            f"unapproved destination: {path}")
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as tar:
         members = tar.getmembers()
         names = {"files/" + p for p in paths} | {"manifest.json"}
@@ -102,8 +107,21 @@ def inputs(archive, plan, tools):
                 plan["candidate"], "foreign artifact revision")
         require(("profile" in manifest) == ("profile" in plan) and
                 manifest.get("profile") == plan.get("profile"), "artifact and plan profile differ")
+        require(manifest.get("scope") == plan.get("scope"), "artifact and plan scope differ")
         compare(policy, {k: manifest[k] for k in policy}, "host policy mismatch")
         require(set(manifest["files"]) == paths, "artifact allowlist mismatch")
+        if scoped:
+            owned = manifest["owned"]
+            require(digest(json.dumps(owned, sort_keys=True, separators=(",", ":")).encode()) ==
+                    policy["owned_sha256"], "Tutor Exit owned inventory differs")
+            require(owned.get(package.FORM) == package.FORM_HASH and
+                    owned.get(package.TUTOR_EXIT_CHANGE["path"]) == package.TUTOR_EXIT_CHANGE["old"],
+                    "Tutor Exit protected or builder preimage differs")
+            allowed = set(owned)
+        for path in allowed:
+            require(path == package.REWRITE or (path.startswith(package.ROOTS) and all(
+                re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_.+-]*", part) for part in path.split("/"))),
+                f"unapproved destination: {path}")
         if plan.get("profile") == package.HIGHLIGHTS_PROFILE:
             require(manifest["profile_tools"] == plan["profile_tools"], "Highlights observer digests differ")
             package.load_highlights(tools, plan["profile_tools"]).require_scope(plan["changes"], manifest["files"])
@@ -112,6 +130,9 @@ def inputs(archive, plan, tools):
             package.require_blog_inventory(manifest["files"])
         changes = {}
         before = {**policy["tutor_dependencies"], **policy["tutor_patch_postimages"]}
+        if scoped:
+            require(not before.keys() & allowed, "Tutor Exit dependency overlaps owned inventory")
+            before.update(owned)
         for path, row in manifest["files"].items():
             old, new = row["old"], row["new"]
             content = tar.extractfile("files/" + path).read()
@@ -206,9 +227,11 @@ def site_id(root):
         return [os.uname().nodename, str(root), os.geteuid(), *identity(os.fstat(fd))]
 
 
-def validate_site(environment, expected, changes):
+def validate_site(environment, expected, changes, *, tutor_exit=False):
     compare(environment, observe.environment(), "environment drift")
-    compare(expected, observe.inventory(expected.keys() | changes.keys()), "inventory drift")
+    paths = expected.keys() | changes.keys()
+    compare(expected, observe.inventory(paths, tutor_exit=True) if tutor_exit else observe.inventory(paths),
+            "inventory drift")
 
 
 def blog_readback(plan, tools, expected, tutor_paths, *, preflight=False):
@@ -348,11 +371,25 @@ def rollback(folder, root, journal):
             entry["step"] = "waiting" if state == "untouched" else "undone"
             save(folder, journal)
     states = diagnose(root, journal)
+    scoped = journal.get("scope") == package.TUTOR_EXIT_SCOPE
     require("conflict" not in states.values(), "rollback final readback conflict")
     if journal.get("profile") == package.BLOG_PROFILE:
         require(set(states.values()) <= {"restored", "untouched"}, "Blog rollback disk baseline differs")
         journal["blog_disk_baseline"] = {row["path"]: row["old"]["hash"] for row in journal["entries"]}
-    journal["phase"] = "disk-restored" if journal.get("profile") == package.BLOG_PROFILE else "rolled-back"
+    if scoped:
+        require(set(states.values()) <= {"restored", "untouched"}, "Tutor Exit rollback disk baseline differs")
+    journal["phase"] = "disk-restored" if scoped or journal.get("profile") == package.BLOG_PROFILE else "rolled-back"
+    save(folder, journal)
+
+
+def close_tutor_exit_rollback(folder, root, journal):
+    require(journal["phase"] == "disk-restored", "Tutor Exit disk restore is not complete")
+    row = journal["entries"][0]
+    baseline = {**journal["protected"], row["path"]: row["old"]["hash"]}
+    validate_site(journal["environment"], baseline, {}, tutor_exit=True)
+    require(set(diagnose(root, journal).values()) <= {"restored", "untouched"},
+            "Tutor Exit rollback disk baseline differs")
+    journal["phase"] = "rolled-back"
     save(folder, journal)
 
 
@@ -390,6 +427,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
     blog = plan.get("profile") == package.BLOG_PROFILE
     highlights = plan.get("profile") == package.HIGHLIGHTS_PROFILE
     key = digest(plan_bytes)
+    scoped = plan.get("scope") == package.TUTOR_EXIT_SCOPE
     if action != "status":
         require(authorization == action + ":" + key, f"explicit {action} authorization for exact plan required")
     root = home / "domains/crystalau.com/public_html"
@@ -406,6 +444,10 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
             expected = {p: h for p, h in expected.items() if p not in tutor_paths}
         state.mkdir(mode=0o700, exist_ok=True)
         sync_dir(home)
+
+    def readback(environment, expected, changes):
+        validate_site(environment, expected, changes, **({"tutor_exit": True} if scoped else {}))
+
     with directory(state) as lock, directory(root) as site:
         st = os.fstat(lock)
         require(st.st_uid == os.geteuid() and stat.S_IMODE(st.st_mode) == 0o700, "unsafe private state")
@@ -430,7 +472,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                 elif highlights:
                     highlights_readback(observer, plan, expected, preflight=True)
                 else:
-                    validate_site(environment, expected, changes)
+                    readback(environment, expected, changes)
                 # Publish a durable complete receipt before attempting the first target.
                 with TemporaryDirectory(dir=state, prefix=".prepare-") as scratch:
                     stage = Path(scratch) / "release"
@@ -438,6 +480,8 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                     journal = prepare(stage, root, plan, changes, key)
                     require(journal["site"] == plan["site"], "document root changed during staging")
                     journal["environment"] = environment
+                    if scoped:
+                        journal["scope"] = plan["scope"]
                     if blog:
                         journal["profile"] = plan["profile"]
                         journal["tutor_unqualified"] = tutor_observed
@@ -445,7 +489,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                     if highlights:
                         journal["profile"] = plan["profile"]
                     journal["protected"] = {p: h for p, h in expected.items() if
-                                            ("profile" in plan and p not in changes) or
+                                            ((scoped or "profile" in plan) and p not in changes) or
                                             p.startswith(observe.TUTOR + "/") or
                                             package.protected(p)}
                     save(stage, journal)
@@ -457,7 +501,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                     elif highlights:
                         highlights_readback(observer, plan, expected, preflight=True)
                     else:
-                        validate_site(environment, expected, changes)
+                        readback(environment, expected, changes)
                     os.rename(stage, folder)
                     sync_dir(Path(scratch))
                     sync_dir(state)
@@ -473,7 +517,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                     elif highlights:
                         highlights_readback(observer, plan, after)
                     else:
-                        validate_site(environment, after, changes)
+                        readback(environment, after, changes)
                     require(all(s == "owned" for s in diagnose(root, journal).values()), "final identity mismatch")
                     journal["phase"] = "installed"
                     save(folder, journal)
@@ -482,12 +526,18 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                     rollback(folder, root, journal)
                     if blog:
                         close_blog_rollback(folder, root, journal, plan, tools)
+                    elif scoped:
+                        close_tutor_exit_rollback(folder, root, journal)
                     raise
             else:
                 journal = load((folder / "journal.json").read_bytes())
                 require(journal["site"] == site_id(root) and journal["plan_id"] == key, "foreign receipt")
                 require(("profile" in journal) == ("profile" in plan) and
                         journal.get("profile") == plan.get("profile"), "receipt profile differs")
+                require(journal.get("scope") == plan.get("scope"), "receipt scope differs")
+                if scoped and action == "rollback":
+                    require((folder / "approval.json").read_bytes() == plan_bytes,
+                            "Tutor Exit rollback requires exact recorded approval")
                 if (blog or highlights) and action == "rollback":
                     require((folder / "approval.json").read_bytes() == plan_bytes,
                             "Blog rollback requires exact recorded approval" if blog else "Highlights rollback requires exact recorded approval")
@@ -511,6 +561,11 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                             require(live and live["hash"] in (row["old"], row["new"]), "rollback Highlights hash differs")
                             current[row["path"]] = live["hash"]
                         highlights_readback(observer, plan, current)
+                    elif scoped:
+                        row = plan["changes"][0]
+                        live = stamp(root / row["path"])
+                        require(live and live["hash"] in (row["old"], row["new"]), "Tutor Exit rollback hash differs")
+                        readback(journal["environment"], {**journal["protected"], row["path"]: live["hash"]}, {})
                     else:
                         compare(journal["environment"], observe.environment(), "rollback environment drift")
                         for path, hashed in journal["protected"].items():
@@ -520,6 +575,8 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                         rollback(folder, root, journal)
                     if blog:
                         close_blog_rollback(folder, root, journal, plan, tools)
+                    elif scoped:
+                        close_tutor_exit_rollback(folder, root, journal)
             result = dict(receipt=key, phase=journal["phase"], failure=journal.get("failure"),
                           paths=diagnose(root, journal))
             if "blog_disk_baseline" in journal:

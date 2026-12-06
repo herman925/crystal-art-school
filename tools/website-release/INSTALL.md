@@ -205,3 +205,90 @@ a public image, save, reopen and confirm the saved cover, original film and
 unrelated image slots; verify the corresponding public cover only if published.
 No isolated functional acceptance is required; retain the exact disk and
 public evidence separately and use the approved rollback on failure.
+## Tutor Course Builder Exit (item 94)
+
+This is a separate one-file scope, `tutor-exit-v1`. The standard main-push
+artifact still has its original full-site policy: its Tutor Free 4.1.3 pins
+and pre-Highlights baseline do not match this host. Do not install that artifact or
+use a Blog or Highlights plan to install this change.
+
+After source review and separate authorization to publish, use the exact
+reviewed, authenticated main SHA and its successful push run/attempt. From
+that clean checkout, using the same pinned Account input and a new private
+output directory, run:
+
+```bash
+python3 -B tools/website-release/tutor_exit.py --commit "$revision" \
+  --run "$run_id" --attempt "$attempt" --template "$work/account.php" \
+  --output "$work/exit"
+```
+
+This invokes `fetch_main.py` without a profile, including the existing
+main/repository/workflow/run/attempt, archive digest and deterministic reference
+checks. It derives `tutor-exit.tar` with only the approved runtime PHP file and
+its manifest, which records the source tar digest and complete expected owned
+map. The test is source-only. `plan-template.json` is unapproved;
+`expected.json` is the exact preflight map, not a host observation. Review the
+source artifact provenance, derived digest, and sole replacement:
+`inc/cas-content-builder.php` from `c8d3df7b…` to `8daf2358…`.
+
+In a separately authorized preflight, use the pinned transport and physical
+root check above. Verify and use `install.py`, `package.py`, `observe.py` and
+`tutor-exit-policy.json` from that exact main SHA (no other profile helpers).
+Run `identify` to obtain this release's site identity; confirm it when taking
+the exclusive writer window. To obtain the scoped inventory through the same
+transport:
+
+```bash
+paths=$(python3 -c 'import base64,json,sys; rows=json.load(sys.stdin)["sha256"]; print(base64.b64encode(json.dumps(sorted(rows)).encode()).decode())' < "$work/exit/expected.json")
+"${remote[@]}" "env PATH=/usr/local/bin:/usr/bin:/bin:/opt/alt/alt-nodejs24/root/usr/bin python3 -EBs $input/observe.py --tutor-exit $paths" > "$work/exit/observed.json"
+```
+
+Compare the parsed JSON objects in `expected.json` and `observed.json` for
+exact equality (including versions and every owned byte). The locked installer
+performs the same comparison again, before and after installation. Put only
+the freshly verified `site` and the explicit item 94 `approval` reference into
+the plan template, and obtain approval for that exact plan digest, the derived
+archive, one-file replacement and conditional rollback as above. Use the same
+`install.py install`/`status`/`rollback` commands with `--archive` pointing to
+`tutor-exit.tar`. The common lock, private backup, staged PHP lint, byte and
+identity readback, and hash/identity-guarded rollback still apply. Do not use
+a stale or partially matched map. Other release holds remain unchanged.
+
+Fresh evidence includes all owned files (in particular the builder preimage,
+Content Hub, restricted role and loader); active versions from the standard
+metadata observer (WordPress 7.1.5, Tutor Free 4.2.4 and Pro 4.1.3); Free
+`tutor.php`, `Admin.php`, `Course.php`, `Assets.php`, `Utils.php`, the builder
+view and main JS bundle; the Pro bootstrap; and WordPress `version.php`,
+`wp-admin/admin.php`, `wp-admin/menu.php`, `wp-admin/includes/menu.php` and
+`wp-admin/includes/plugin.php`. `Admin.php` and the four WordPress admin
+files were not among the previous Hostinger observations; their pins are from
+the matching official archives and must be freshly matched. These bytes cover
+registration and denial of `page=tutor`, the scoped edit adapter, and the
+native Exit configuration and handler; they do not qualify other Tutor
+patches, the entirety of Pro, or the serving worker population.
+
+**Installed keep baseline:** item 93's independent post-read verified all
+272 owned hashes for main `1fe31c14e38925235a5d7c7cf1eced9cc4b5108d`.
+All six Highlights rows and the previously installed Blog file are keeps.
+If another release lands first, a merge alone does not change this baseline.
+If another release is installed first, use its independently verified readback
+and exact installed source SHA to refresh `baseline` and `owned_sha256` in a
+separately reviewed change. Hash each committed owned blob from that SHA, add
+the standard generated Account form pin, then hash the sorted, compact JSON
+path-to-SHA-256 map (UTF-8, no trailing newline). Match the entire map to fresh
+owned-file observation, with the Exit preimage and postimage still exact.
+Rebuild and reapprove. Do not turn any keep into a replacement or repin drift.
+
+During rollback the installer leaves a nonfinal receipt on an unattempted
+target identity change or a failed full baseline check. Keep the writer
+reservation, inspect the receipt, and reconcile the mismatch before retrying
+the same authorized rollback. No target the installer did not replace is
+restored by it.
+
+After approved installation and byte readback, the actual restricted editor
+opens a safe draft from Content Hub. Verify clean Exit returns to the Hub;
+reopen, make an unsaved edit, verify **Continue editing** stays and retains
+it; then verify **Yes, exit without saving** returns to the Hub and a reopen
+shows the edit was not saved. Do not save, publish or trash a production
+course for this check. This is not a separate isolated acceptance requirement.
