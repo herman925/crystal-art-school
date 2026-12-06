@@ -49,6 +49,7 @@ function get_theme_mods() { return $GLOBALS['cas_s']['mods'] ?? array(); }
 class CasPrivateFixtureDB {
 	public $posts = 'posts'; public $postmeta = 'postmeta';
 	function prepare( $sql, ...$args ) { return $sql; }
+	function esc_like( $value ) { return addcslashes( $value, '_%\\' ); }
 	function get_var( $sql ) { return ! empty( $GLOBALS['cas_s']['public_meta'] ) ? 1 : null; }
 	function get_col( $sql ) { return $GLOBALS['cas_s']['contents'] ?? array(); }
 }

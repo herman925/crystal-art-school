@@ -6,6 +6,19 @@
 		return;
 	}
 
+	var highlight = document.getElementById( 'co-highlight' );
+	var reveal = highlight && highlight.querySelector( '.co-hl-reveal' );
+	if ( reveal ) {
+		reveal.hidden = false;
+		highlight.classList.add( 'cover-ready' );
+		reveal.addEventListener( 'click', function () {
+			highlight.classList.remove( 'cover-ready' );
+			reveal.hidden = true;
+			var player = highlight.querySelector( '.cas-media-choice button' ) || highlight.querySelector( 'iframe, video' );
+			if ( player ) { player.focus(); }
+		} );
+	}
+
 	var labels = new WeakMap();
 	document.addEventListener( 'tutorRemoveCartEvent', function ( event ) {
 		var id = event.detail && event.detail.course_id;

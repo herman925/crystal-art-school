@@ -215,6 +215,24 @@ foreach ( array( 'before_delete_post', 'delete_attachment' ) as $hook ) {
 	add_action( $hook, static function ( $post_id ) { cas_private_deleting_post( $post_id, true ); }, 0 );
 }
 
+/** Serialize a public Highlights cover save against private assignment of the same image. */
+function cas_private_image_write_lock( $id ) {
+	global $wpdb;
+	static $held = array();
+	$name = 'cas-image-use-' . sha1( DB_NAME . ':' . $wpdb->posts . ':' . (int) $id );
+	if ( isset( $held[ $name ] ) ) {
+		// A reconnected database session must not proceed as if it still owns the lock.
+		return 1 === (int) $wpdb->get_var( $wpdb->prepare( 'SELECT IS_USED_LOCK(%s) = CONNECTION_ID()', $name ) );
+	}
+	if ( 1 !== (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $name ) ) ) { return false; }
+	$held[ $name ] = true;
+	// Keep it through the enclosing Tutor transaction (or through the private move in a sweep).
+	register_shutdown_function( static function () use ( $wpdb, $name ) {
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) );
+	} );
+	return true;
+}
+
 /** A picture already used by public content must not be moved into paid-file storage. */
 function cas_private_public_image_use( $id ) {
 	if ( ! wp_attachment_is_image( $id ) ) { return false; }
@@ -222,6 +240,12 @@ function cas_private_public_image_use( $id ) {
 	$keys = CAS_PRIVATE_PUBLIC_IMAGE_KEYS;
 	$placeholders = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
 	if ( $wpdb->get_var( $wpdb->prepare( "SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id=p.ID WHERE p.post_status<>'trash' AND m.meta_key IN ($placeholders) AND m.meta_value=%s LIMIT 1", array_merge( $keys, array( (string) $id ) ) ) ) ) { return true; }
+	// Tutor may store the Highlights poster as either a serialized integer or a numeric string.
+	$poster_key = 's:6:"poster";';
+	$poster_id = (string) (int) $id;
+	$integer = '%' . $wpdb->esc_like( $poster_key . 'i:' . $poster_id . ';' ) . '%';
+	$string = '%' . $wpdb->esc_like( $poster_key . 's:' . strlen( $poster_id ) . ':"' . $poster_id . '";' ) . '%';
+	if ( $wpdb->get_var( $wpdb->prepare( "SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id=p.ID WHERE p.post_type='courses' AND p.post_status<>'trash' AND m.meta_key='_video' AND (m.meta_value LIKE %s OR m.meta_value LIKE %s) LIMIT 1", $integer, $string ) ) ) { return true; }
 	$url = preg_replace( '#^https?:#i', '', (string) wp_get_attachment_url( $id ) );
 	if ( ! $url ) { return false; }
 	foreach ( (array) $wpdb->get_col( "SELECT post_content FROM {$wpdb->posts} WHERE post_status<>'trash' AND post_type IN ('post','page','courses','cas_artwork','cas_showcase','cas_about_photo','cas_faq','cas_free_video','cas_testimonial','cas_overview_qa') AND post_content<>''" ) as $content ) {
@@ -267,7 +291,11 @@ function cas_private_guard_metadata( $check, $post_id, $key, $value ) {
 	}
 	if ( ! $deleting && ! cas_private_internal_write() && '_tutor_attachments' === $key && is_array( $value ) ) {
 		foreach ( $value as $id ) {
-			if ( is_scalar( $id ) && ctype_digit( (string) $id ) && cas_private_public_image_use( (int) $id ) ) {
+			if ( ! is_scalar( $id ) || ! ctype_digit( (string) $id ) || ! wp_attachment_is_image( (int) $id ) ) { continue; }
+			if ( ! cas_private_image_write_lock( (int) $id ) ) {
+				wp_die( 'An image is being saved elsewhere. Please try again.', '', array( 'response' => 409 ) );
+			}
+			if ( cas_private_public_image_use( (int) $id ) ) {
 				wp_die( 'This image is already used by public content. Upload a separate copy for course materials.', '', array( 'response' => 403 ) );
 			}
 		}
@@ -486,7 +514,9 @@ function cas_private_sweep() {
  * current reference. An attachment that is already private is not moved again.
  */
 function cas_private_secure_attachment( $attachment_id, $course_ids ) {
-	if ( $attachment_id <= 0 || 'attachment' !== get_post_type( $attachment_id ) || cas_private_public_image_use( $attachment_id ) ) {
+	if ( $attachment_id <= 0 || 'attachment' !== get_post_type( $attachment_id )
+		|| ( wp_attachment_is_image( $attachment_id ) && ! cas_private_image_write_lock( $attachment_id ) )
+		|| cas_private_public_image_use( $attachment_id ) ) {
 		return false;
 	}
 

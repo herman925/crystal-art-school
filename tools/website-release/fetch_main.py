@@ -72,7 +72,7 @@ def main():
     parser.add_argument("--run", type=int, required=True)
     parser.add_argument("--attempt", type=int, required=True)
     parser.add_argument("--template", type=Path, required=True, help="pinned public Tutor template")
-    parser.add_argument("--profile", choices=[package.BLOG_PROFILE])
+    parser.add_argument("--profile", choices=[package.BLOG_PROFILE, package.HIGHLIGHTS_PROFILE])
     parser.add_argument("--output", type=Path, required=True, help="new private local directory")
     args = parser.parse_args()
     revision = package.commit(args.commit)

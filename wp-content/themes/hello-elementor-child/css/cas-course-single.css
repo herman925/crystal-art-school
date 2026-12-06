@@ -52,6 +52,11 @@
 .cas-course-page .course-teacher p { margin: 0; font-size: 14px; color: var(--muted); }
 .cas-course-page .course-teacher a { font-weight: 700; }
 .cas-course-page .co-highlight .tutor-video-player { width: 100%; height: 100%; }
+.co-highlight .co-hl-player { display: contents; }
+.co-highlight.cover-ready .co-hl-player { display: none; }
+.co-highlight .co-hl-reveal { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 4; }
+.co-highlight .co-hl-reveal[hidden] { display: none; }
+
 
 @media (pointer: coarse) {
   .cas-course-page .co-thumb { min-width: 44px; min-height: 44px; }

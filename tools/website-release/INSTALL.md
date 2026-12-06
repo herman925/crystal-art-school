@@ -164,3 +164,44 @@ not qualification. No database connection is used by the profile.
 ## Future main connection
 
 After the workflow is merged, the first main push should produce a successful run with `event=push`, `head_branch=main` and `head_sha` equal to that merge. Verify the run and downloadable pair with the operator fetch command above. A draft PR check cannot establish delivery of that future event. Production activation still requires fresh parity for the actual merged SHA, the exclusive-writer window and a bounded approved installation with readback and smoke checks. Baselines advance from a successful accepted release receipt.
+
+## Fixed Highlights cover release
+
+`highlights-cover-v1` is for the exact six Item 93 replacements and 266 exact
+keeps only. Neither the standard Tutor qualification nor the Blog profile
+changes. Keep the one-line post-#301 owned baseline advance reviewable in
+the feature-bearing change; do not land it alone against the fixed Blog
+workflow trigger. The approved order is editor JS, course CSS, course JS,
+private-image coordination PHP, course renderer PHP, and uploader PHP.
+Use the shared private backup, metadata and receipt checks; rollback follows
+that order in reverse and does not undo editorial data changes.
+
+Use `fetch_main.py --profile highlights-cover-v1` with the authenticated
+exact successful main-push run and attempt, as above. Verify the five ordinary
+tools plus `highlights_profile.py` against that commit, including the profile
+helper digest in the reference plan. From that revision make a private JSON
+request with the exact `site` from the pinned `identify` and `owned` as the
+keys of the tar manifest's `files` object. Run the verified
+`python3 -EBs .../highlights_profile.py` over the pinned read-only route,
+with that request on stdin (the script starts no WordPress runtime). Pass its
+JSON output to `package.py verify --profile highlights-cover-v1 --observations`
+alongside the reproduced tar, pinned template, exact policy/candidate SHA and
+`--plan-template`. The reference and observed plans must differ only in `site`
+and `highlights_observation_sha256`; keep both when applying exact approval.
+The locked installer rechecks the complete owned map and selected filesystem
+dependencies before and after the switch. The dependency identities are not
+an activation check or an approval of unrelated Tutor drift.
+
+Reserve the exclusive site-file writer and pause affected Tutor course and
+material saves until in-flight writes drain and readback is complete. Preserve
+independent holds and close/reopen old Course forms. After code readback,
+sample one signed-out existing Highlights course and one no-cover fallback;
+check status, markup, and default external-video consent. If an authorized
+published cover exists, confirm its public image and reveal/playback with
+consent off and then on; otherwise leave that path explicitly pending. In the
+normal signed-in editor on an authorized owned course, inspect the picker and
+existing film. Only with separate live test-write authorization select/upload
+a public image, save, reopen and confirm the saved cover, original film and
+unrelated image slots; verify the corresponding public cover only if published.
+No isolated functional acceptance is required; retain the exact disk and
+public evidence separately and use the approved rollback on failure.

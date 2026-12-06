@@ -14,6 +14,56 @@
 defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/cas-course-frames.php';
 
+/** Public and intact, including inherited attachment status and paid-file protection. */
+function cas_course_highlights_public_image( $id ) {
+	if ( $id <= 0 || 'attachment' !== get_post_type( $id ) || ! wp_attachment_is_image( $id )
+		|| ! function_exists( 'cas_private_is' ) || cas_private_is( $id ) ) { return false; }
+	$status = get_post_status_object( get_post_status( $id ) );
+	if ( ! $status || ! $status->public ) { return false; }
+	$parent = wp_get_post_parent_id( $id );
+	if ( ! $parent ) { return true; }
+	$parent_status = get_post_status_object( get_post_status( $parent ) );
+	return $parent_status && $parent_status->public && '' === get_post_field( 'post_password', $parent );
+}
+
+/** Render only the Highlights player, keeping its first-party cover above the player. */
+function cas_render_course_highlights( $id ) {
+	$film = cas_lesson_film( $id );
+	$video = get_post_meta( $id, '_video', true );
+	$video = is_array( $video ) ? $video : array();
+	$runtime = (array) ( $video['runtime'] ?? array() );
+	$duration = (int) ( $runtime['hours'] ?? 0 ) * 3600 + (int) ( $runtime['minutes'] ?? 0 ) * 60 + (int) ( $runtime['seconds'] ?? 0 );
+	$poster_id = (int) ( $video['poster'] ?? 0 );
+	$poster = cas_course_highlights_public_image( $poster_id ) ? wp_get_attachment_image( $poster_id, 'large', false, array( 'class' => 'co-hl-poster', 'alt' => '', 'loading' => 'lazy', 'sizes' => '(max-width: 900px) 92vw, 914px' ) ) : '';
+	$has_video = $film['src'] || $film['native'];
+	?>
+	<div id="co-highlight" class="co-highlight<?php echo $has_video ? ' has-video' : ''; ?>">
+		<?php echo $poster; // phpcs:ignore WordPress.Security.EscapeOutput -- WordPress attachment markup. ?>
+		<?php if ( $poster && $has_video ) : ?>
+			<button class="btn primary co-hl-reveal" type="button" hidden>Show video player</button>
+			<div class="co-hl-player">
+		<?php endif; ?>
+		<?php if ( $film['src'] ) : ?>
+			<iframe class="gdrive-frame" data-cas-media-src="<?php echo esc_url( $film['src'] ); ?>" title="Course preview" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>
+		<?php elseif ( $film['native'] ) : ?>
+			<?php
+			$native = $film['native'];
+			if ( $poster_id && ! $poster ) {
+				$tags = new WP_HTML_Tag_Processor( $native );
+				while ( $tags->next_tag( 'VIDEO' ) ) { $tags->remove_attribute( 'poster' ); }
+				$native = $tags->get_updated_html();
+			}
+			echo cas_privacy_video_html( $native ); // phpcs:ignore WordPress.Security.EscapeOutput -- Tutor's native video renderer.
+			?>
+		<?php elseif ( ! $poster ) : ?>
+			<div class="co-highlight-empty">Course highlights video &mdash; to be supplied</div>
+		<?php endif; ?>
+		<?php if ( $poster && $has_video ) : ?></div><?php endif; ?>
+		<?php if ( $duration && $has_video ) : ?><span class="co-hl-dur">Preview &middot; <?php echo esc_html( $duration >= 60 ? intdiv( $duration, 60 ) . 'm ' . ( $duration % 60 ) . 's' : $duration . 's' ); ?></span><?php endif; ?>
+	</div>
+	<?php
+}
+
 /**
  * Tutor stores benefits, audience and materials as newline-separated text.
  */
@@ -590,24 +640,7 @@ function cas_render_course_single() {
 					<div class="eyebrow"><span class="star" aria-hidden="true">&#10038;</span> <?php echo esc_html( $tag ); ?> course</div>
 				<?php endif; ?>
 				<h1 id="co-title" class="marker-title font-a"><?php echo esc_html( get_the_title( $id ) ); ?></h1>
-				<?php
-				$film = cas_lesson_film( $id );
-				$video = get_post_meta( $id, '_video', true );
-				$video = is_array( $video ) ? $video : array();
-				$runtime = (array) ( $video['runtime'] ?? array() );
-				$duration = (int) ( $runtime['hours'] ?? 0 ) * 3600 + (int) ( $runtime['minutes'] ?? 0 ) * 60 + (int) ( $runtime['seconds'] ?? 0 );
-				?>
-				<div id="co-highlight" class="co-highlight<?php echo $film['src'] || $film['native'] ? ' has-video' : ''; ?>">
-					<?php if ( ! empty( $video['poster'] ) ) { echo wp_get_attachment_image( (int) $video['poster'], 'large', false, array( 'class' => 'co-hl-poster', 'alt' => '', 'loading' => 'lazy', 'sizes' => '(max-width: 900px) 92vw, 914px' ) ); } ?>
-					<?php if ( $film['src'] ) : ?>
-						<iframe class="gdrive-frame" data-cas-media-src="<?php echo esc_url( $film['src'] ); ?>" title="Course preview" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>
-					<?php elseif ( $film['native'] ) : ?>
-						<?php echo cas_privacy_video_html( $film['native'] ); // phpcs:ignore WordPress.Security.EscapeOutput -- Tutor's native video renderer. ?>
-					<?php else : ?>
-						<div class="co-highlight-empty">Course highlights video &mdash; to be supplied</div>
-					<?php endif; ?>
-					<?php if ( $duration && ( $film['src'] || $film['native'] ) ) : ?><span class="co-hl-dur">Preview &middot; <?php echo esc_html( $duration >= 60 ? intdiv( $duration, 60 ) . 'm ' . ( $duration % 60 ) . 's' : $duration . 's' ); ?></span><?php endif; ?>
-				</div>
+				<?php cas_render_course_highlights( $id ); ?>
 				<?php $subline = (string) get_post_field( 'post_excerpt', $id ); ?>
 				<?php if ( $subline ) : ?><p class="co-subline" id="co-subline"><?php echo esc_html( $subline ); ?></p><?php endif; ?>
 				<div id="co-blurb" class="lead"><?php echo wpautop( wp_kses_post( get_post_field( 'post_content', $id ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput ?></div>
