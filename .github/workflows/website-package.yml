@@ -68,3 +68,27 @@ jobs:
             ${{ runner.temp }}/blog-reference/plan.json
           if-no-files-found: error
           retention-days: 7
+      - name: Build fixed Highlights reference package when its owned tree matches
+        id: highlights-reference
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          if [[ "$(git rev-parse "$REVISION:wp-content")" != 94bbd5c0ccc7c2a201e9fe20c6ea5d9ab0043262 ]]; then
+            exit 0
+          fi
+          dir="$RUNNER_TEMP/highlights-reference"
+          mkdir "$dir"
+          args=(--commit "$REVISION" --policy-commit "$REVISION" --reference-only
+                --profile highlights-cover-v1 --template "$RUNNER_TEMP/account.php" --package "$dir/website.tar")
+          python3 tools/website-release/package.py build "${args[@]}"
+          python3 tools/website-release/package.py verify "${args[@]}" --plan-template "$dir/plan.json"
+          printf 'built=true\n' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.highlights-reference.outputs.built == 'true'
+        with:
+          name: website-highlights-cover-v1-${{ env.REVISION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/highlights-reference/website.tar
+            ${{ runner.temp }}/highlights-reference/plan.json
+          if-no-files-found: error
+          retention-days: 7

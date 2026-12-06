@@ -33,7 +33,15 @@ def load(data):
 def approved(plan_bytes):
     plan = load(plan_bytes)
     fields = {"approval", "site", "candidate", "artifact_sha256", "changes"}
-    if "profile" in plan:
+    if plan.get("profile") == package.HIGHLIGHTS_PROFILE:
+        fields.update(("profile", "profile_tools", "highlights_observation_sha256"))
+        pin = plan.get("highlights_observation_sha256")
+        require(isinstance(pin, str) and re.fullmatch("[0-9a-f]{64}", pin),
+                "verified Highlights preflight observation digest required")
+        require(isinstance(plan["profile_tools"], dict) and set(plan["profile_tools"]) == set(package.HIGHLIGHTS_TOOLS)
+                and all(isinstance(h, str) and re.fullmatch("[0-9a-f]{64}", h) for h in plan["profile_tools"].values()),
+                "invalid Highlights observer digests")
+    elif "profile" in plan:
         require(plan["profile"] == package.BLOG_PROFILE, "unrecognized release profile")
         package.require_blog_scope(plan["changes"])
         fields.update(("profile", "profile_tools", "blog_observation_sha256"))
@@ -96,7 +104,10 @@ def inputs(archive, plan, tools):
                 manifest.get("profile") == plan.get("profile"), "artifact and plan profile differ")
         compare(policy, {k: manifest[k] for k in policy}, "host policy mismatch")
         require(set(manifest["files"]) == paths, "artifact allowlist mismatch")
-        if "profile" in plan:
+        if plan.get("profile") == package.HIGHLIGHTS_PROFILE:
+            require(manifest["profile_tools"] == plan["profile_tools"], "Highlights observer digests differ")
+            package.load_highlights(tools, plan["profile_tools"]).require_scope(plan["changes"], manifest["files"])
+        elif "profile" in plan:
             require(manifest["profile_tools"] == plan["profile_tools"], "Blog observer digests differ")
             package.require_blog_inventory(manifest["files"])
         changes = {}
@@ -338,10 +349,10 @@ def rollback(folder, root, journal):
             save(folder, journal)
     states = diagnose(root, journal)
     require("conflict" not in states.values(), "rollback final readback conflict")
-    if "profile" in journal:
+    if journal.get("profile") == package.BLOG_PROFILE:
         require(set(states.values()) <= {"restored", "untouched"}, "Blog rollback disk baseline differs")
         journal["blog_disk_baseline"] = {row["path"]: row["old"]["hash"] for row in journal["entries"]}
-    journal["phase"] = "disk-restored" if "profile" in journal else "rolled-back"
+    journal["phase"] = "disk-restored" if journal.get("profile") == package.BLOG_PROFILE else "rolled-back"
     save(folder, journal)
 
 
@@ -366,18 +377,31 @@ def close_blog_rollback(folder, root, journal, plan, tools):
     save(folder, journal)
 
 
+def highlights_readback(observer, plan, expected, *, preflight=False):
+    observation = observer.inventory(plan["site"], expected)
+    observer.verify(observation, plan["site"], expected)
+    if preflight:
+        require(observer.digest(observation) == plan["highlights_observation_sha256"],
+                "locked Highlights observation differs from approved preflight")
+
+
 def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
     plan = approved(plan_bytes)
+    blog = plan.get("profile") == package.BLOG_PROFILE
+    highlights = plan.get("profile") == package.HIGHLIGHTS_PROFILE
     key = digest(plan_bytes)
     if action != "status":
         require(authorization == action + ":" + key, f"explicit {action} authorization for exact plan required")
     root = home / "domains/crystalau.com/public_html"
     state = home / ".crystal-website-releases"
     require(site_id(root) == plan["site"], "approved host or physical root differs")
+    if highlights and action != "status":
+        observer = package.load_highlights(tools, plan["profile_tools"])
+        observer.require_scope(plan["changes"])
     if action == "install":
         require(root not in archive.absolute().parents, "keep the artifact outside the document root")
         environment, expected, changes = inputs(archive, plan, tools)
-        if "profile" in plan:
+        if blog or highlights:
             tutor_paths = {p for p in expected if p.startswith(observe.TUTOR + "/")}
             expected = {p: h for p, h in expected.items() if p not in tutor_paths}
         state.mkdir(mode=0o700, exist_ok=True)
@@ -400,9 +424,11 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
             os.fchdir(site)
             if action == "install":
                 require(not folder.exists(), "receipt exists: inspect status or authorize rollback")
-                if "profile" in plan:
+                if blog:
                     tutor_observed = blog_readback(plan, tools, expected, tutor_paths, preflight=True)
                     baseline_smoke = blog_smoke(plan, tools, "old")
+                elif highlights:
+                    highlights_readback(observer, plan, expected, preflight=True)
                 else:
                     validate_site(environment, expected, changes)
                 # Publish a durable complete receipt before attempting the first target.
@@ -412,10 +438,12 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                     journal = prepare(stage, root, plan, changes, key)
                     require(journal["site"] == plan["site"], "document root changed during staging")
                     journal["environment"] = environment
-                    if "profile" in plan:
+                    if blog:
                         journal["profile"] = plan["profile"]
                         journal["tutor_unqualified"] = tutor_observed
                         journal["blog_smoke_before"] = baseline_smoke
+                    if highlights:
+                        journal["profile"] = plan["profile"]
                     journal["protected"] = {p: h for p, h in expected.items() if
                                             ("profile" in plan and p not in changes) or
                                             p.startswith(observe.TUTOR + "/") or
@@ -423,9 +451,11 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                     save(stage, journal)
                     store_file(stage / "approval.json", plan_bytes)
                     sync_dir(stage)
-                    if "profile" in plan:
+                    if blog:
                         compare(tutor_observed, blog_readback(plan, tools, expected, tutor_paths),
                                 "Blog contextual Tutor state changed during staging")
+                    elif highlights:
+                        highlights_readback(observer, plan, expected, preflight=True)
                     else:
                         validate_site(environment, expected, changes)
                     os.rename(stage, folder)
@@ -434,12 +464,14 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                 try:
                     install_entries(folder, root, journal)
                     after = {**expected, **{p: digest(data) for p, data in changes.items()}}
-                    if "profile" in plan:
+                    if blog:
                         compare(tutor_observed, blog_readback(plan, tools, after, tutor_paths),
                                 "Blog contextual Tutor state changed during readback")
                         after_smoke = blog_smoke(plan, tools, "new")
                         require(baseline_smoke["fingerprints"] == after_smoke["fingerprints"], "Blog public render drift")
                         journal["blog_smoke_after"] = after_smoke
+                    elif highlights:
+                        highlights_readback(observer, plan, after)
                     else:
                         validate_site(environment, after, changes)
                     require(all(s == "owned" for s in diagnose(root, journal).values()), "final identity mismatch")
@@ -448,7 +480,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                 except Exception as failure:
                     journal["failure"] = str(failure)
                     rollback(folder, root, journal)
-                    if "profile" in plan:
+                    if blog:
                         close_blog_rollback(folder, root, journal, plan, tools)
                     raise
             else:
@@ -456,15 +488,15 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                 require(journal["site"] == site_id(root) and journal["plan_id"] == key, "foreign receipt")
                 require(("profile" in journal) == ("profile" in plan) and
                         journal.get("profile") == plan.get("profile"), "receipt profile differs")
-                if "profile" in plan and action == "rollback":
+                if (blog or highlights) and action == "rollback":
                     require((folder / "approval.json").read_bytes() == plan_bytes,
-                            "Blog rollback requires exact recorded approval")
+                            "Blog rollback requires exact recorded approval" if blog else "Highlights rollback requires exact recorded approval")
                 recorded = [dict(path=r["path"], old=r["old"]["hash"] if r["old"] else None,
                                  new=r["new"]["hash"]) for r in journal["entries"]]
                 require(recorded == plan["changes"],
                         "receipt scope differs from approved plan")
                 if action == "rollback" and journal["phase"] != "rolled-back":
-                    if "profile" in plan:
+                    if blog:
                         row = plan["changes"][0]
                         live = stamp(root / row["path"])
                         require(live and live["hash"] in (row["old"], row["new"]), "rollback Blog hash differs")
@@ -472,6 +504,13 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                         tutor_observed = journal["tutor_unqualified"]
                         compare(tutor_observed, blog_readback(plan, tools, expected, tutor_observed),
                                 "Blog contextual Tutor state changed before rollback")
+                    elif highlights:
+                        current = dict(journal["protected"])
+                        for row in plan["changes"]:
+                            live = stamp(root / row["path"])
+                            require(live and live["hash"] in (row["old"], row["new"]), "rollback Highlights hash differs")
+                            current[row["path"]] = live["hash"]
+                        highlights_readback(observer, plan, current)
                     else:
                         compare(journal["environment"], observe.environment(), "rollback environment drift")
                         for path, hashed in journal["protected"].items():
@@ -479,7 +518,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                             require(live and live["hash"] == hashed, f"rollback protected path drift: {path}")
                     if journal["phase"] != "disk-restored":
                         rollback(folder, root, journal)
-                    if "profile" in plan:
+                    if blog:
                         close_blog_rollback(folder, root, journal, plan, tools)
             result = dict(receipt=key, phase=journal["phase"], failure=journal.get("failure"),
                           paths=diagnose(root, journal))

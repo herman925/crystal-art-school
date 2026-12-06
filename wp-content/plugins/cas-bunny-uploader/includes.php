@@ -127,7 +127,10 @@ final class CAS_Bunny_Uploader {
   if(!in_array($target,array('lesson','course'),true)||('course'===$target&&$lesson))self::fail('target','Invalid video destination.');
   if(!self::course($course)||($lesson && (self::lesson_course($lesson)!==$course||!current_user_can('edit_post',$lesson))))self::fail('forbidden','You cannot edit this video destination.',403);
   $object='course'===$target?$course:$lesson;
-  return self::insert('context',$course,$lesson,array('target'=>$target,'data'=>wp_json_encode(array('initial_lesson'=>$lesson,'base'=>self::identity($object?self::raw($object):array())))));
+  $raw=$object?self::raw($object):array();
+  $data=array('initial_lesson'=>$lesson,'base'=>self::identity($raw));
+  if('course'===$target){$data['poster']=(int)($raw['poster']??0);$data['shown_poster']=self::cover_url($data['poster'])?$data['poster']:0;}
+  return self::insert('context',$course,$lesson,array('target'=>$target,'data'=>wp_json_encode($data)));
  }
  static function http($method,$video='',$body=null){
   $cfg=self::config();$url='https://video.bunnycdn.com/library/'.rawurlencode((string)$cfg['library_id']).'/videos'.($video?'/'.rawurlencode($video):'');
@@ -270,7 +273,7 @@ final class CAS_Bunny_Uploader {
   if(!self::course($course))return;
   if(!self::enabled()){echo '<p class="notice notice-info">Lesson video uploads are awaiting private server configuration and provider verification. Existing videos are unchanged.</p>';return;}
   wp_enqueue_script('cas-bunny-tus',plugins_url('vendor/tus.min.js',__FILE__),array(),'4.3.1',true);
-  wp_enqueue_script('cas-bunny-editor',plugins_url('assets/editor.js',__FILE__),array('cas-bunny-tus','wp-element','tutor-course-builder'),'1.1.6',true);
+  wp_enqueue_script('cas-bunny-editor',plugins_url('assets/editor.js',__FILE__),array('cas-bunny-tus','wp-element','tutor-course-builder'),'1.1.7',true);
   wp_enqueue_style('cas-bunny-editor',plugins_url('assets/editor.css',__FILE__),array(),'1.1.6');
   wp_localize_script('cas-bunny-editor','casBunnyEditor',array('course'=>$course,'user'=>get_current_user_id(),'root'=>rest_url('cas-video/v1/'),'nonce'=>wp_create_nonce('wp_rest')));
  }
@@ -289,9 +292,25 @@ final class CAS_Bunny_Uploader {
   try{$course=self::lesson_course((int)$id);if(self::course($course)){$ctx=self::context($course,(int)$id);$data['_cas_bunny_edit']=$ctx['id'].':0';}}catch(Throwable $e){$data['_cas_bunny_edit']='';}
   return $data;
  }
+ static function cover_url($id){
+  return function_exists('cas_course_highlights_public_image')&&cas_course_highlights_public_image($id)&&current_user_can('read_post',$id)?wp_get_attachment_image_url($id,'large'):false;
+ }
+ static function cover_choice($value){
+  // Tutor serializes its native image picker to a JSON object, or "null" on removal.
+  if('null'===$value)return 0;
+  $image=is_string($value)?json_decode(wp_unslash($value),true):null;
+  $id=$image['id']??null;
+  if((!is_int($id)&&!is_string($id))||!preg_match('/^[1-9][0-9]*$/D',(string)$id)||!($id=filter_var($id,FILTER_VALIDATE_INT)))self::fail('cover','Choose a valid cover image from the Media Library.',400);
+  return $id;
+ }
  static function course_details($data){
   if(!self::enabled())return $data;
-  try{$course=absint($data['ID']??0);if(self::course($course)){$ctx=self::context($course,0,'course');$data['_cas_bunny_course_edit']=$ctx['id'].':0';}}catch(Throwable $e){$data['_cas_bunny_course_edit']='';}
+  try{$course=absint($data['ID']??0);if(self::course($course)){
+   $ctx=self::context($course,0,'course');$data['_cas_bunny_course_edit']=$ctx['id'].':0';
+   $id=self::data($ctx)['poster'];
+   $url=self::cover_url($id);
+   $data['_cas_bunny_course_cover']=$url?array('id'=>$id,'url'=>$url):null;
+  }}catch(Throwable $e){$data['_cas_bunny_course_edit']='';}
   return $data;
  }
  static function course_start(){self::begin('course');}
@@ -317,7 +336,8 @@ final class CAS_Bunny_Uploader {
    $posted=is_array($_POST['video']??null)?wp_unslash($_POST['video']):array();$payload=wp_unslash($_POST);unset($payload['_tutor_nonce'],$payload['_wpnonce']);$payload['video']=self::identity($posted);$fingerprint=hash('sha256',wp_json_encode($payload));
    if($ctx&&'saved'===$ctx['state']){
     $savedObject=$courseMode?$course:(int)$ctx['lesson_id'];
-    if((self::data($ctx)['payload']??'')===$fingerprint&&(self::data($ctx)['saved_identity']??'')===self::identity(self::raw($savedObject)))wp_send_json(array('status_code'=>200,'message'=>'This change was already saved.','data'=>$savedObject));
+    $data=self::data($ctx);$savedRaw=self::raw($savedObject);
+    if(($data['payload']??'')===$fingerprint&&($data['saved_identity']??'')===self::identity($savedRaw)&&(!$courseMode||!isset($data['saved_cover'])||(int)($savedRaw['poster']??0)===$data['saved_cover']))wp_send_json(array('status_code'=>200,'message'=>'This change was already saved.','data'=>$savedObject));
     self::fail('used','This editor session was already saved. Reopen the editor.',409);
    }
    $selected=null;
@@ -329,6 +349,8 @@ final class CAS_Bunny_Uploader {
    self::lock($course);global $wpdb;$tables=array($wpdb->posts,$wpdb->postmeta,self::table());$formats=implode(',',array_fill(0,3,'%s'));
    $engines=$wpdb->get_col($wpdb->prepare("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ($formats)",$tables));
    if(count($engines)!==3||array_filter($engines,static function($engine){return 'INNODB'!==strtoupper($engine);}))self::fail('engine','Video saving needs transactional database tables. Contact the administrator.',503);
+   // A material save must see the poster committed by the previous image-lock holder.
+   if(($courseMode||!empty($_POST['tutor_attachments']))&&false===$wpdb->query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED'))self::fail('isolation','The save could not verify image visibility.',503);
    if(false===$wpdb->query('START TRANSACTION'))self::fail('transaction','The save could not be started.',503);
    self::$tx=array('target'=>$target,'object'=>$object,'course'=>$course,'lesson'=>$lesson,'context'=>$ctx?$ctx['id']:null,'selected'=>$selected?$selected['id']:null,'payload'=>$fingerprint,'initial_lesson'=>$lesson,'expected'=>null,'connection'=>self::connection(),'touched'=>array($object));
    $wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE ID=%d FOR UPDATE",$course));
@@ -341,6 +363,30 @@ final class CAS_Bunny_Uploader {
     if('editing'!==$ctx['state']||(0!==$revision&&(int)$ctx['revision']!==$revision)||(int)$ctx['expires']<time())self::fail('stale','The video choice changed. Reopen the editor.',409);
     if((self::data($ctx)['base']??'')!==self::identity($raw))self::fail('conflict','The saved video changed in another editor. Reopen it to keep the latest version.',409);
    }
+   if($courseMode){
+    $existing=(int)($raw['poster']??0);$poster=$existing;
+    if(isset($_POST['_cas_bunny_course_cover'])&&'undefined'!==$_POST['_cas_bunny_course_cover']){
+     $requested=self::cover_choice($_POST['_cas_bunny_course_cover']);
+     // An unchanged (including hidden/unavailable) picker must never overwrite a newer cover.
+     $base=$ctx?self::data($ctx):array();
+     $original=(int)($base['poster']??0);
+     $shown=$base['shown_poster']??0;
+     if($requested!==$shown){
+      if(!$ctx||!array_key_exists('poster',$base)||$existing!==$original)self::fail('cover_conflict','The saved cover may have changed. Reopen the editor before changing it.',409);
+      if($requested){
+       if(!function_exists('cas_private_image_write_lock')||!cas_private_image_write_lock($requested))self::fail('cover_busy','This cover image is being saved elsewhere. Please try again.',409);
+       // Discard any WordPress metadata cached before this request acquired the image lock.
+       wp_cache_delete($requested,'post_meta');
+       if(!self::cover_url($requested))self::fail('cover','Choose a public image you can access, not private course materials.',403);
+       self::$tx['new_cover']=$requested;
+      }
+      $poster=$requested;
+     }
+    }
+    foreach((array)($_POST['tutor_attachments']??array()) as $id)if($poster&&is_scalar($id)&&ctype_digit((string)$id)&&$poster===(int)$id)self::fail('cover','Use a separate public image for the cover, not a course material.',403);
+    self::$tx['cover']=$poster;
+    self::$tx['poster_url']=$poster===$existing?($raw['poster_url']??null):null;
+   }
    if($selected){
     $selected=self::row($selected['id']);if('ready'!==$selected['state'])self::fail('cancelled','The chosen upload is no longer available.',409);
     if($courseMode&&(self::data($ctx)['public_ack']??'')!==$selected['id'])self::fail('public_preview','Confirm this film is approved for the public course preview.',403);
@@ -348,11 +394,11 @@ final class CAS_Bunny_Uploader {
     $posted=array('source'=>'embedded','source_embedded'=>'<iframe src="https://iframe.mediadelivery.net/embed/'.(int)$cfg['library_id'].'/'.$selected['video_id'].'?autoplay=false&amp;preload=false" loading="lazy" allow="accelerometer;gyroscope;encrypted-media;picture-in-picture" allowfullscreen></iframe>','runtime'=>array('hours'=>(int)floor($seconds/3600),'minutes'=>(int)floor($seconds%3600/60),'seconds'=>$seconds%60));
    }elseif($ctx&&'remove'===$ctx['selection']){$posted=array();if($courseMode)unset($_POST['video']);else $_POST['video']=array('source'=>'-1');}
    elseif($courseMode||!current_user_can('manage_options')){
-    if(self::identity($posted)!==self::identity($raw))self::fail('unapproved','Use the upload or approved-film picker for a new film.',403);$posted=$raw;
+    if((!$courseMode||isset($_POST['video']))&&self::identity($posted)!==self::identity($raw))self::fail('unapproved','Use the upload or approved-film picker for a new film.',403);$posted=$raw;
    }
    if(!($ctx&&'remove'===$ctx['selection'])){
     if(!empty($posted['source_embedded']))$posted['source_embedded']=preg_replace_callback('~https://(?:iframe|video)\.mediadelivery\.net/[^"\'\s<>]+~i',static function($m){return remove_query_arg(array('token','expires'),html_entity_decode($m[0],ENT_QUOTES,'UTF-8'));},$posted['source_embedded']);
-    if($courseMode&&!$posted)unset($_POST['video']);else $_POST['video']=$posted?wp_slash($posted):array('source'=>'-1');
+    if($courseMode&&empty($posted['source']))unset($_POST['video']);else $_POST['video']=$posted?wp_slash($posted):array('source'=>'-1');
    }
    self::$tx['expected']=self::identity($posted);
   }catch(Throwable $e){self::rollback();$d=json_decode($e->getMessage(),true);wp_send_json(array('status_code'=>(int)($d[2]??503),'message'=>$d[1]??'The save could not be verified. Reopen the editor before retrying.'),(int)($d[2]??503));}
@@ -370,7 +416,18 @@ final class CAS_Bunny_Uploader {
   if(!self::$tx)return;
   try{global $wpdb;$tx=self::$tx;$id=(int)$id;
    if('lesson'===$tx['target']&&!$tx['lesson']&&self::lesson_course($id)===$tx['course']){self::$tx['lesson']=$id;self::$tx['object']=$id;self::$tx['touched'][]=$id;$tx=self::$tx;}if($tx['object']!==$id||('lesson'===$tx['target']?self::lesson_course($id)!==$tx['course']:$id!==$tx['course'])||self::identity(self::raw($id))!==$tx['expected'])self::fail('readback','The saved video could not be verified.',503);
-   if(self::connection()!==$tx['connection'])self::fail('uncertain','The database connection changed. Check the saved lesson before retrying.',503);if($tx['context']){$saved=array('initial_lesson'=>$tx['initial_lesson'],'payload'=>$tx['payload'],'saved_identity'=>$tx['expected']);$prior=self::data(self::row($tx['context']));if(array_key_exists('scope_ids',$prior))$saved['scope_ids']=$prior['scope_ids'];self::update($tx['context'],array('state'=>'saved','lesson_id'=>'lesson'===$tx['target']?$id:0,'data'=>wp_json_encode($saved)));}
+   if('course'===$tx['target']){
+    if(self::connection()!==$tx['connection'])self::fail('uncertain','The database connection changed. Check the course before retrying.',503);
+    if(!empty($tx['new_cover'])&&(!cas_private_image_write_lock($tx['new_cover'])||!self::cover_url($tx['new_cover'])))self::fail('cover_visibility','The cover is no longer available as a public image. Choose another image.',409);
+    $video=self::raw($id);$withCover=$video;
+    if((int)($video['poster']??0)!==$tx['cover']){
+     if($tx['cover'])$withCover['poster']=$tx['cover'];else unset($withCover['poster']);
+    }
+    if(null!==$tx['poster_url'])$withCover['poster_url']=$tx['poster_url'];else unset($withCover['poster_url']);
+    if($withCover!==$video)update_post_meta($id,'_video',wp_slash($withCover));
+    if(self::raw($id)!==$withCover)self::fail('cover_readback','The saved Highlights cover could not be verified.',503);
+   }
+   if(self::connection()!==$tx['connection'])self::fail('uncertain','The database connection changed. Check the saved lesson before retrying.',503);if($tx['context']){$saved=array('initial_lesson'=>$tx['initial_lesson'],'payload'=>$tx['payload'],'saved_identity'=>$tx['expected']);$prior=self::data(self::row($tx['context']));if('course'===$tx['target'])$saved['saved_cover']=$tx['cover'];if(array_key_exists('scope_ids',$prior))$saved['scope_ids']=$prior['scope_ids'];self::update($tx['context'],array('state'=>'saved','lesson_id'=>'lesson'===$tx['target']?$id:0,'data'=>wp_json_encode($saved)));}
    if('lesson'===$tx['target'])$wpdb->query($wpdb->prepare('UPDATE '.self::table()." SET lesson_id=%d WHERE context_id=%s AND kind='video' AND lesson_id=0 AND target='lesson'",$id,$tx['context']??''));
    if($tx['selected']){$job=self::row($tx['selected']);if(!$job||'ready'!==$job['state'])self::fail('cancelled','The chosen video changed before the save completed.',409);if('lesson'===$tx['target']&&!(int)$job['lesson_id'])self::update($job['id'],array('lesson_id'=>$id));}
    if(self::connection()!==$tx['connection'])self::fail('uncertain','The database connection changed. Check the saved lesson before retrying.',503);if(false===$wpdb->query('COMMIT'))self::fail('commit','The save could not be confirmed.',503);self::$tx=null;self::unlock();

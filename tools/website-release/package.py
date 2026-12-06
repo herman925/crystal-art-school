@@ -24,6 +24,20 @@ VENDOR_REV = "c94dc761ab67c97c56922e9526b9fa6e76f84717"
 RECIPE = "tools/vendor-patches/build-account-override.py"
 FORM_HASH = "4db1b09d8285e3f532e47b5306ab2a013868982f906a90c6fa05e65754f3392c"
 REWRITE = THEME + "img/.htaccess"
+HIGHLIGHTS_PROFILE = "highlights-cover-v1"
+HIGHLIGHTS_TOOLS = ("highlights_profile.py",)
+
+
+def load_highlights(tools, expected):
+    require(set(expected) == set(HIGHLIGHTS_TOOLS), "invalid Highlights observer digests")
+    name, = HIGHLIGHTS_TOOLS
+    data = (tools / name).read_bytes()
+    require(digest(data) == expected[name], "Highlights observer bytes differ from plan")
+    module = ModuleType("highlights_profile")
+    exec(compile(data, name, "exec"), module.__dict__)
+    return module
+
+
 BLOG_PROFILE = "blog-template-v1"
 BLOG_TOOLS = ("blog_profile.py", "blog_smoke.py")
 BLOG_FILE_MAP_SHA256 = "43b862b2b36338e0b793a2aa8b2490125681a41b2b9b01bc4a81548daa40f767"
@@ -63,11 +77,12 @@ def blog_observation_digest(observation):
 
 
 def profile_args(profile):
-    return ["--profile", BLOG_PROFILE] if profile == BLOG_PROFILE else []
+    require(profile in (None, BLOG_PROFILE, HIGHLIGHTS_PROFILE), "unrecognized release profile")
+    return ["--profile", profile] if profile else []
 
 
 def artifact_name(revision, run, attempt, profile=None):
-    require(profile in (None, BLOG_PROFILE), "unrecognized release profile")
+    require(profile in (None, BLOG_PROFILE, HIGHLIGHTS_PROFILE), "unrecognized release profile")
     prefix = "website" if profile is None else "website-" + profile
     return f"{prefix}-{revision}-{run}-{attempt}"
 
@@ -185,7 +200,13 @@ def operator_plan(manifest, package_hash):
     result = dict(approval="", site=None, candidate=manifest["candidate"], artifact_sha256=package_hash,
                   changes=[dict(path=p, old=manifest["files"][p]["old"], new=manifest["files"][p]["new"])
                            for p in paths if manifest["files"][p]["action"] != "keep"])
-    if "profile" in manifest:
+    if manifest.get("profile") == HIGHLIGHTS_PROFILE:
+        observer = load_highlights(Path(__file__).resolve().parent, manifest["profile_tools"])
+        require({r["path"]: r for r in result["changes"]} == {r["path"]: r for r in observer.CHANGES},
+                "Highlights replacement set differs")
+        observer.require_scope(observer.CHANGES, manifest["files"])
+        result.update(profile=HIGHLIGHTS_PROFILE, profile_tools=manifest["profile_tools"], changes=observer.CHANGES)
+    elif "profile" in manifest:
         require(manifest["profile"] == BLOG_PROFILE, "unrecognized release profile")
         require_blog_scope(result["changes"])
         require_blog_inventory(manifest["files"])
@@ -222,7 +243,7 @@ def main():
     parser.add_argument("--commit", required=True)
     parser.add_argument("--policy-commit", required=True)
     parser.add_argument("--template", type=Path, required=True)
-    parser.add_argument("--profile", choices=[BLOG_PROFILE])
+    parser.add_argument("--profile", choices=[BLOG_PROFILE, HIGHLIGHTS_PROFILE])
     parser.add_argument("--package", type=Path, required=True)
     parser.add_argument("--plan-template", type=Path, help="write an ordered plan after verifying a main artifact")
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -238,13 +259,17 @@ def main():
                 "run the packaging tool from the selected policy commit")
         manifest, expected, payload = plan(policy_sha, commit(args.commit),
                                            generated_form(args.template, temp))
+        profile_tools = HIGHLIGHTS_TOOLS if args.profile == HIGHLIGHTS_PROFILE else BLOG_TOOLS if args.profile else ()
         if args.profile:
-            manifest["profile"] = BLOG_PROFILE
-            manifest["profile_tools"] = {n: digest(blob(f"{policy_sha}:{HERE}{n}")) for n in BLOG_TOOLS}
+            manifest["profile"] = args.profile
+            manifest["profile_tools"] = {n: digest(blob(f"{policy_sha}:{HERE}{n}")) for n in profile_tools}
             operator_plan(manifest, "")
         if args.observations:
             observation = json.loads(args.observations.read_bytes(), object_pairs_hook=unique_keys)
-            if args.profile:
+            if args.profile == HIGHLIGHTS_PROFILE:
+                observer = load_highlights(Path(__file__).resolve().parent, manifest["profile_tools"])
+                observer.verify(observation, observation["site"], {p: expected[p] for p in manifest["files"]})
+            elif args.profile == BLOG_PROFILE:
                 observer = load_blog_observer(Path(__file__).resolve().parent, manifest["profile_tools"])
                 observer.verify(observation, observation["site"], {p: expected[p] for p in manifest["files"]},
                                 expected.keys() - manifest["files"].keys())
@@ -261,12 +286,14 @@ def main():
             require(args.package.read_bytes() == data, "package differs from verified reconstruction")
             if args.plan_template:
                 for name in ("install.py", "observe.py", "raw-paths.txt", "policy.json",
-                             *(BLOG_TOOLS if args.profile else ())):
+                             *profile_tools):
                     require(Path(HERE, name).read_bytes() == blob(f"{policy_sha}:{HERE}{name}"),
                             f"operator input differs from the verified commit: {name}")
                 with args.plan_template.open("x") as draft:
                     proposed = operator_plan(manifest, digest(data))
-                    if args.profile and args.observations:
+                    if args.profile == HIGHLIGHTS_PROFILE and args.observations:
+                        proposed.update(site=observation["site"], highlights_observation_sha256=observer.digest(observation))
+                    elif args.profile == BLOG_PROFILE and args.observations:
                         proposed.update(site=observation["site"],
                                         blog_observation_sha256=blog_observation_digest(observation))
                     draft.write(json.dumps(proposed, indent=2) + "\n")

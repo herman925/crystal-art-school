@@ -214,6 +214,59 @@ class WebsiteInstallTest(unittest.TestCase):
         self.assertEqual((self.root / package.FORM).read_bytes(), FORM)
         self.assertEqual((self.root / "wp-content/uploads/untouched").read_bytes(), b"unrelated fixture")
 
+    def test_highlights_fixed_scope_site_dependencies_and_recovery(self):
+        # Synthetic bytes and private directories exercise installer machinery only.
+        source = (TOOLS / "highlights_profile.py").read_bytes()
+        name, = package.HIGHLIGHTS_TOOLS
+        put(self.tools, name, source)
+        pins = {name: package.digest(source)}
+        helper = package.load_highlights(self.tools, pins)
+        changes = self.plan["changes"]
+        # The release only replaces files; use the fixture's two existing files.
+        changes = [row for row in changes if row["old"]]
+        del self.manifest["files"][MODULE], self.payload[MODULE]
+        allowlist = self.tools / "raw-paths.txt"
+        allowlist.write_text("".join(p + "\n" for p in allowlist.read_text().splitlines() if p != MODULE))
+        self.manifest.update(profile=package.HIGHLIGHTS_PROFILE, profile_tools=pins)
+        scope = patch.multiple(helper, SITE_SHA256=helper.digest(install.site_id(self.root)),
+                       OWNED_MAP_SHA256=helper.digest(self.manifest["files"]),
+                       CHANGES=changes, DEPENDENCIES=self.policy["tutor_dependencies"])
+        scope.start()
+        self.addCleanup(scope.stop)
+        loader = patch.object(package, "load_highlights", return_value=helper)
+        loader.start()
+        self.addCleanup(loader.stop)
+        self.make_archive()
+        before = {p: row["old"] for p, row in self.manifest["files"].items()}
+        observation = dict(profile=helper.PROFILE, site=self.plan["site"], owned=before,
+                           dependencies=helper.DEPENDENCIES)
+        self.plan["highlights_observation_sha256"] = helper.digest(observation)
+        with self.assertRaisesRegex(ValueError, "six ordered"):
+            self.invoke("install", dict(self.plan, changes=list(reversed(changes))))
+        with self.assertRaisesRegex(ValueError, "physical root differs"):
+            self.invoke("install", dict(self.plan, site=self.plan["site"][:-1] + [0]))
+        with self.assertRaisesRegex(ValueError, "artifact digest"):
+            self.invoke("install", dict(self.plan, artifact_sha256="0" * 64))
+        with self.assertRaisesRegex(ValueError, "locked Highlights observation"):
+            self.invoke("install", dict(self.plan, highlights_observation_sha256="0" * 64))
+        dep = self.root / next(iter(helper.DEPENDENCIES))
+        original = dep.read_bytes()
+        dep.write_bytes(b"different dependency revision")
+        with self.assertRaisesRegex(ValueError, "observed inventory or dependencies"):
+            self.invoke("install")
+        self.baseline()
+        dep.write_bytes(original)
+        self.assertEqual(self.invoke("install")["phase"], "installed")
+        with self.assertRaisesRegex(ValueError, "explicit rollback authorization"):
+            self.invoke("rollback", authorization=False)
+        dep.write_bytes(b"drift before recovery")
+        with self.assertRaisesRegex(ValueError, "observed inventory or dependencies"):
+            self.invoke("rollback")
+        self.assertEqual(self.invoke("status")["phase"], "installed")
+        dep.write_bytes(original)
+        self.assertEqual(self.invoke("rollback")["phase"], "rolled-back")
+        self.baseline()
+
     def use_blog_fixture(self):
         # Model the exact one-row boundary with synthetic bytes in a private root.
         change = dict(path=ASSET, old=package.digest(self.before[ASSET]), new=package.digest(self.after[ASSET]))
