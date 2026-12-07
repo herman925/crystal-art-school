@@ -1,0 +1,16 @@
+.cas-image-help { display: inline; }
+.cas-image-help-trigger { display: none; }
+.cas-image-help-ready > .cas-image-help-trigger {
+	display: inline-grid; place-items: center; min-width: 24px; min-height: 24px;
+	border: 1px solid currentColor; border-radius: 50%; background: Canvas; color: CanvasText;
+	font: 600 13px/1 system-ui, sans-serif; cursor: pointer; padding: 0; vertical-align: middle;
+}
+.cas-image-help-note { font: 400 13px/1.5 system-ui, sans-serif; }
+.cas-image-help-ready > .cas-image-help-note {
+	position: fixed; inset: auto; margin: 0; z-index: 100010;
+	box-sizing: border-box; width: min(280px, calc(100vw - 16px));
+	padding: 8px 10px; border: 1px solid currentColor; border-radius: 4px;
+	background: Canvas; color: CanvasText; text-align: start; overflow: auto; overflow-wrap: anywhere; box-shadow: 0 4px 14px #0003;
+}
+.cas-image-help-note[hidden] { display: none; }
+.cas-image-help-replaced { display: none !important; }

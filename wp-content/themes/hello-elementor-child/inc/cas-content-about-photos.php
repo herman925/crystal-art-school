@@ -1148,7 +1148,7 @@ function cas_about_photos_page( $set ) {
 		echo '<h2>' . esc_html__( 'Add photographs', 'hello-elementor-child' ) . '</h2>';
 		echo '<p>' . esc_html__( 'New photographs are added at the end. Use Reposition to preview a crop before saving.', 'hello-elementor-child' ) . '</p>';
 		echo '<input type="hidden" name="cas_photo_add" id="cas-photo-add" value="">';
-		echo '<p><button type="button" class="button cas-photo-choose">' . esc_html__( 'Choose photographs', 'hello-elementor-child' ) . '</button> <button type="button" class="button cas-photo-clear-add" hidden>' . esc_html__( 'Clear selection', 'hello-elementor-child' ) . '</button></p>';
+		echo '<p><button type="button" class="button cas-photo-choose">' . esc_html__( 'Choose photographs', 'hello-elementor-child' ) . '</button> <button type="button" class="button cas-photo-clear-add" hidden>' . esc_html__( 'Clear selection', 'hello-elementor-child' ) . '</button> ' . ( function_exists( 'cas_image_help_markup' ) ? cas_image_help_markup( $label, cas_image_help_text( 'live-drawing' ) ) : '' ) . '</p>';
 		echo '<p class="description" data-cas-photo-picker-note role="status" hidden></p>';
 		echo '<ul class="cas-photo-picks" id="cas-photo-picks" aria-live="polite"></ul>';
 	}
@@ -1272,6 +1272,7 @@ add_action( 'admin_enqueue_scripts', function () {
 	}
 
 	if ( current_user_can( 'upload_files' ) ) {
+		if ( function_exists( 'cas_image_help_assets' ) ) { cas_image_help_assets(); }
 		wp_enqueue_media();
 	}
 

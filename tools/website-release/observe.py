@@ -31,8 +31,9 @@ def physical(path):
         fail(f"symlink in inventory path: {path}")
 
 
-def inventory(paths, *, tutor_exit=False):
+def inventory(paths, *, tutor_exit=False, image_help_external=()):
     external = set(map(Path, TUTOR_EXIT_EXTERNAL)) if tutor_exit else set()
+    external.update(map(Path, image_help_external))
     allowed = set(map(Path, paths))
     mu = Path(ROOTS[2])
     physical(mu)
@@ -74,13 +75,15 @@ def wp(*args):
     return subprocess.check_output(["wp", "--skip-plugins", "--skip-themes", *args], text=True).strip()
 
 
-def environment():
+def environment(*, image_help=False):
     opts = ["list", "--fields=name,status,version", "--format=json", "--skip-update-check"]
     themes = json.loads(wp("theme", *opts))
     child, = (t for t in themes if t["status"] == "active")
     parent, = (t for t in themes if t["status"] == "parent")
     plugins = json.loads(wp("plugin", *opts))
     required = {"cas-bunny-uploader", "tutor", "tutor-pro"}
+    if image_help:
+        required.update(("elementor", "elementor-pro"))
     return dict(docroot="~/domains/crystalau.com/public_html", wordpress=wp("core", "version"),
                 stylesheet=child["name"], child_version=child["version"], template=parent["name"],
                 parent_version=parent["version"], active_plugins={

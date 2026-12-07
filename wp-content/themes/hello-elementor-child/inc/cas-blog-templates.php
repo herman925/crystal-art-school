@@ -259,27 +259,6 @@ function cas_blog_bio_default() {
 	return trim( $intro );
 }
 
-/**
- * The same featured image is cropped into several article/list slots. Tell the
- * editor the two fixed ratios that matter on the single-post page rather than
- * making her infer them from the front end.
- */
-function cas_blog_admin_thumbnail_hint( $content, $post_id ) {
-	$post_type = $post_id ? get_post_type( $post_id ) : '';
-	if ( ! $post_type && function_exists( 'get_current_screen' ) ) {
-		$screen     = get_current_screen();
-		$post_type = $screen ? $screen->post_type : '';
-	}
-
-	if ( 'post' !== $post_type ) {
-		return $content;
-	}
-
-	return $content . '<p class="description cas-blog-image-hint">Recommended image size: 1600 &times; 300px for the article banner (48:9) or 904 &times; 678px for Keep reading cards (4:3); the same image is cropped to fit the other blog cards.</p>';
-}
-add_filter( 'admin_post_thumbnail_html', 'cas_blog_admin_thumbnail_hint', 10, 2 );
-
-
 /* ------------------------------------------------------------------
    Post helpers
    ------------------------------------------------------------------ */

@@ -234,7 +234,7 @@ add_action( 'tutor_course_builder_footer', function () {
 				? 'Used only when Lower Image Source is Custom. Upload your own public image or choose from the Media Library. Removing the custom image and saving returns to Gallery Photo 1. Gallery choices do not use this image.'
 				: ( '_cas_course_photo_large' === $key
 				? 'The first photograph shown in the gallery. All five thumbnails can be clicked to change the large image; they do not rotate automatically. Upload original photographs; thumbnails are generated for you. The Course Card Cover is separate. Save with Update.'
-				: 'Clicking this photograph\'s thumbnail displays it as the large gallery image. Upload an original photograph, not a small thumbnail. Save with Update.' ),
+				: 'Clicking this photograph\'s thumbnail displays it as the large gallery image. Upload an original photograph, not a small thumbnail. Save with Update.' ) . ( function_exists( 'cas_image_help_text' ) ? ' ' . cas_image_help_text( '_cas_home_course_image' === $key ? 'course-home' : 'course-gallery' ) : '' ),
 		);
 	}
 	$fields[] = array( 'name' => CAS_COURSE_FRAMES_FORM, 'type' => 'text', 'defaultValue' => cas_course_frames_form_value( $id ) );
@@ -244,6 +244,25 @@ add_action( 'tutor_course_builder_footer', function () {
 	wp_enqueue_script( 'cas-image-frame-editor', $uri . '/js/cas-image-frame-editor.js', array(), filemtime( $dir . '/js/cas-image-frame-editor.js' ), true );
 	wp_enqueue_script( 'cas-course-builder-photos', get_stylesheet_directory_uri() . '/js/cas-course-builder-photos.js', array( 'tutor-course-builder' ), filemtime( $dir . '/js/cas-course-builder-photos.js' ), true );
 	wp_localize_script( 'cas-course-builder-photos', 'casCoursePhotoFields', $fields );
+	if ( function_exists( 'cas_image_help_assets' ) ) {
+		cas_image_help_assets( array( 'tutor-course-builder' ) );
+		wp_localize_script( 'cas-image-help', 'casTutorImageHelp', array(
+			'attachmentButton' => __( 'Upload Attachment', 'tutor' ),
+			'attachmentsLabel' => __( 'Attachments', 'tutor' ),
+			'exerciseFilesLabel' => __( 'Exercise Files', 'tutor' ),
+			'course-card' => cas_image_help_text( 'course-card' ),
+			'lesson' => cas_image_help_text( 'lesson' ),
+			'lesson-files' => cas_image_help_text( 'lesson-files' ),
+			'coming-soon' => cas_image_help_text( 'coming-soon' ),
+			'course-files' => cas_image_help_text( 'course-files' ),
+			'inline' => cas_image_help_text( 'media' ),
+			'video-poster' => cas_image_help_text( 'video-poster' ),
+			'quiz-answer' => cas_image_help_text( 'quiz-answer' ),
+			'quiz-puzzle' => cas_image_help_text( 'quiz-puzzle' ),
+			'quiz-base' => cas_image_help_text( 'quiz-base' ),
+			'assignment-files' => cas_image_help_text( 'assignment-files' ),
+		) );
+	}
 	wp_enqueue_script( 'cas-course-frame-controls', $uri . '/js/cas-course-frame-controls.js', array( 'cas-course-builder-photos', 'cas-image-frame-editor' ), filemtime( $dir . '/js/cas-course-frame-controls.js' ), true );
 	$lesson_fields = array();
 	foreach ( cas_course_lesson_fields() as $key => $field ) { $lesson_fields[] = array_merge( array( 'name' => $key ), $field ); }
@@ -887,6 +906,7 @@ function cas_render_course_photos_meta_box( $post ) {
 		?>
 		<div class="cas-photo-slot" data-field="<?php echo esc_attr( $key ); ?>" style="margin:0 0 14px">
 			<strong><?php echo esc_html( $label ); ?></strong>
+			<?php if ( function_exists( 'cas_image_help_markup' ) ) { echo cas_image_help_markup( $label, cas_image_help_text( '_cas_home_course_image' === $key ? 'course-home' : 'course-gallery' ) ); } ?>
 			<?php if ( '_cas_home_course_image' === $key ) : ?><p class="description">Used only with Custom source. Choose or upload an image; gallery sources use the five slots below.</p><?php endif; ?>
 			<div class="cas-photo-preview" style="margin:6px 0">
 				<?php if ( $src ) : ?>

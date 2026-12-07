@@ -74,7 +74,13 @@ function cas_content_image_slot( $key, $name, $value, $field, $can_media ) {
 	echo '</div><div class="cas-image-actions"><button type="button" class="button cas-hero-image-choose" aria-label="' . esc_attr( $choose_text . ' for ' . $field['label'] ) . '"' . ( $can_media ? '' : ' disabled' ) . '>' . esc_html( $choose_text ) . '</button>';
 	if ( $shape ) { echo '<button type="button" class="button cas-image-reposition" aria-label="' . esc_attr( 'Reposition for ' . $field['label'] ) . '"' . ( $preview && $allowed ? '' : ' disabled' ) . '>Reposition</button>'; }
 	echo '<button type="button" class="button cas-hero-image-clear" aria-label="' . esc_attr( $clear_text . ' for ' . $field['label'] ) . '">' . esc_html( $clear_text ) . '</button></div></div>';
-	if ( ! empty( $field['description'] ) ) { echo '<p class="description cas-image-recommendation">' . esc_html( $field['description'] ) . '</p>'; }
+	if ( $can_media && function_exists( 'cas_image_help_text' ) ) {
+		$help = cas_image_help_text( $key );
+		if ( ! $help && preg_match( '/^cas_hero_[1-3]_(large|small)$/', $key, $match ) ) { $help = cas_image_help_text( $match[1] ); }
+		if ( $help ) { echo cas_image_help_markup( $field['label'], $help ); }
+	} elseif ( ! empty( $field['description'] ) ) {
+		echo '<p class="description cas-image-recommendation">' . esc_html( $field['description'] ) . '</p>';
+	}
 	echo '<p class="description cas-hero-media-error" role="alert"' . ( $allowed ? ' hidden' : '' ) . '>Choose a known public original image from Media; private files and unresolved local uploads are not allowed.</p></div>';
 }
 
@@ -85,6 +91,7 @@ function cas_content_hero_enqueue() {
 	}
 	$can_media = current_user_can( 'upload_files' );
 	if ( $can_media ) {
+		if ( function_exists( 'cas_image_help_assets' ) ) { cas_image_help_assets(); }
 		wp_enqueue_media();
 	}
 	wp_enqueue_style( 'cas-content-images', get_stylesheet_directory_uri() . '/css/cas-content-images.css', array(), filemtime( get_stylesheet_directory() . '/css/cas-content-images.css' ) );
