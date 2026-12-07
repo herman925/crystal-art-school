@@ -40,7 +40,7 @@ Change the shared value once.
 
 ## Courses and artwork
 
-The course row uses published courses and their saved order. Edit the underlying course rather than trying to arrange another copy here. See [Courses](/courses).
+The top picture on a homepage course card uses its **Course Card Cover**. To change the lower picture, open **Content Hub → Courses → Manage Courses**, choose the course, then open **Course → Homepage — Lower Image Source**. Pick a filled gallery slot or choose **Custom upload / Media Library image** for a separate picture. Use **Reposition → Use This Crop** for the lower picture, then save the course. This crop applies only to the homepage card. [Course photograph steps](/courses#the-five-course-photographs).
 
 Open **Home → Gallery Image**, then press **Choose Artwork**. Select one published artwork in the scrollable picture grid and use **Save Gallery Image**. **Cancel** keeps the existing choice. This saves separately, without saving unfinished Home text.
 

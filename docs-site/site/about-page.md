@@ -1,7 +1,7 @@
 # The About page
 
 Start from **Content Hub → About → Edit About**. The writing and portrait are together on
-one editing page. **About photos** holds the three photograph strips.
+one editing page. Use **More Editing Tasks** on the About card for the photo lists.
 
 ## Your words and your portrait
 
@@ -50,7 +50,15 @@ replaced, ask the site administrator.
 It is cropped to a tall rectangle, so anything you upload fits. A photograph composed wide,
 with you off to one side, loses the sides when it crops.
 
-## The three photograph strips
+## Change a Live Drawing strip
+
+1. Open **Content Hub → About → More Editing Tasks**. Choose **Live Drawing — Upper Strip: Photographs and Order** or **Live Drawing — Lower Strip: Photographs and Order**. Each has its own list.
+2. If the list shows **Start this strip from the pictures shown now**, press it to keep the current pictures in their displayed order and make them editable.
+3. Use **Choose photographs** to add pictures. Use **Up** and **Down** to put the opening picture first. Tick **Remove** beside any picture you want to take off this strip. Each list allows six active photos. If an older list has seven, all seven stay visible until you choose which to remove and save.
+4. Beside the picture, choose **Reposition**, adjust its position and zoom, then choose **Use This Crop**. **Cancel** discards that adjustment. The original upload stays in Media Library.
+5. Press **Save Live drawing — upper strip** or **Save Live drawing — lower strip**. Reopen About and check the strip you edited. To bring a removed picture back later, clear its **Remove** box and save within the six-photo limit.
+
+## Exhibition and Artful Living photographs
 
 <figure class="guide-screenshot" aria-labelledby="about-strips-visual">
   <figcaption id="about-strips-visual">About Photos: the actual sidebar controls</figcaption>
@@ -63,20 +71,18 @@ with you off to one side, loses the sides when it crops.
   <p>Choose Which Set, set the Order and Featured image, then publish or update the entry. The first published photo replaces that strip’s default set. Select a screenshot to open it full size.</p>
 </figure>
 
-**About photos** in the dashboard menu. One entry per photograph.
+Open **About → More Editing Tasks → Exhibition and Artful Living Photos**. These sets use one entry per photograph.
 
 | Field | Notes |
 |---|---|
 | **Title** | Describes the photograph for screen readers. Nobody sees it on the page |
 | **Featured image** | The photograph. Required |
-| **Which set** | On the right. Live drawing, Exhibition, or Artful Living |
+| **Which set** | On the right. Choose the Exhibition or Artful Living set |
 | **Order** | Position in its strip, lowest first |
 
 Each strip is filled independently. Until you publish the **first** photograph in a set, that
 strip keeps showing the pictures that are on the site today. Publish one, and the whole strip
 switches to yours — so add a set in one go rather than one at a time.
-
-There are three strips and they cannot be added to or renamed. What goes in them is yours.
 
 To add a photograph, open **About Photos → Add New**, enter its descriptive title, set its
 Featured image, choose **Which Set** and give it an **Order**. Save a draft until the intended
@@ -85,7 +91,7 @@ change that entry and Update. Draft or Trash withdraws the entry without deletin
 
 ## Certificates and honours
 
-Use **Content Hub → About → Certificates** to add or replace a scan, edit its year,
+Use **Content Hub → About → More Editing Tasks → Certificates: Scans, Honour Wording, Captions, Order and Pinned Highlight** to add or replace a scan, edit its year,
 wording and caption, set its Order, and choose **Pin to top** for the large highlight.
 Follow [Your certificates and honours](/certificates) for the steps.
 

@@ -4,14 +4,13 @@ Use the course builder for content and pricing. Under **Course → Pricing Model
 set **Regular Price**, **Sale Price** and **On sale**, then use the builder's save button.
 The separate [Course Prices](/course-prices) screen remains an alternative.
 
-Start from **Content Hub → Manage Courses**. In the course list, click the course title
-to open Tutor's builder. Use **Add course** on the hub for a new draft. Only courses
-assigned to your account can be edited.
+Start from **Content Hub → Courses → Manage Courses**. In the course list, click the course title
+to open Tutor's builder. Use **Add course** on the hub for a new draft.
 
 <figure class="guide-screenshot" aria-labelledby="course-list-current-visual">
   <figcaption id="course-list-current-visual">Find the course before looking for Lessons</figcaption>
   <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/course-list.png" target="_blank" rel="noopener" style="--screenshot-width:1238px" aria-label="Open full-size screenshot: Courses: assigned courses and the title link that opens Tutor Course (new tab)"><img src="/guide-screenshots/course-list.png" width="1238" height="575" alt="Courses: assigned courses and the title link that opens Tutor Course" loading="lazy"></a>
+    <a href="/guide-screenshots/course-list.png" target="_blank" rel="noopener" style="--screenshot-width:1238px" aria-label="Open full-size screenshot: Courses: course list and the title link that opens Tutor Course (new tab)"><img src="/guide-screenshots/course-list.png" width="1238" height="575" alt="Courses: course list and the title link that opens Tutor Course" loading="lazy"></a>
   </div>
   <p>The course title opens the builder. The list itself does not contain the Lessons tab. Select a screenshot to open it full size.</p>
 </figure>
@@ -21,7 +20,7 @@ assigned to your account can be edited.
 1. Use **Add course** on Content Hub and enter the title in **Course**.
 2. Add the optional **Course Subtitle** directly below the title and Course URL, then the description, cover and gallery photographs. Use **Save as Draft**.
 3. Open **Lessons** to add the topics and lessons. Each topic groups part of the syllabus.
-4. Add any course-wide files in **Outcomes/Materials → Attachments**. Individual lessons have their own files.
+4. Use **Outcomes/Materials** for the course text. Add new notes and reference files to the relevant lesson under **Exercise Files**.
 5. Under **Course → Pricing Model → Paid**, enter Regular Price and optional Sale Price. The **On sale** switch is beside **Free / Paid**; turn it on only when the sale should apply, then save the draft.
 6. Preview and check the intended content, files, price and public preview before publishing separately.
 
@@ -36,11 +35,13 @@ to reveal its edit pencil; use the pencil to open that lesson.
 
 **Add Topic** creates a syllabus group. **+ Lesson** inside that topic starts a lesson in the
 right group. Name the lesson, add its details and film/files, then save it with its own button.
-Follow [Lessons](/lessons) for the complete video and file steps.
+The public syllabus follows published topics and lessons. If a lesson is missing, check the course address and publication state, then check the saved topic and lesson. Uploading a film alone does not create a syllabus entry. [Lesson steps](/lessons).
 
 Course and lesson saves are separate. On a published course, saving a lesson can change what
 students see before you make another course-level Update. Closing the course editor is not
 an undo for a lesson you already saved.
+
+When finished, save the changes you want to keep and use **X (Exit)** to return to Content Hub. If Tutor warns about unsaved changes, choose **Continue editing** to stay and save, or confirm **Exit** to discard the outstanding changes.
 
 <figure class="guide-screenshot" aria-labelledby="curriculum-current-visual">
   <figcaption id="curriculum-current-visual">Inside Tutor: Course and Lessons</figcaption>
@@ -56,7 +57,8 @@ an undo for a lesson you already saved.
 | Field | Where it shows |
 |---|---|
 | **Title** | Course card and course page |
-| **Course Card Cover** | The catalogue card cover. It is also the course page fallback if Gallery Photo 1 is empty |
+| **Course Card Cover** | In the right panel. The catalogue card cover is also the course page fallback if Gallery Photo 1 is empty |
+| **Course Highlights Video Cover** | The picture visitors see before the public highlights film plays. Find it directly above the video in the main column |
 | **Gallery Photos 1–5** | The five course-page photographs. Photo 1 appears first; clicking a thumbnail changes the large photograph |
 | **Homepage — Lower Image Source** | Choose Gallery Photo 1–5 or Custom upload / Media Library image for the lower homepage photo. Default is Gallery Photo 1 |
 | **Homepage — Custom Image** | Upload or pick an image when the source is Custom; it is separate from the five course-page photos |
@@ -70,7 +72,7 @@ an undo for a lesson you already saved.
 | **Materials included** | The "What comes with it" list |
 | **Topics and lessons** | The syllabus |
 
-If a course has no materials listed and no files, the 'What comes with it' section is left out of the page.
+The public ‘What comes with it’ section appears when the course has course-level attachments.
 
 ## Two fields with a shape to follow
 
@@ -91,8 +93,7 @@ These are base prices before any coupon or tax adjustment. See [Course Prices](/
 
 The agreed course currency is GBP (£). **Currency and cart settings are managed by the site administrator**, not through your content-editing controls. Do not change them in Tutor Settings; ask the site administrator if anything appears wrong.
 
-The lesson count and total runtime under each course are worked out from the lessons
-themselves. Use the lesson count-per-film field when one film covers more than one numbered
+Check the saved times in [Lessons → Lesson video durations](/lessons#check-lesson-times). The lesson count and runtime under each course come from the lessons themselves. Use the lesson count-per-film field when one film covers more than one numbered
 lesson; use the actual film duration for the runtime. Do not type totals into course descriptions.
 
 ## Order of the courses
@@ -117,7 +118,7 @@ published courses.
 Open the course in Tutor's builder. The **Course** tab has **Gallery Photo 1
 (Initially Shown)** and **Gallery Photos 2–5** below the homepage image controls. The layout changes with screen width; the five numbered slots stay the same. For each slot,
 choose or upload the original photograph, then save the course and reload it to check the
-selection. A selected photograph offers **Replace Image** and **Remove**; an empty slot offers **Choose or Upload Picture**.
+selection. For a gallery slot, use **Reposition**, adjust the position and zoom, choose **Use This Crop**, then save the course. The crop belongs to that slot. A selected photograph offers **Replace Image** and **Remove**; an empty slot offers **Choose or Upload Picture**.
 WordPress generates the smaller image sizes.
 
 These five photographs are separate from **Course Card Cover**. If Photo 1 is empty,
@@ -142,6 +143,8 @@ unchanged. Gallery selections retain the remembered custom image for later reuse
 To restore the default, select **Gallery Photo 1** and Update. Removing the custom image
 while Custom is selected also returns to Gallery Photo 1 when saved. A previously saved
 custom choice remains selected when opening the updated editor.
+
+To frame the lower picture, use **Reposition** beside **Homepage — Lower Image Source**, adjust the position and zoom, then choose **Use This Crop** and save the course. Check both Home and the course page. Even when they use the same gallery photograph, each keeps its own framing and the original file is preserved.
 
 <figure class="guide-screenshot">
   <figcaption>Course: choose a gallery slot or use a custom upload / Media Library image</figcaption>
@@ -182,7 +185,9 @@ set up: every button is built from the courses that are actually published.
 
 Medium stays visible even when Watercolour is the only choice. The top navigation and Courses filter use the same media assigned to published courses. Beginners is a Difficulty choice, not a Medium.
 
-Choose Medium in the Course step. There is one field to maintain; the course page label follows it automatically. The old Tags field and Theme filter are hidden. Ask the site administrator if a new Medium is needed.
+To add a medium, find **Add a Medium** below **Medium** in the Course sidebar. Enter the **New Medium name** (for example, Pencil) and press **Add Medium**. This makes the choice available to courses. Select **Pencil** in the Medium list above, then save this course. If it does not appear, clear any earlier search and search again. If needed, save your edits, reopen the course, select the new medium and save.
+
+Use **Medium** for materials and **Difficulty Level** for experience. The course editor has no separate Theme tags such as Landscape.
 
 With up to six media, choose the visible buttons. Longer lists offer **Choose Medium**: search, select or deselect a value, then choose **Done**. **Clear selection** clears Medium only; the page’s **Clear all** clears every filter. The Courses picker selects one medium at a time. Selected values beyond the short list remain visible below the picker button and can be removed there. On a phone, open **Filter courses** first; Escape closes the picker before closing the filter drawer. The top navigation also offers a searchable Medium picker when its list is long.
 
@@ -211,36 +216,13 @@ Ask the site administrator if the current course status is unclear.
 
 ## Downloadable notes and reference photographs
 
-<figure class="guide-screenshot" aria-labelledby="course-files-visual">
-  <figcaption id="course-files-visual">Tutor Outcomes/Materials: the actual attachment controls</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/course-attachments.png" target="_blank" rel="noopener" style="--screenshot-width:305px" aria-label="Open full-size screenshot: Tutor Outcomes/Materials: actual Attachments list and Upload Attachment control; existing demo course shown (new tab)"><img src="/guide-screenshots/course-attachments.png" width="305" height="168" alt="Tutor Outcomes/Materials: actual Attachments list and Upload Attachment control; existing demo course shown" loading="lazy"></a>
-    <a href="/guide-screenshots/course-update.png" target="_blank" rel="noopener" style="--screenshot-width:122px" aria-label="Open full-size screenshot: Tutor: course Update control (new tab)"><img src="/guide-screenshots/course-update.png" width="122" height="40" alt="Tutor: course Update control" loading="lazy"></a>
-  </div>
-  <p>The existing demo course is shown. Remove an old selection when replacing it, choose the new file, then save the course with Update. Select a screenshot to open it full size.</p>
-</figure>
-
-Use **Outcomes/Materials → Attachments → Upload Attachment** in the course builder. Upload the
-file in the Media window, choose **Select**, then save the course with **Update**. Reopen
-the course to check its saved file list. Public course-gallery photographs and paid
-attachments have separate purposes; upload separate copies when the same picture is
-needed in both places. An image already used by public content cannot be made a paid
-attachment.
-
-For a replacement, remove the old item from the attachment list, add the replacement,
-and save. Simply uploading another file adds it; it does not remove the previous one.
-Give versions distinct names so you can identify the intended replacement.
-
-Removing an attachment and saving revokes that course student's old download link.
-A shared file stays available only if another current course attachment gives that
-student access. Removing a selection is different from deleting the file permanently
-from Media. Do not permanently delete a file still used by another course or page.
-
-Reopen the saved course and check the intended file list before directing students to it.
+Existing course attachments stay with the course when you update it. The staff builder no longer offers a course-wide upload. To add new notes or reference photographs, open the intended lesson under **Lessons**, use **Exercise Files → Upload Attachment**, then save the lesson. For a change to an existing course-wide file, ask the site administrator. [Lesson files](/lessons#exercise-files).
 
 ## Course Highlights Video: public preview
 
-Open **Content Hub → Manage Courses → course → Course**, then scroll to **Course Highlights Video**. This film is shown on the public course page when the course is published. Visitors can watch it without buying the course, so choose an introduction or taster prepared for public viewing.
+Open **Content Hub → Courses → Manage Courses → course → Course**, then scroll to **Course Highlights Video**. This film is shown on the public course page when the course is published. Visitors can watch it without buying the course, so choose an introduction or taster prepared for public viewing.
+
+For the picture shown before playback, find **Course Highlights Video Cover** directly above **Course Highlights Video** in the main column. Press **Choose or Upload Cover Image**, select a public picture and save the course. You can replace the cover while keeping the film. For a still from the film, capture it outside the editor first and upload the image. **Course Card Cover** in the right panel controls the catalogue card.
 
 1. Tick **This film is approved for the public course preview**.
 2. Choose **Upload video** and select the original file, or use **Choose existing** for an approved public highlight. Paid lesson films are kept out of this picker.

@@ -29,8 +29,16 @@ Home's **Reposition** control changes how that slot frames a picture. **Use This
 the choice; **Save Home** applies it. The original upload is retained. The same image can be
 cropped differently in a banner, card or phone layout, so inspect the places where it appears.
 
-Prepare the image in approximately the shape suggested beside the field. A wide picture is
-usually a better banner source than a portrait. Check text and important detail near the edges.
+Where an image field has an information icon, open its tip for the suggested shape and size. Use these starting sizes in pixels (width × height).
+
+| Picture | Shape | Example size |
+|---|---|---|
+| Course Card Cover | 4:3 | 1200 × 900 |
+| Course gallery photograph | 3:2 | 1500 × 1000 |
+| Lower homepage course picture | 16:9 | 1280 × 720 |
+| Free Videos Short | 9:16 | 1080 × 1920 |
+
+Other sizes can work. Leave space around the subject, especially for a course cover that also appears on Home.
 
 ## Public pictures and paid course files are different
 
@@ -38,7 +46,7 @@ usually a better banner source than a portrait. Check text and important detail 
 |---|---|
 | A public page, artwork, article or certificate picture | That page's picture slot or Featured image |
 | A public course-gallery photograph | **Course → Gallery Photos 1–5** |
-| Course-wide notes or reference photographs | **Outcomes/Materials → Attachments** |
+| A change to an existing course-wide attachment | Ask the site administrator |
 | One lesson's exercise files | That lesson's **Exercise Files** |
 | A lesson video file | That lesson's **Lesson video → Upload video** |
 | A public course highlight film | **Course → Course Highlights Video** |
@@ -53,7 +61,7 @@ address private. For a certificate, upload only the scan version that may be mad
 Selecting a replacement does not save it until you save its page, course or lesson. Removing
 a selection removes that use of the file; it does not normally delete the upload itself.
 
-For course/lesson files, remove the old selection, add the new version and save. Give versions
+For lesson files, remove the old selection, add the new version and save. Give versions
 distinct names, then check the student's actual materials list. An old protected download
 stops when that student's final qualifying course/lesson reference is removed. Other valid
 uses can keep the same file available to that student.
