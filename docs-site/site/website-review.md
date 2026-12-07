@@ -7,8 +7,7 @@ Keep this guide open in one tab and the website editor in another.
 ## Before you start
 
 - Use your own website editing account. Use the separate student account supplied for learner checks.
-- Agree which draft entries, course and student account are for practice. The published demo entries
-  remain available for review; they are not automatically assigned to your editing account.
+- Agree which draft entries, course and student account are for practice.
 - Changes to a published page or entry can appear on the website immediately. Use the agreed draft
   for practice and record any public change that needs restoring.
 - For price, coupon, order and access tests, use the records and steps prepared for the review.
@@ -23,7 +22,7 @@ Sign in and find **Content Hub**. Open an editing guide from this guide's task l
 you can tell which page to use and which button saves it. Try guide search with a phrase such
 as **certificate**, **lesson video** or **course price**. Select a screenshot to enlarge it.
 
-Expected: your assigned content and support tools are available, and you do not need another
+Expected: your editing and support tools are available, and you do not need another
 person's login. [Signing in](/logging-in) · [Find the right editor](/what-you-can-edit).
 
 ## 2. Change words and a picture
@@ -37,7 +36,7 @@ the intended destination. [Saving and publishing](/editing-basics) · [Pictures 
 
 ## 3. Review About and certificates
 
-Find the biography and the three photograph sets. In the agreed certificate entry, check the
+Find the biography. Open each Live Drawing strip from **About → More Editing Tasks** and check its photographs and order. In the agreed certificate entry, check the
 title, year, caption, scan and Order. If pin changes are part of the review, record the current
 pin first and restore the agreed selection afterwards.
 
@@ -48,7 +47,7 @@ honour without a scan can still show its wording; it has no image to open.
 ## 4. Prepare a course and lesson
 
 Open the agreed course. Find **Course**, **Lessons** and **Outcomes/Materials**. Identify the
-**Course Card Cover**, five gallery photographs and separate **Course Highlights Video**.
+**Course Card Cover** in the right panel, the five gallery photographs and **Course Highlights Video Cover** above the highlights video in the main column.
 Open a lesson with its pencil and check its own title, description, cover and exercise files.
 
 If an upload is included, use the agreed short sample film. Wait for **Ready**, preview it,

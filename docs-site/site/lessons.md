@@ -1,6 +1,6 @@
 # Lessons
 
-Start from **Content Hub → Manage Courses**, click the course title, and open **Lessons**. Use the pencil beside a lesson to edit it. Work only on courses assigned to your content account. Save that lesson with its own **Update** button, which appears after you change a field.
+Start from **Content Hub → Courses → Manage Courses**, click the course title, and open **Lessons**. Use the pencil beside a lesson to edit it. Save that lesson with its own **Update** button, which appears after you change a field.
 
 Use **Expand All** if the lessons are inside collapsed topics. Point at a lesson row to reveal
 the pencil. For a new lesson, use **+ Lesson** inside the intended topic and enter its name first.
@@ -23,9 +23,13 @@ Each lesson has these content controls:
   <p>This is the actual lesson editor opened from Lessons. Use its own save for the lesson, then save any separate course changes. Select a screenshot to open it full size.</p>
 </figure>
 
+## Check lesson times
+
+In step 2, **Lessons**, the read-only **Lesson video durations** table lists each saved lesson, a **Topic subtotal** for each group and one **Grand total** for the course. **Unavailable** means there is no saved runtime for that lesson. Save the lesson with its ready film and check again. The table includes saved drafts. The public course duration and Length filter count published lessons in published topics. The separate Course Highlights Video contributes no time to either total.
+
 ## Lesson Descriptions
 
-Each lesson's own description and cover appear beneath its video.
+For the picture beside a lesson in the public syllabus, open the lesson’s pencil, select its **Featured Image** and use **Save** or **Update**. The same cover and the lesson’s own description appear beneath its video.
 The description appears once. Without a lesson cover, the text uses the full width;
 without lesson text, the description is left out. The course introduction and course
 photographs do not fill these gaps.
@@ -56,11 +60,11 @@ paid materials; do not permanently delete a shared file while another course use
 
 ## Upload a lesson video
 
-**You can upload the film here in WordPress. You do not need a Bunny login or any embed code.** Start from **Content Hub → Manage Courses → course → Lessons**, open the intended lesson, and find **Lesson video**. For a new lesson, enter its name first.
+**You can upload the film here in WordPress. You do not need a Bunny login or any embed code.** Start from **Content Hub → Courses → Manage Courses → course → Lessons**, open the intended lesson, and find **Lesson video**. For a new lesson, enter its name first.
 
-1. Choose **Upload video** and select the original video file on your computer.
+1. Choose **Upload video** and select the original file. Review the title check. Choose **Use existing** if the offered film is the one you want, or **Upload as new** to start a new transfer. A matching title alone does not identify the file.
 2. Keep this tab open while **Uploading** shows the percentage. The file goes directly to Bunny; it is not added to the ordinary WordPress Media library.
-3. Wait through **Processing**. Bunny is preparing the film for playback; 100% transferred does not mean it is ready yet.
+3. Keep the tab open at 100% until the uploader confirms Bunny received the whole file. During **Processing**, you can leave once it explicitly says you can. Save any other lesson edits before leaving. When you return, reopen the same lesson and choose **Check status** if needed. When the film is ready, choose **Use this upload** if offered.
 4. When **Ready** appears, preview the film and check its duration. The duration is filled automatically.
 5. Use this lesson’s **Update** button, or **Save** for a new lesson. Reopen the lesson to check the saved film and duration.
 
@@ -88,11 +92,11 @@ To replace a film, choose **Upload video** and follow the same steps. The curren
 
 Leave the saved lesson film in place. Choose **Resume upload**, then select the **same original file in the same browser**. The original filename, size and modification date must match. Resume is available only while the transfer’s authorisation/resource is still valid; it is not an indefinite backup.
 
-**Check status** asks Bunny for the current result. If you return after the film has processed, check its status, preview the Ready film and save the lesson. If it was already Ready when you closed the editor, use **Choose existing** to find it instead of uploading it again. If you save a new lesson while its transfer is unfinished, reopen that same lesson to find the pending upload.
+**Check status** asks Bunny for the current result. If you return after the film has processed, check its status. Choose **Use this upload** if offered, preview the film, then save the lesson. You can also look for the ready film under **Choose existing**. If you save a new lesson while its transfer is unfinished, reopen that same lesson to find the pending upload.
 
 **Cancel upload** stops this transfer and prevents it being attached by that job. The saved lesson film stays unchanged. Closing the tab does not keep uploading; you may need to resume when you return.
 
-If you see an expired-session message, reopen the lesson. If the result is unclear or the page asks for an administrator check, send the lesson name and the exact message to the site administrator before starting another upload. Do not submit the same film repeatedly.
+If you see an expired-session message, reopen the lesson. If the result is unclear or the page asks for an administrator check, send the lesson name and the exact message to the site administrator before starting another upload. If the original error came from WordPress **Add Media**, return to the lesson’s **Lesson video → Upload video** control before trying again.
 
 ## About the videos
 

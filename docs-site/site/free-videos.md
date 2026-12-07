@@ -14,7 +14,7 @@ presents public films; it is separate from paid course lessons.
   <p>Choose the Section and Video Link, then save the entry. This field does not upload a new film; check playback after saving or publishing. Select a screenshot to open it full size.</p>
 </figure>
 
-Choose the film list and add an entry, or open an entry available to your account.
+Choose **Manage Films** to add an entry or open an existing film.
 
 | Field | What it changes |
 |---|---|
@@ -55,9 +55,9 @@ If the link is empty or cannot be played, check the card and player before direc
 
 ## Cover photographs
 
-A film without its required cover can be left out of the page. Check the list's cover warning before publishing. Use a wide picture for a wide film and a tall picture for Shorts; cropping can remove the important subject.
-
-A still from the lesson is usually clearer than a title card. Check the finished card on a phone as well as a wider screen.
+1. In the film editor, set **Video Details → Section** to **Shorts**. The **Featured image** preview in the sidebar turns upright.
+2. Use a frame from the film or upload a cover picture. Aim for **9:16**, for example **1080 × 1920 px**. For either landscape row, **16:9** at **1280 × 720 px** is a good starting point. These sizes are recommendations.
+3. Check the crop in the sidebar, save the entry and reopen it to check the saved cover. Then check the public Free Videos row on a phone. A film without a cover is left out.
 
 ## The writing on the page
 

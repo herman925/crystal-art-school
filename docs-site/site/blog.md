@@ -11,9 +11,6 @@ not configured.
 4. Publish when the words and pictures are approved, or use Save for an existing published article.
 5. Open the saved article and Blog list. Check the heading, picture crops, topic, paragraphs and links on a phone too.
 
-If an article should disappear from public lists, move that exact entry to Draft or Trash.
-Removing it from the homepage alone is not a separate selection: Home follows the published-post rule below.
-
 <figure class="guide-screenshot" aria-labelledby="blog-overview-current-visual">
   <figcaption id="blog-overview-current-visual">The actual article editor</figcaption>
   <div class="guide-screenshot-images">
@@ -21,6 +18,20 @@ Removing it from the homepage alone is not a separate selection: Home follows th
   </div>
   <p>An unsaved draft is shown. The title and writing are in the main area; Featured image, Categories and publication are in the editor controls. Select a screenshot to open it full size.</p>
 </figure>
+
+## Edit or withdraw an existing article
+
+Open **Content Hub → Blog → Manage Posts** and point at the title. Choose **Edit** to open the article, including an ordinary Blog post by another author. For an Elementor article, choose **Edit with Elementor**, change the text and press **Update**. Open the saved article to check it. On desktop, articles with a banner use its outer width. You can leave the saved Elementor layout and padding in place.
+
+To withdraw an article, choose **Trash** under its title. To bring it back, open the **Trash** list, choose **Restore**, then check its status and public listing.
+
+If the editor displays an error, note the article, how you opened it and the last action you took. Use **Copy error** if offered and send the message to the site administrator. Leave the article text out of the report.
+
+## Choose the featured article
+
+1. In **Manage Posts**, find a published article you can edit and choose **Feature** beside it.
+2. Open Blog and check **All**, then the article’s own topic. For example, featuring a **Tools** article puts it at the top of **All** and **Tools**. Other topics still show their newest eligible article.
+3. Leave the selection in place while you want that article featured. Choose **Clear** to return to the newest eligible article, regardless of topic. The Posts list keeps its existing order.
 
 ## The blocks you can use
 

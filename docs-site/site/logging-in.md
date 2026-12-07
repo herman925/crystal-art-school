@@ -6,20 +6,16 @@
 2. Use your website username and password.
 3. Open **Content Hub**. It groups editing tasks by website page.
 
-Your editing account manages your assigned content, courses and agreed price/order/access tools.
+Your editing account opens Content Hub and the agreed price, order and access tools.
 Design, plugins, payment-provider settings and other people's accounts stay with the site administrator.
-You arrive in Content Hub after signing in. Only your assigned content appears in editing lists.
-
-If a course or entry is missing, ask the site administrator to check its ownership. Do not create a duplicate
-to get around an access message. Some published demo entries are retained by the site
-administrator for review and are not assigned to you; use the review draft prepared for your session.
+The Blog list includes ordinary articles by other authors. Open an article from **Blog → Manage Posts**. If the entry you need is missing, give the site administrator its title so they can check access. Use the agreed review draft for practice.
 
 <figure class="guide-screenshot" aria-labelledby="content-hub-live-visual">
   <figcaption id="content-hub-live-visual">Your Content Hub</figcaption>
   <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/content-hub-restricted.png" target="_blank" rel="noopener" style="--screenshot-width:1280px" aria-label="Open full-size screenshot: Content Hub: actual assigned-content and support tools for the Content Editor account (new tab)"><img src="/guide-screenshots/content-hub-restricted.png" width="1280" height="1471" alt="Content Hub: actual assigned-content and support tools for the Content Editor account" loading="lazy"></a>
+    <a href="/guide-screenshots/content-hub-restricted.png" target="_blank" rel="noopener" style="--screenshot-width:1280px" aria-label="Open full-size screenshot: Content Hub: actual editing and support tools for the Content Editor account (new tab)"><img src="/guide-screenshots/content-hub-restricted.png" width="1280" height="1471" alt="Content Hub: actual editing and support tools for the Content Editor account" loading="lazy"></a>
   </div>
-  <p>This is the live editing account’s Content Hub. Assigned content and the agreed support tools are available here; administrator tools stay separate.</p>
+  <p>This is the live editing account’s Content Hub. Editing and the agreed support tools are available here; administrator tools stay separate.</p>
 </figure>
 
 ## Lost website password

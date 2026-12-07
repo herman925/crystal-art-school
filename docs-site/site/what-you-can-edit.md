@@ -7,16 +7,16 @@ Start from **Content Hub**. Choose the page you want to change, then its editing
 | Homepage banner, card pictures and introductory words | **Home → Edit Home** |
 | Home's Gallery card picture | **Edit Home → Gallery Image** |
 | Biography and portrait | **About → Edit About** |
-| Photograph strips on About | **About → About Photos** |
-| Your certificates, captions, order and pinned highlight | **About → Certificates** |
+| Photograph strips on About | **About → More Editing Tasks**. Choose the upper or lower Live Drawing list, or Exhibition and Artful Living Photos |
+| Your certificates, captions, order and pinned highlight | **About → More Editing Tasks → Certificates** |
 | Logo, signatures, contact email and social links | **Site-Wide Edit** |
 | Blog introduction or articles | **Blog** |
 | Free-video introductions or films | **Free Videos** |
-| A painting and its sale details | **Gallery → Artwork** |
-| Student showcase entries | **Showcase → Student Work** |
+| A painting and its sale details | **Gallery → Manage Artwork** |
+| Student showcase entries | **Showcase → Manage Student Work** |
 | Questions and answers | **FAQ** |
 | Student comments | **Testimonials** |
-| Course words, photographs and curriculum | **Manage Courses → course title** |
+| Course words, photographs and curriculum | **Courses → Manage Courses → course title** |
 | A lesson and its files | **course → Lessons → lesson's pencil** |
 | Agreed course prices | **Course Prices** |
 | Coupons, orders or a student's course access | **Coupons**, **Sales** or **Course Access** |

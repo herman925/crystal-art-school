@@ -1,7 +1,6 @@
 # Student work
 
-**Student work** in the dashboard menu. One entry per piece. They appear pinned to the cork
-board on the Student showcase page.
+Open **Content Hub → Showcase → Manage Student Work**. Staff add the photograph on the student’s behalf and link it to the student’s registered account. Students manage their display preference in My Studio. Make one entry per piece.
 
 | Field | Notes |
 |---|---|
@@ -34,7 +33,7 @@ edges before uploading.
   <p>These real controls include examples from different entries; the new credit chooser has no student selected. Get permission before publishing the picture or credit; hide the public name credit only when the picture itself may be published. Select a screenshot to open it full size.</p>
 </figure>
 
-Upload the picture manually through **Featured Image**, then choose its student from **Registered Student**. The options come from student accounts registered on this website, not a typed name. Account IDs distinguish duplicate display names. The current account display name supplies the public credit; changing it updates the credit on uncached pages.
+Upload the approved photograph through **Featured Image**. In **Credit → Registered Student**, choose the student’s display name and check the account ID beside it before saving. The options come from student accounts registered on this website, not a typed name. Account IDs distinguish duplicate display names. The current account display name supplies the public credit; changing it updates the credit on uncached pages.
 
 Obtain permission before publishing a credit or photograph; having an account is not permission to publish their details. If permission is unclear, keep the piece as a draft. **Hide public name credit** omits the public name while retaining the student link. A piece without a linked student, or whose student’s Showcase preference is OFF, is excluded from the wall. Existing text credits are retained internally until a registered student is linked.
 

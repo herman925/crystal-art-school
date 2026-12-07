@@ -16,7 +16,7 @@ phone and desktop layouts.
 
 ## The tools that are yours
 
-You can maintain assigned content and use the agreed [course-price, coupon, Sales and
+You can edit content available in Content Hub and use the agreed [course-price, coupon, Sales and
 Course Access tools](/money-guide). Those tools do not open site administration.
 You can also manage [your certificates, their order and the pinned highlight](/certificates).
 

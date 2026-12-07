@@ -7,14 +7,14 @@ layouts are maintained by the site administrator.
 
 1. Read the course information and watch any lesson offered as a free preview.
 2. Add the course to the basket and check its title and amount.
-3. Sign in, or create a student account using an invitation code from the site administrator.
+3. Sign in, or create a student account. During UAT, use an invitation code from the site administrator.
 4. Complete checkout. The planned payment choices are card payments and PayPal. Use the choices actually offered at checkout; live payments open separately.
 5. Open the studio dashboard and choose **My courses**, then continue the lessons.
 6. Find orders under **Purchases**.
 
 ## Creating a student account during the review
 
-Registration is by invitation during UAT. Each code creates one student account and expires
+Registration is by invitation during UAT. Open registration is planned after UAT. Each code creates one student account and expires
 after 14 days. Ask the site administrator for a code for each person who will test signup.
 
 1. Open the website in a private/incognito window so you are signed out of your editing account.
@@ -42,6 +42,8 @@ managing the website and is not a suitable check of what an ordinary buyer can a
   course, amount and status; access and payment do not always have the same label.
 - **Settings** contains the student's own details and Showcase preference. Account changes do not
   give access to somebody else's purchases.
+
+In **Dashboard → Account**, the phone field is optional. Leave it blank or enter a local or international number with 7 to 15 digits. A leading +, spaces, dots, hyphens and parentheses are accepted. If saving still fails, send the error text without the phone number.
 
 If a video is waiting for browser permission, use [Privacy choices](/privacy-and-permissions#a-video-is-waiting-for-permission).
 Once allowed, try play/pause, sound, seeking and full screen. On a phone, check that the player
