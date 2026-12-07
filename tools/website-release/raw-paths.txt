@@ -31,6 +31,7 @@ wp-content/themes/hello-elementor-child/css/cas-course-single.css
 wp-content/themes/hello-elementor-child/css/cas-free-video-editor.css
 wp-content/themes/hello-elementor-child/css/cas-free-videos.css
 wp-content/themes/hello-elementor-child/css/cas-home.css
+wp-content/themes/hello-elementor-child/css/cas-image-help.css
 wp-content/themes/hello-elementor-child/css/cas-lesson.css
 wp-content/themes/hello-elementor-child/css/cas-medium-add.css
 wp-content/themes/hello-elementor-child/css/cas-medium-picker.css
@@ -210,6 +211,7 @@ wp-content/themes/hello-elementor-child/inc/cas-home-release.php
 wp-content/themes/hello-elementor-child/inc/cas-home-releases.php
 wp-content/themes/hello-elementor-child/inc/cas-home.php
 wp-content/themes/hello-elementor-child/inc/cas-image-frame.php
+wp-content/themes/hello-elementor-child/inc/cas-image-help.php
 wp-content/themes/hello-elementor-child/inc/cas-lesson-restart.php
 wp-content/themes/hello-elementor-child/inc/cas-lesson.php
 wp-content/themes/hello-elementor-child/inc/cas-mail.php
@@ -247,6 +249,7 @@ wp-content/themes/hello-elementor-child/js/cas-hero-motion.js
 wp-content/themes/hello-elementor-child/js/cas-hero.js
 wp-content/themes/hello-elementor-child/js/cas-home-release.js
 wp-content/themes/hello-elementor-child/js/cas-image-frame-editor.js
+wp-content/themes/hello-elementor-child/js/cas-image-help.js
 wp-content/themes/hello-elementor-child/js/cas-lesson.js
 wp-content/themes/hello-elementor-child/js/cas-medium-add.js
 wp-content/themes/hello-elementor-child/js/cas-medium-picker.js

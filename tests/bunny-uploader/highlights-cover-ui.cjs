@@ -7,12 +7,13 @@ const courseFields = new Map(), lessonFields = new Map();
 const editor = (fields) => ({registerField(slot, field) { fields.set(field.name, {slot, ...field}); }, registerContent() {}});
 const Tutor = {CourseBuilder: {Basic: editor(courseFields), Curriculum: {Lesson: editor(lessonFields)}}};
 vm.runInNewContext(fs.readFileSync('wp-content/plugins/cas-bunny-uploader/assets/editor.js', 'utf8'), {
-  window: {Tutor}, Tutor, wp: {element: {createElement() {}}},
+  window: {Tutor, casBunnyEditor: {coverHelp: "Highlights cover guidance"}}, Tutor, wp: {element: {createElement() {}}},
 });
 const cover = courseFields.get('_cas_bunny_course_cover');
 assert.equal(cover.slot, 'after_settings');
 assert.equal(cover.type, 'image');
 assert.equal(cover.defaultValue, null);
+assert.equal(cover.helpText, "Highlights cover guidance");
 assert.equal(courseFields.get('_cas_bunny_course_edit').type, 'text');
 assert.deepEqual([...lessonFields.keys()], ['_cas_bunny_edit']);
 

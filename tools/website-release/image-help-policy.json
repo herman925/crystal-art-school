@@ -1,0 +1,121 @@
+{
+  "baseline": "a868ea07ddff71355b1d30b133b59e92ada9c176",
+  "changes": [
+    {
+      "new": "c2ef742386749c4f72206e16d42650abea68762db2dd7eefe3f01320d340cce0",
+      "old": "c08ff3616d8acb4bfc7c0d970f0de7103bff11c22e06cc854f62cef458fb48c7",
+      "path": "wp-content/plugins/cas-bunny-uploader/assets/editor.js"
+    },
+    {
+      "new": "3fbf0d02ead60e879c407b3bdcacb018b4e5d484831d1cfcbbcdecc1eb168f16",
+      "old": null,
+      "path": "wp-content/themes/hello-elementor-child/css/cas-image-help.css"
+    },
+    {
+      "new": "897872dcc38f0acf8a8aa47534a27e82d88badb5fce8404825453923d038f1e1",
+      "old": null,
+      "path": "wp-content/themes/hello-elementor-child/js/cas-image-help.js"
+    },
+    {
+      "new": "4eab93cd00a729651810b8f548ce140aec983d644351658eacfff629df2a3eaa",
+      "old": "7fd967c19818bc6d1a89943cb602bc1c0dbe45718ddd25afb88480af36beeb17",
+      "path": "wp-content/plugins/cas-bunny-uploader/includes.php"
+    },
+    {
+      "new": "c959b9255c6a08c1504871a532e69590f7a253e32a159b917756f02bcb69f872",
+      "old": "d2911fd6d5eae4fd48d7565f87984a85663d029bd6d193b9c97e4b97868de146",
+      "path": "wp-content/themes/hello-elementor-child/inc/cas-blog-templates.php"
+    },
+    {
+      "new": "f05c0fca1470200e5cbcd35dca51b67d0251cc77285c47c34ef3838214b532c1",
+      "old": "7259157712922ca9fa1066fb795c41af905e5a0e96e7494c1d14c2e3d94e5fb5",
+      "path": "wp-content/themes/hello-elementor-child/inc/cas-content-about-photos.php"
+    },
+    {
+      "new": "27c01c51a1d8ee22af904b6eda78e4bd7f4ac3b5ca8fd4bfa2d4b6b8fc81c350",
+      "old": "60374d9af69cea231d55c24d07d52254fa076e629f366916ebcad5b12a5889c7",
+      "path": "wp-content/themes/hello-elementor-child/inc/cas-content-media.php"
+    },
+    {
+      "new": "1043031ad58162ca0a476807208d7f1b89a10b060458a25c49f66ae01a2b9658",
+      "old": "0e2fd5367cc6512f7a2ae8944c7ae7159e54e127b303fe4f83bc4d875600d570",
+      "path": "wp-content/themes/hello-elementor-child/inc/cas-course-single.php"
+    },
+    {
+      "new": "ec551bd5057bc63b0a99b2e19f92558124ab5b7d8a98521e83daa9fb66635b5c",
+      "old": null,
+      "path": "wp-content/themes/hello-elementor-child/inc/cas-image-help.php"
+    },
+    {
+      "new": "5bda4648842bcfa66b66e52fcaf1833e449e1c90b9ecc15c52a74352ac69225f",
+      "old": "41478244444d6f695ce8b11b75fbedc646104a0b613071fa03084b99cae382ad",
+      "path": "wp-content/themes/hello-elementor-child/functions.php"
+    }
+  ],
+  "dependencies": {
+    "wp-admin/admin.php": "c6f57400d24b7783aadabbf6763d9e8fc677bace3b4b39ad54430576a571082b",
+    "wp-admin/includes/menu.php": "de7a1b71f854ea53d2f48bb36eb69a0b55aff170d9f4975592fc1a9e1fdf6e43",
+    "wp-admin/includes/plugin.php": "8ce517bd2907759934c76663571d5c3ed52ca705c87ecc0063a11fc4c972d02e",
+    "wp-admin/js/editor.js": "e43c80e0e937dc7e738e254405d6020c5dfd2265f12ce915c32c1a41788ae56f",
+    "wp-admin/menu.php": "10dfad8b7ccab04c0af2e269c203c0a0a76c30438ee7b695dd97fb0f74a4cb3b",
+    "wp-content/plugins/elementor-pro/assets/css/widget-video-playlist.min.css": "c61f7d629b8bab54d7c3a62241470568993566640367bb96a449cc4a571cf401",
+    "wp-content/plugins/elementor-pro/elementor-pro.php": "7ffe23ec24ff744594e1efd604b7163d08a028a1355fb2d651e2420ab7288a72",
+    "wp-content/plugins/elementor-pro/modules/carousel/widgets/media-carousel.php": "46017479ad5ffa2d6ea04461a6ebcac7b87bd0c28551d625516dde2fa8367b70",
+    "wp-content/plugins/elementor-pro/modules/gallery/widgets/gallery.php": "dd4c1e0532e7828cdefd9c16f88b012747c05de85d36e9116301ca969ce1884d",
+    "wp-content/plugins/elementor-pro/modules/slides/widgets/slides.php": "2b0d0eae5d1fc437e833349377cf99fdb4c1c1f1b5bc582002e7b378be406266",
+    "wp-content/plugins/elementor-pro/modules/video-playlist/widgets/video-playlist.php": "643a5c393587fdf003bf2dc0edf15d737e66f71c135313fadacef9dc16101bcf",
+    "wp-content/plugins/elementor/assets/js/editor.js": "4552e5d76dda725ce2bc48f836860691796ca690176749a57194cd80685586f2",
+    "wp-content/plugins/elementor/assets/js/editor.min.js": "18d7f6bac934faaf707a53acf7f58dd046950d370637b3d282fa931f8577831d",
+    "wp-content/plugins/elementor/assets/js/packages/editor-controls/editor-controls.js": "e30804bfcb1f9ca53bff9cc8228bae274f30f5e3a140472585ae948f5ceb6c11",
+    "wp-content/plugins/elementor/assets/js/packages/editor-controls/editor-controls.min.js": "9bfefa2ad41ac80f71c5ff61f8947aae1e4243e8e5207ec0104f715e5b3c06d2",
+    "wp-content/plugins/elementor/assets/js/packages/editor-panels/editor-panels.js": "3134c34c3d34bb94e26c728f2da55567db4bf7932e89028a8be99dbf05695244",
+    "wp-content/plugins/elementor/assets/js/packages/editor-panels/editor-panels.min.js": "336e95d6d93211c6e9d937d2973805b182264c97122af0c950c7fb0c8c74508f",
+    "wp-content/plugins/elementor/assets/js/packages/ui/ui.js": "f175e83631da141adb33fd857b4df6fa9af2b284116e58fd91a8020f03236801",
+    "wp-content/plugins/elementor/assets/js/packages/ui/ui.min.js": "f78a4c4d47b32f1ffc31edaae8f47685d6b807b1b2c545299275cc12113486cb",
+    "wp-content/plugins/elementor/elementor.php": "22633b697637241e53c5b67552ef5937c92b378e50afbd6c3624eb3c77b7bc45",
+    "wp-content/plugins/elementor/includes/controls/gallery.php": "1dbaac83956f39a56c0e0655346c028056ca54185e3a0591dad45b7971c37df7",
+    "wp-content/plugins/elementor/includes/controls/media.php": "b01a00802abf3a75af5f30209f03d3ef54ee380c4011601c1d4cb520133c71f6",
+    "wp-content/plugins/tutor-pro/addons/tutor-assignments/classes/Assignments.php": "addcd2f3718bdb544cc03d6371db075f36d57f20223fec9a416194c42027bb72",
+    "wp-content/plugins/tutor-pro/addons/tutor-assignments/templates/content.php": "9041a1057f914052e9c13558621529a8538540d2073c95b8783f7054cc107578",
+    "wp-content/plugins/tutor-pro/addons/tutor-assignments/templates/learning-area/assignment-submit.php": "d58233216ba611f6e6d2f3de282dfb574a6cd790f9b678229a7a5bb5969bd6d1",
+    "wp-content/plugins/tutor-pro/addons/tutor-course-attachments/classes/CourseAttachments.php": "0481033ca81d287f7579c7678adbde7ed51f4252e9e052fdb2765176e3f1f64f",
+    "wp-content/plugins/tutor-pro/assets/js/puzzle-question.js": "3f34077d1012c8e203affe1536c308de2acc00e1fbe954cddc3cca54fefd4916",
+    "wp-content/plugins/tutor-pro/tutor-pro.php": "b820418bf1204db8be708ba62a705b58926d3efd9fd33620e75118cc3501729c",
+    "wp-content/plugins/tutor/assets/icons/info.svg": "39bc0594b2cdadbe914fddf3fc77733414f0c1af5354c49943485ebb7e7e5bea",
+    "wp-content/plugins/tutor/assets/js/lazy-chunks/tutor-course-builder-additional.js": "96822958c4b13b123e3761efb8168bcf3d30a722c4d80bb6480b2a820d3a5594",
+    "wp-content/plugins/tutor/assets/js/lazy-chunks/tutor-course-builder-basic.js": "4dd1207ce5bd2204bdce1b3f5d6ba8fdb1a2c37fea72961a9ed73dfca9843f1c",
+    "wp-content/plugins/tutor/assets/js/lazy-chunks/tutor-course-builder-curriculum.js": "724005606994873b2ab112c8e5d40f1dac166d6c8439a80d641bf8e993beb0b3",
+    "wp-content/plugins/tutor/assets/js/tutor-course-builder.js": "837bad88ee3f61f07b30f618d3bf62197ce6f14cb8e0ae4488527508c468b208",
+    "wp-content/plugins/tutor/classes/Admin.php": "8e4936442e8ea03fa6ee2ce0b78f7d143b0ae6852628e277d0de0d3f0776e3c5",
+    "wp-content/plugins/tutor/classes/Assets.php": "882dd1927b9ed9442543575b03c1a38294173fafbcad040aef0e85a0401dd8e0",
+    "wp-content/plugins/tutor/classes/Course.php": "71ec9f2dbb3525402d5a6adcb2426e2590c7983ffe034050d970b362bd70d4ad",
+    "wp-content/plugins/tutor/classes/Utils.php": "4a7a44d7a96c3c52f55c37f534316e9b54c131459e839ce904a5c1bf53601b50",
+    "wp-content/plugins/tutor/components/FileUploader.php": "a95b2fe36f3c8deab5a4854cabb8ab4a738249104687c14c88b71305e11ece3f",
+    "wp-content/plugins/tutor/templates/dashboard/account/settings/account.php": "e7108deaf2d8d182dc5476fc4f66974e8c77db95004b297cd1c131f0ee56883b",
+    "wp-content/plugins/tutor/templates/learning-area/index.php": "8cd538143aec7f0ecc575c4648b43d7147a5a6f0c243f2a64dd4fd4e0a3e845b",
+    "wp-content/plugins/tutor/tutor.php": "68e93f3304903f72fe19458cd84dae5892c569d4b2b087f657d65741db394f2e",
+    "wp-content/plugins/tutor/views/pages/course-builder.php": "bbdb55110696e48b330af4edfb3b30b19665f55b48b2fad147a2b20943c66b45",
+    "wp-includes/js/dist/block-editor.js": "3a3744f6196133ff2ce0f3769667d1cf25a2e4bc0936460ec16c39268a3cd7fd",
+    "wp-includes/js/dist/block-editor.min.js": "72cbf44f5f43a69b18425496ad639cf43a12c8ad91e240c69c652de20484ac68",
+    "wp-includes/js/dist/editor.js": "919b4cbb5183f397fc678e7c042e73f7436c1362ed6e2fd7dd69f0b79d7a09fd",
+    "wp-includes/js/dist/editor.min.js": "d557b6f004f1a2f9786ae7beb88642c3ed53c47409537841aaa469acc6ec6bd4",
+    "wp-includes/version.php": "b1e7dd803e3a7c0877c231ea56d7a3ec14dda20eb39c9c5b64fe3573a6220038"
+  },
+  "environment": {
+    "active_plugins": {
+      "cas-bunny-uploader": "1.1.2",
+      "elementor": "4.3.5",
+      "elementor-pro": "4.3.2",
+      "tutor": "4.2.4",
+      "tutor-pro": "4.1.3"
+    },
+    "child_version": "1.0.0",
+    "docroot": "~/domains/crystalau.com/public_html",
+    "parent_version": "3.4.9",
+    "stylesheet": "hello-elementor-child",
+    "template": "hello-elementor",
+    "wordpress": "7.1.5"
+  },
+  "owned_sha256": "01b72ef19229a8823677721f33749c3ae0ebcd196bfc88b7c43f8a65ebc0b9b2",
+  "scope": "image-help-v1"
+}
