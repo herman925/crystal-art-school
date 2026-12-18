@@ -701,7 +701,7 @@ function cas_fv_card( $film, $vertical = false, $hidden = false ) {
 	// A one-line blurb under the title, clamped to three lines by the stylesheet.
 	// Rendered as text rather than as blocks: the card has room for a sentence,
 	// and the same string is read out again in the player's caption.
-	$blurb = trim( wp_strip_all_tags( do_blocks( $film->post_content ) ) );
+	$blurb = trim( wp_strip_all_tags( cas_raw_content_without_image_captions( do_blocks( $film->post_content ) ) ) );
 
 	$sizes = $vertical
 		? '(max-width: 620px) 52vw, (max-width: 900px) 31vw, (max-width: 1440px) 19vw, 270px'

@@ -1,4 +1,4 @@
-"""Derive the exact image-help release from an authenticated standard main push."""
+"""Derive a fixed release from an authenticated standard main push."""
 import argparse
 import json
 from pathlib import Path
@@ -36,7 +36,7 @@ def derive(revision, source, policy, stage):
     return package.archive(manifest, payload, stage)
 
 
-def main():
+def main(scope=install.IMAGE_HELP_SCOPE, entry="image_help.py", stem="image-help"):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--commit', required=True)
     parser.add_argument('--run', required=True, type=int)
@@ -46,10 +46,11 @@ def main():
     args = parser.parse_args()
     revision = package.commit(args.commit)
     tools = Path(__file__).resolve().parent
-    for name in ('image_help.py', 'fetch_main.py', 'package.py', 'install.py', 'observe.py', 'image-help-policy.json'):
+    for name in dict.fromkeys((entry, 'image_help.py', 'fetch_main.py', 'package.py',
+                               'install.py', 'observe.py', install.FIXED_POLICIES[scope])):
         package.require((tools / name).read_bytes() == package.blob(f'{revision}:{package.HERE}{name}'),
                         f'operator input differs from authenticated revision: {name}')
-    policy_bytes = (tools / 'image-help-policy.json').read_bytes()
+    policy_bytes = (tools / install.FIXED_POLICIES[scope]).read_bytes()
     policy = install.load(policy_bytes)
     args.output.mkdir(mode=0o700)
     subprocess.run([sys.executable, '-B', tools / 'fetch_main.py', '--commit', revision, '--run', str(args.run),
@@ -57,10 +58,10 @@ def main():
                     '--output', args.output / 'verified-main'], check=True)
     with TemporaryDirectory(dir=args.output) as temp:
         stage = Path(temp)
-        archive = stage / 'image-help.tar'
+        archive = stage / (stem + '.tar')
         data = derive(revision, args.output / 'verified-main/website.tar', policy, stage)
         archive.write_bytes(data)
-        plan = dict(scope=install.IMAGE_HELP_SCOPE, candidate=revision, artifact_sha256=package.digest(data),
+        plan = dict(scope=scope, candidate=revision, artifact_sha256=package.digest(data),
                     changes=policy['changes'], site=None, approval='', scope_policy_sha256=package.digest(policy_bytes))
         environment, before, _ = install.inputs(archive.resolve(), plan, tools)
         archive.rename(args.output / archive.name)

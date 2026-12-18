@@ -219,7 +219,7 @@ function cas_render_home_course_overview() {
 				<?php foreach ( $qa as $q ) : ?>
 					<div class="ov-q">
 						<h4><?php echo esc_html( get_the_title( $q ) ); ?></h4>
-						<p><?php echo wp_kses_post( $q->post_content ); ?></p>
+						<p><?php echo wp_kses_post( cas_raw_content_without_image_captions( $q->post_content ) ); ?></p>
 					</div>
 				<?php endforeach; ?>
 			</div>

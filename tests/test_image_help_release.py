@@ -15,13 +15,19 @@ import install
 import package
 
 
-class ImageHelpRelease(unittest.TestCase):
+class FixedScopeFixture:
+    scope = install.IMAGE_HELP_SCOPE
+    member_count = 11
+
+    def candidate_bytes(self, path):
+        return package.blob('d913c3639acd331989ef9b71e75ecd11ed3c4647:' + path)
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name)
         self.root = self.home / 'domains/crystalau.com/public_html'
-        self.policy = install.load((TOOLS / 'image-help-policy.json').read_bytes())
+        self.policy = install.load((TOOLS / install.FIXED_POLICIES[self.scope]).read_bytes())
         self.base = self.policy['baseline']
         self.owned = {p: package.blob(oid) for p, oid in package.tree(self.base).items()}
         # Only the generated form and external dependency bytes are substituted in this filesystem double.
@@ -36,7 +42,7 @@ class ImageHelpRelease(unittest.TestCase):
         self.policy['dependencies'] = {p: package.digest(b) for p, b in dep.items()}
         self.tools = self.home / 'tools'
         self.tools.mkdir()
-        (self.tools / 'image-help-policy.json').write_text(json.dumps(self.policy))
+        (self.tools / install.FIXED_POLICIES[self.scope]).write_text(json.dumps(self.policy))
         for p, data in {**self.owned, **dep}.items():
             path = self.root / p
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -47,7 +53,7 @@ class ImageHelpRelease(unittest.TestCase):
         patcher = patch.object(install.observe, 'environment', return_value=self.policy['environment'])
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.payload = {r['path']: (REPO / r['path']).read_bytes() for r in self.policy['changes']}
+        self.payload = {r['path']: self.candidate_bytes(r['path']) for r in self.policy['changes']}
         self.candidate = {**self.owned, **self.payload}
         self.manifest = dict(candidate=self.base, policy_commit=self.base,
                              files={p: dict(new=package.digest(b)) for p, b in self.candidate.items()})
@@ -56,9 +62,9 @@ class ImageHelpRelease(unittest.TestCase):
         self.archive = self.home / 'image-help.tar'
         self.archive.write_bytes(image_help.derive(self.base, self.source, self.policy, self.home))
         self.create = next(r['path'] for r in self.policy['changes'] if r['old'] is None)
-        self.plan = dict(scope=install.IMAGE_HELP_SCOPE, candidate=self.base, site=install.site_id(self.root),
+        self.plan = dict(scope=self.scope, candidate=self.base, site=install.site_id(self.root),
                          approval='unit fixture only', artifact_sha256=package.digest(self.archive.read_bytes()),
-                         changes=self.policy['changes'], scope_policy_sha256=package.digest((self.tools / 'image-help-policy.json').read_bytes()))
+                         changes=self.policy['changes'], scope_policy_sha256=package.digest((self.tools / install.FIXED_POLICIES[self.scope]).read_bytes()))
 
     def invoke(self, action):
         plan = json.dumps(self.plan).encode()
@@ -67,7 +73,7 @@ class ImageHelpRelease(unittest.TestCase):
 
     def test_exact_delta_and_restoration(self):
         with tarfile.open(self.archive) as tar:
-            self.assertEqual(len(tar.getnames()), 11)
+            self.assertEqual(len(tar.getnames()), self.member_count)
         self.assertEqual(self.invoke('install')['phase'], 'installed')
         self.assertTrue(all((self.root / p).read_bytes() == data for p, data in self.payload.items()))
         self.assertEqual(self.invoke('rollback')['phase'], 'rolled-back')
@@ -96,6 +102,14 @@ class ImageHelpRelease(unittest.TestCase):
             self.invoke('rollback')
         self.assertTrue(target.exists())
 
+    def test_derivation_rejects_unrelated_owned_drift(self):
+        self.manifest['files'][package.VIDEO]['new'] = '0' * 64
+        self.source.write_bytes(package.archive(self.manifest, self.candidate, self.home))
+        with self.assertRaisesRegex(ValueError, 'exact reviewed delta'):
+            image_help.derive(self.base, self.source, self.policy, self.home)
+
+
+class ImageHelpRelease(FixedScopeFixture, unittest.TestCase):
     def test_selectable_minified_dependencies_are_required(self):
         paths = [
             'wp-content/plugins/elementor/assets/js/editor.min.js',
@@ -125,11 +139,26 @@ class ImageHelpRelease(unittest.TestCase):
         target.write_bytes(original)
         self.assertEqual(self.invoke('rollback')['phase'], 'rolled-back')
 
-    def test_derivation_rejects_unrelated_owned_drift(self):
-        self.manifest['files'][package.VIDEO]['new'] = '0' * 64
-        self.source.write_bytes(package.archive(self.manifest, self.candidate, self.home))
-        with self.assertRaisesRegex(ValueError, 'exact reviewed delta'):
-            image_help.derive(self.base, self.source, self.policy, self.home)
+class CaptionsRelease(FixedScopeFixture, unittest.TestCase):
+    scope = install.CAPTIONS_SCOPE
+    member_count = 10
+
+    def candidate_bytes(self, path):
+        return (REPO / path).read_bytes()
+
+    def test_loader_before_new_callers_and_after_new_module(self):
+        self.assertEqual([r['path'] for r in self.plan['changes']], install.CAPTIONS_PATHS)
+        self.plan['changes'][1], self.plan['changes'][2] = self.plan['changes'][2], self.plan['changes'][1]
+        # Even a locally re-generated matching archive/policy cannot reorder the fixed paths.
+        self.policy['changes'] = self.plan['changes']
+        policy_file = self.tools / install.FIXED_POLICIES[self.scope]
+        policy_file.write_text(json.dumps(self.policy))
+        self.plan['scope_policy_sha256'] = package.digest(policy_file.read_bytes())
+        self.archive.write_bytes(image_help.derive(self.base, self.source, self.policy, self.home))
+        self.plan['artifact_sha256'] = package.digest(self.archive.read_bytes())
+        with self.assertRaisesRegex(ValueError, 'then loader'):
+            self.invoke('install')
+        self.assertFalse((self.root / self.create).exists())
 
 
 if __name__ == '__main__':

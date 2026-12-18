@@ -250,6 +250,7 @@ add_action(
 require_once get_stylesheet_directory() . '/inc/cas-courses.php';
 
 require_once get_stylesheet_directory() . '/inc/cas-image-help.php';
+require_once get_stylesheet_directory() . '/inc/cas-public-image-captions.php';
 require_once get_stylesheet_directory() . '/inc/cas-course-single.php';
 
 require_once get_stylesheet_directory() . '/inc/cas-lesson.php';

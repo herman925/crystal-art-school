@@ -6,6 +6,7 @@ from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1] / "wp-content/themes/hello-elementor-child/inc/cas-lesson.php"
 PHP = r'''
+function cas_raw_content_without_image_captions($s) { return $s; } // Covered separately with the native parser.
 function esc_html($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); }
 function esc_attr($s) { return esc_html($s); }
 function wp_kses_post($s) { return $s; } // Deliberately not native KSES proof.

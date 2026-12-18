@@ -408,7 +408,7 @@ function cas_render_lesson() {
 	$level   = $level ? ucfirst( str_replace( '-', ' ', $level ) ) : '';
 	$runtime = cas_lesson_total_runtime( array_sum( array_column( $items, 'seconds' ) ) );
 	// Design Direction §1.4.9/§8.1 requires the lesson's description, despite the prototype's course-level copy.
-	$lesson_body = trim( (string) get_post_field( 'post_content', $lesson_id ) );
+	$lesson_body = trim( cas_raw_content_without_image_captions( (string) get_post_field( 'post_content', $lesson_id ) ) );
 	$thumb   = $current ? $current['thumb'] : 0;
 	$is_tall = false;
 

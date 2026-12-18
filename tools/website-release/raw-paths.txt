@@ -219,6 +219,7 @@ wp-content/themes/hello-elementor-child/inc/cas-pages.php
 wp-content/themes/hello-elementor-child/inc/cas-price-gate.php
 wp-content/themes/hello-elementor-child/inc/cas-privacy.php
 wp-content/themes/hello-elementor-child/inc/cas-private-files.php
+wp-content/themes/hello-elementor-child/inc/cas-public-image-captions.php
 wp-content/themes/hello-elementor-child/inc/cas-registration-invites.php
 wp-content/themes/hello-elementor-child/inc/cas-sales.php
 wp-content/themes/hello-elementor-child/inc/cas-showcase.php

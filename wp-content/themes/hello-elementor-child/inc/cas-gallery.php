@@ -770,8 +770,8 @@ function cas_artwork_card( $post, $index ) {
 	// for the page this shortcode sits in, and anything hooked to it — sharing
 	// buttons, related posts, a subscribe box — would be injected into every
 	// artwork's two-line description.
-	$description = wpautop( wptexturize( do_blocks( $post->post_content ) ) );
-	$has_desc    = ( '' !== trim( wp_strip_all_tags( $description ) ) );
+	$description = wp_kses_post( wpautop( wptexturize( cas_raw_content_without_image_captions( do_blocks( $post->post_content ) ) ) ) );
+	$has_desc    = '' !== trim( wp_strip_all_tags( $description ) ) || false !== stripos( $description, '<img' );
 
 	ob_start();
 	?>
@@ -806,7 +806,8 @@ function cas_artwork_card( $post, $index ) {
 				</div>
 			<?php endif; ?>
 			<?php if ( $has_desc ) : ?>
-				<div class="cas-art-desc" hidden><?php echo wp_kses_post( $description ); ?></div>
+				<div class="cas-art-desc" hidden><?php echo $description; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitized above.
+				?></div>
 			<?php endif; ?>
 			<div class="art-row">
 				<?php if ( '' !== $price ) : ?>

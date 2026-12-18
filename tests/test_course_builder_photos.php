@@ -28,6 +28,7 @@ function get_post_type( $id ) { return 34 === $id ? 'courses' : 'post'; }
 function cas_builder_nonce_valid() { global $nonce; return $nonce; }
 function update_post_meta( $id, $key, $value ) { global $writes; $writes[ $key ] = $value; }
 function delete_post_meta( $id, $key ) { global $writes; $writes[ $key ] = null; }
+function cas_raw_content_without_image_captions( $html ) { return $html; } // Covered separately with the native parser.
 require __DIR__ . '/../wp-content/themes/hello-elementor-child/inc/cas-course-single.php';
 function check( $passed, $message ) { if ( ! $passed ) { throw new RuntimeException( $message ); } }
 $key = '_cas_course_photo_large';

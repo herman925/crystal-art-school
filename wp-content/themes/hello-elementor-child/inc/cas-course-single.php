@@ -494,7 +494,7 @@ function cas_render_course_syllabus( $outline, $enrolled = false ) {
 								<div class="syl-num"><?php echo $item['done'] ? '&#10003;' : esc_html( $span > 1 ? $number . ' & ' . ( $number + $span - 1 ) : $number ); ?></div>
 								<div>
 									<div class="syl-title"><?php echo esc_html( $item['title'] ); ?><?php if ( ! $enrolled && get_post_meta( $item['id'], '_is_preview', true ) ) : ?> <span class="syl-preview">free preview</span><?php endif; ?><?php if ( $span > 1 ) : ?> <span class="syl-spans"><?php echo 2 === $span ? 'one film, two lessons' : esc_html( 'one film, ' . $span . ' lessons' ); ?></span><?php endif; ?></div>
-									<?php $subtitle = wp_strip_all_tags( get_post_field( 'post_content', $item['id'] ) ); ?>
+									<?php $subtitle = wp_strip_all_tags( cas_raw_content_without_image_captions( get_post_field( 'post_content', $item['id'] ) ) ); ?>
 									<?php if ( $subtitle ) : ?><div class="syl-sub"><?php echo esc_html( $subtitle ); ?></div><?php endif; ?>
 								</div>
 								<div class="syl-len">
@@ -662,7 +662,7 @@ function cas_render_course_single() {
 				<?php cas_render_course_highlights( $id ); ?>
 				<?php $subline = (string) get_post_field( 'post_excerpt', $id ); ?>
 				<?php if ( $subline ) : ?><p class="co-subline" id="co-subline"><?php echo esc_html( $subline ); ?></p><?php endif; ?>
-				<div id="co-blurb" class="lead"><?php echo wpautop( wp_kses_post( get_post_field( 'post_content', $id ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput ?></div>
+				<div id="co-blurb" class="lead"><?php echo wpautop( wp_kses_post( cas_raw_content_without_image_captions( get_post_field( 'post_content', $id ) ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput ?></div>
 				<div id="co-chips" class="course-meta-chips">
 					<?php foreach ( cas_course_chips( $id ) as $chip ) : ?>
 						<span class="cmc <?php echo preg_match( '/^[0-9]+ lessons?$/', $chip ) ? 'is-fact' : 'is-filter'; ?>"><?php echo esc_html( $chip ); ?></span>
