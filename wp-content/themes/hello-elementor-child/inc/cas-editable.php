@@ -236,7 +236,7 @@ function cas_testimonial_items() {
 		$user = $uid ? get_userdata( $uid ) : null;
 
 		$out[] = [
-			'quote'  => wp_strip_all_tags( $p->post_content ),
+			'quote'  => wp_strip_all_tags( cas_raw_content_without_image_captions( $p->post_content ) ),
 			'name'   => $user ? $user->display_name : '',
 			'avatar' => $user ? get_avatar_url( $user->ID, [ 'size' => 96 ] ) : '',
 		];

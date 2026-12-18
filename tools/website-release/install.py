@@ -24,6 +24,13 @@ TOOLS = Path(__file__).resolve().parent
 DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 FINAL = {"installed", "rolled-back"}
 IMAGE_HELP_SCOPE = "image-help-v1"
+CAPTIONS_SCOPE = "public-image-captions-v1"
+FIXED_POLICIES = {IMAGE_HELP_SCOPE: "image-help-policy.json", CAPTIONS_SCOPE: "public-image-captions-policy.json"}
+CAPTIONS_PATHS = [package.THEME + p for p in (
+    "inc/cas-public-image-captions.php", "functions.php", "inc/cas-blog-templates.php",
+    "inc/cas-course-single.php", "inc/cas-editable.php", "inc/cas-free-videos.php",
+    "inc/cas-gallery.php", "inc/cas-home-course-overview.php", "inc/cas-lesson.php",
+)]
 SIZE_LIMIT = 128 * 1024 ** 2
 
 
@@ -39,11 +46,11 @@ def approved(plan_bytes):
     plan = load(plan_bytes)
     fields = {"approval", "site", "candidate", "artifact_sha256", "changes"}
     if "scope" in plan:
-        require("profile" not in plan and (plan["scope"] == IMAGE_HELP_SCOPE or
+        require("profile" not in plan and (plan["scope"] in FIXED_POLICIES or
                 (plan["scope"] == package.TUTOR_EXIT_SCOPE and plan["changes"] == [package.TUTOR_EXIT_CHANGE])),
                 "invalid fixed scope")
         fields.add("scope")
-        if plan["scope"] == IMAGE_HELP_SCOPE:
+        if plan["scope"] in FIXED_POLICIES:
             fields.add("scope_policy_sha256")
             require(re.fullmatch("[0-9a-f]{64}", plan.get("scope_policy_sha256", "")), "missing image help policy digest")
     if plan.get("profile") == package.HIGHLIGHTS_PROFILE:
@@ -92,11 +99,11 @@ def check_headers(path, content, environment):
         require(match and match[1].strip() == value, f"version or theme header changed: {path} {field}")
 
 
-def image_help_policy(tools, plan):
-    data = (tools / "image-help-policy.json").read_bytes()
+def fixed_policy(tools, plan):
+    data = (tools / FIXED_POLICIES[plan["scope"]]).read_bytes()
     require(digest(data) == plan["scope_policy_sha256"], "approved image help policy digest differs")
     policy = load(data)
-    require(policy["scope"] == IMAGE_HELP_SCOPE and plan["changes"] == policy["changes"], "image help scope differs")
+    require(policy["scope"] == plan["scope"] and plan["changes"] == policy["changes"], "image help scope differs")
     return policy
 
 
@@ -106,10 +113,10 @@ def inputs(archive, plan, tools):
     data = archive.read_bytes()
     require(digest(data) == plan["artifact_sha256"], "artifact digest differs from approval")
     scoped = plan.get("scope") == package.TUTOR_EXIT_SCOPE
-    image_help = plan.get("scope") == IMAGE_HELP_SCOPE
-    policy = image_help_policy(tools, plan) if image_help else load((tools /
+    fixed_delta = plan.get("scope") in FIXED_POLICIES
+    policy = fixed_policy(tools, plan) if fixed_delta else load((tools /
              ("tutor-exit-policy.json" if scoped else "policy.json")).read_bytes())
-    if image_help:
+    if fixed_delta:
         paths = {row["path"] for row in policy["changes"]}
     elif scoped:
         require(policy["scope"] == plan["scope"], "Tutor Exit policy scope differs")
@@ -131,13 +138,13 @@ def inputs(archive, plan, tools):
         require(manifest.get("scope") == plan.get("scope"), "artifact and plan scope differ")
         compare(policy, {k: manifest[k] for k in policy}, "host policy mismatch")
         require(set(manifest["files"]) == paths, "artifact allowlist mismatch")
-        if scoped or image_help:
+        if scoped or fixed_delta:
             owned = manifest["owned"]
             require(owned_digest(owned) == policy["owned_sha256"], "fixed scope owned inventory differs")
             require(owned.get(package.FORM) == package.FORM_HASH, "protected Account form differs")
-            if image_help:
-                require(len(owned) == 272 and len(paths) == 10 and
-                        sum(p not in owned for p in paths) == 3 and
+            if fixed_delta:
+                counts = (275, 9, 1) if plan["scope"] == CAPTIONS_SCOPE else (272, 10, 3)
+                require((len(owned), len(paths), sum(p not in owned for p in paths)) == counts and
                         all(owned.get(row["path"]) == row["old"] for row in plan["changes"]), "image help preimages differ")
                 require(all(not package.protected(p) for p in paths), "protected image help destination")
             else:
@@ -155,13 +162,13 @@ def inputs(archive, plan, tools):
             require(manifest["profile_tools"] == plan["profile_tools"], "Blog observer digests differ")
             package.require_blog_inventory(manifest["files"])
         changes = {}
-        before = dict(policy["dependencies"]) if image_help else {**policy["tutor_dependencies"], **policy["tutor_patch_postimages"]}
-        if scoped or image_help:
+        before = dict(policy["dependencies"]) if fixed_delta else {**policy["tutor_dependencies"], **policy["tutor_patch_postimages"]}
+        if scoped or fixed_delta:
             require(not before.keys() & allowed, "Tutor Exit dependency overlaps owned inventory")
             before.update(owned)
         for path, row in manifest["files"].items():
             old, new = row["old"], row["new"]
-            if image_help:
+            if fixed_delta:
                 require((old, new) == next((r["old"], r["new"]) for r in plan["changes"] if r["path"] == path),
                         f"image help archive row differs: {path}")
             content = tar.extractfile("files/" + path).read()
@@ -181,7 +188,12 @@ def inputs(archive, plan, tools):
     ordered = [r["path"] for r in plan["changes"]]
     require(len(ordered) == len(changes) and set(ordered) == set(changes), "approved change set differs")
     tiers = [package.install_tier(p) for p in ordered]
-    require(tiers == sorted(tiers), "install dependencies before modules and loaders")
+    if plan.get("scope") == CAPTIONS_SCOPE:
+        require(ordered == CAPTIONS_PATHS and plan["changes"][0]["old"] is None and
+                all(row["old"] is not None for row in plan["changes"][1:]),
+                "install caption helper, then loader, then its callers")
+    else:
+        require(tiers == sorted(tiers), "install dependencies before modules and loaders")
     for row in plan["changes"]:
         path = row["path"]
         require(row == dict(path=path, old=before.get(path), new=digest(changes[path])),
@@ -411,10 +423,10 @@ def rollback(folder, root, journal):
     if journal.get("profile") == package.BLOG_PROFILE:
         require(set(states.values()) <= {"restored", "untouched"}, "Blog rollback disk baseline differs")
         journal["blog_disk_baseline"] = {row["path"]: row["old"]["hash"] for row in journal["entries"]}
-    image_help = journal.get("scope") == IMAGE_HELP_SCOPE
-    if scoped or image_help:
+    fixed_delta = journal.get("scope") in FIXED_POLICIES
+    if scoped or fixed_delta:
         require(set(states.values()) <= {"restored", "untouched"}, "Tutor Exit rollback disk baseline differs")
-    journal["phase"] = "disk-restored" if scoped or image_help or journal.get("profile") == package.BLOG_PROFILE else "rolled-back"
+    journal["phase"] = "disk-restored" if scoped or fixed_delta or journal.get("profile") == package.BLOG_PROFILE else "rolled-back"
     save(folder, journal)
 
 
@@ -487,9 +499,9 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
     highlights = plan.get("profile") == package.HIGHLIGHTS_PROFILE
     key = digest(plan_bytes)
     scoped = plan.get("scope") == package.TUTOR_EXIT_SCOPE
-    image_help = plan.get("scope") == IMAGE_HELP_SCOPE
-    if image_help:
-        image_policy = image_help_policy(tools, plan)
+    fixed_delta = plan.get("scope") in FIXED_POLICIES
+    if fixed_delta:
+        image_policy = fixed_policy(tools, plan)
     if action != "status":
         require(authorization == action + ":" + key, f"explicit {action} authorization for exact plan required")
     root = home / "domains/crystalau.com/public_html"
@@ -508,7 +520,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
         sync_dir(home)
 
     def readback(environment, expected, changes):
-        if image_help:
+        if fixed_delta:
             validate_image_help(environment, expected, changes, image_policy)
         else:
             validate_site(environment, expected, changes, **({"tutor_exit": True} if scoped else {}))
@@ -545,7 +557,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                     journal = prepare(stage, root, plan, changes, key)
                     require(journal["site"] == plan["site"], "document root changed during staging")
                     journal["environment"] = environment
-                    if scoped or image_help:
+                    if scoped or fixed_delta:
                         journal["scope"] = plan["scope"]
                     if blog:
                         journal["profile"] = plan["profile"]
@@ -554,7 +566,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                     if highlights:
                         journal["profile"] = plan["profile"]
                     journal["protected"] = {p: h for p, h in expected.items() if
-                                            ((scoped or image_help or "profile" in plan) and p not in changes) or
+                                            ((scoped or fixed_delta or "profile" in plan) and p not in changes) or
                                             p.startswith(observe.TUTOR + "/") or
                                             package.protected(p)}
                     save(stage, journal)
@@ -593,7 +605,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                         close_blog_rollback(folder, root, journal, plan, tools)
                     elif scoped:
                         close_tutor_exit_rollback(folder, root, journal)
-                    elif image_help:
+                    elif fixed_delta:
                         close_image_help_rollback(folder, root, journal, image_policy)
                     raise
             else:
@@ -602,7 +614,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                 require(("profile" in journal) == ("profile" in plan) and
                         journal.get("profile") == plan.get("profile"), "receipt profile differs")
                 require(journal.get("scope") == plan.get("scope"), "receipt scope differs")
-                if (scoped or image_help) and action == "rollback":
+                if (scoped or fixed_delta) and action == "rollback":
                     require((folder / "approval.json").read_bytes() == plan_bytes,
                             "fixed-scope rollback requires exact recorded approval")
                 if (blog or highlights) and action == "rollback":
@@ -628,7 +640,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                             require(live and live["hash"] in (row["old"], row["new"]), "rollback Highlights hash differs")
                             current[row["path"]] = live["hash"]
                         highlights_readback(observer, plan, current)
-                    elif image_help:
+                    elif fixed_delta:
                         image_help_baseline(journal, image_policy)
                         current = dict(journal["protected"])
                         states = diagnose(root, journal)
@@ -657,7 +669,7 @@ def operate(action, home, tools, plan_bytes, authorization=None, archive=None):
                         close_blog_rollback(folder, root, journal, plan, tools)
                     elif scoped:
                         close_tutor_exit_rollback(folder, root, journal)
-                    elif image_help:
+                    elif fixed_delta:
                         close_image_help_rollback(folder, root, journal, image_policy)
             result = dict(receipt=key, phase=journal["phase"], failure=journal.get("failure"),
                           paths=diagnose(root, journal))

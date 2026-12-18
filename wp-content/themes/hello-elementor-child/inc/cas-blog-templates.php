@@ -376,7 +376,7 @@ function cas_blog_topic( $post ) {
  * post that mixes them is counted once rather than twice.
  */
 function cas_blog_reading_minutes( $post ) {
-	$text = wp_strip_all_tags( strip_shortcodes( (string) $post->post_content ) );
+	$text = wp_strip_all_tags( strip_shortcodes( cas_raw_content_without_image_captions( (string) $post->post_content ) ) );
 
 	$cjk_class = '[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]';
 
