@@ -67,7 +67,7 @@ Other sizes can work. Leave space around the subject if the picture is cropped i
 | A public course-gallery photograph | **Course → Gallery Photos 1–5** |
 | A change to an existing course-wide attachment | Ask the site administrator |
 | One lesson's exercise files | That lesson's **Exercise Files** |
-| A lesson video file | That lesson's **Lesson video → Upload video** |
+| A lesson video file | That lesson's **Lesson video → Upload video** in the right sidebar (not **Content**) |
 | A public course highlight film | **Course → Course Highlights Video** |
 | A free YouTube film | The Free Videos entry's **Video link** |
 

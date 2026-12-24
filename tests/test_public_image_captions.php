@@ -135,7 +135,7 @@ $theme = dirname( __DIR__ ) . '/wp-content/themes/hello-elementor-child/inc/';
 foreach ( array(
 	'cas-blog-templates.php' => 'strip_shortcodes( cas_raw_content_without_image_captions(',
 	'cas-course-single.php' => 'wp_kses_post( cas_raw_content_without_image_captions(',
-	'cas-lesson.php' => 'trim( cas_raw_content_without_image_captions(',
+	'cas-lesson.php' => 'strip_shortcodes( cas_raw_content_without_image_captions(',
 	'cas-home-course-overview.php' => 'wp_kses_post( cas_raw_content_without_image_captions(',
 	'cas-editable.php' => 'wp_strip_all_tags( cas_raw_content_without_image_captions(',
 	'cas-gallery.php' => 'wptexturize( cas_raw_content_without_image_captions( do_blocks(',

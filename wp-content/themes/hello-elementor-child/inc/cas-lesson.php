@@ -408,7 +408,10 @@ function cas_render_lesson() {
 	$level   = $level ? ucfirst( str_replace( '-', ' ', $level ) ) : '';
 	$runtime = cas_lesson_total_runtime( array_sum( array_column( $items, 'seconds' ) ) );
 	// Design Direction §1.4.9/§8.1 requires the lesson's description, despite the prototype's course-level copy.
-	$lesson_body = trim( cas_raw_content_without_image_captions( (string) get_post_field( 'post_content', $lesson_id ) ) );
+	$lesson_body = trim( strip_shortcodes( cas_raw_content_without_image_captions( (string) get_post_field( 'post_content', $lesson_id ) ) ) );
+	if ( '' !== $lesson_body ) {
+		$lesson_body = trim( (string) preg_replace( '#<p>(?:\s|&nbsp;|\xC2\xA0)*</p>#i', '', $lesson_body ) );
+	}
 	$thumb   = $current ? $current['thumb'] : 0;
 	$is_tall = false;
 

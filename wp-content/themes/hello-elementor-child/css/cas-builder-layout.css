@@ -17,8 +17,9 @@
 #tutor-course-builder .cas-builder-difficulty select { width: 100%; max-width: none; min-height: 40px; margin: 0; padding: 8px 12px; border: 1px solid #c3c4c7; border-radius: 6px; background-color: white; color: inherit; font: inherit; font-size: 14px; }
 #tutor-course-builder .cas-builder-difficulty select:focus-visible { outline: 2px solid #3e64de; outline-offset: 2px; }
 
-/* Only the native description follows the subtitle in the Course column. */
+/* Only the native description follows the subtitle in the Course column, and Lesson Content is text-only. */
 #tutor-course-builder .cas-builder-photo-layout > :has(input[name="post_excerpt"]) + [data-cy="form-field-wrapper"] .wp-media-buttons,
+body:has(#tutor-course-builder) [data-cy="tutor-modal"]:has([data-cy="save-lesson"]) .wp-media-buttons,
 #tutor-course-builder.cas-builder-difficulty-enabled [data-cy="course-settings"] [data-cy="form-field-wrapper"]:has([name="is_public_course"]),
 #tutor-course-builder.cas-builder-difficulty-enabled [data-cy="course-settings"] [data-cy="form-field-wrapper"]:has([name="course_level"]) {
   display: none;
