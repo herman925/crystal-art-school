@@ -17,7 +17,7 @@ content, such as the course-overview questions, uses the related content lists b
 | Course-overview paragraphs and principles | The course-overview section |
 | Course-overview questions | The separate questions list linked from the Home card |
 
-Use **Save Home** to save all fields on this editing page. **View saved page** opens the
+Use the form’s section links to find the intended field. Select **Save Home** only when changes are ready for the public page; it saves the whole form, including pending banner edits. **View saved page** opens the
 website in another tab after saving. Content-list entries keep their own save and publication
 controls.
 
@@ -25,7 +25,7 @@ controls.
 
 The Free videos and About card photographs are cropped to a square. Use a photograph with its important subject near the centre. The suggested size beside a field helps you choose a suitable image.
 
-**Use shipped default** restores the original Free videos or About photograph when saved.
+**Use Shipped Default** restores the original Free videos or About photograph when saved.
 Clearing the optional TOOLS photograph leaves its plain dark card. Neither action deletes
 a photograph from the media library.
 
@@ -56,7 +56,7 @@ The TOOLS square links to articles filed under Tools. Assign an existing categor
 
 A section that depends on published content can be absent when nothing suitable has been published. Check the relevant course, artwork or article and its picture first; do not change unrelated settings to make it appear.
 
-If an expected panel or editing link is missing, send the site administrator the page and intended change.
+If an expected panel or editing link is missing, send the site administrator the page and intended change. If the Gallery picture changed but your text did not, check whether you used **Save Gallery Image** instead of **Save Home**. They save separately.
 
 ## Student Comment Limit
 
@@ -64,6 +64,6 @@ In **Edit Home → Student Comment Limit**, choose a number from **1 to 12**, th
 
 ## Reposition Card Pictures
 
-Image buttons sit to the right of each preview and the size recommendation is below it. **Reposition** opens a crop preview matching the Home card: the About picture uses its twin-arch mask; Free Videos and TOOLS use their own square card shapes. Drag or adjust the controls, choose **Use This Crop**, then **Save Home**. Cancel does not alter the pending crop.
+Image buttons sit to the right of each preview and the size recommendation is below it. **Reposition** opens a crop preview matching the Home card: the About picture uses its twin-arch mask; Free Videos and TOOLS use their own square card shapes. Drag or adjust **Horizontal**, **Vertical** and **Zoom**, choose **Use This Crop**, then **Save Home**. **Cancel** discards the current crop adjustment. Use **View saved page** to check the framing at wide and phone-sized widths.
 
 The original brushes-and-palette photograph is the TOOLS starting image. **Clear Slot** still removes the optional TOOLS photograph when saved. Repositioning does not alter or delete the original upload. The artwork chooser opens only when you press **Choose Artwork**; following the Gallery Image section link does not open a popup.

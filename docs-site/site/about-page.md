@@ -15,8 +15,7 @@ one editing page. Use **More Editing Tasks** on the About card for the photo lis
   <p>Save About saves these fields together. Check the saved page afterwards. Select a screenshot to open it full size.</p>
 </figure>
 
-Edit the intended fields and press **Save About**. This saves the writing and portrait
-together. **View saved page** opens the website in another tab after saving; it does not
+Read the current wording, change the intended fields, then select **Save About** when the result is ready for the website. It saves the writing and portrait together; there is no private draft step. **View saved page** opens the website in another tab after saving; it does not
 show unsaved changes.
 
 | Field | Where it shows |
@@ -37,8 +36,8 @@ you are unsure how to change it.
 
 ## One thing that will surprise you
 
-**Emptying a box puts the old text back.** If you delete the quotation entirely and press
-**Save About**, the original quotation reappears. **Use shipped default** on the portrait
+**Emptying a box restores the original site wording, not your last edit.** If you delete the quotation entirely and press
+**Save About**, the original quotation reappears. **Use Shipped Default** on the portrait
 also restores the original picture when saved. It does not delete an uploaded photograph.
 
 This was built to stop a blank space appearing on a live page, but it does mean "delete
@@ -47,8 +46,7 @@ replaced, ask the site administrator.
 
 ## The portrait
 
-It is cropped to a tall rectangle, so anything you upload fits. A photograph composed wide,
-with you off to one side, loses the sides when it crops.
+Select **Choose Image** or **Replace Image**. Choose a public portrait in **Media Library** or **Upload files**, then select **Use this image**. A tall photo with the subject near the centre is easier to frame. Select **Save About**, then check the public portrait at a phone-sized width. The About card on Home has a separate picture.
 
 ## Change a Live Drawing strip
 
@@ -57,6 +55,8 @@ with you off to one side, loses the sides when it crops.
 3. Use **Choose photographs** to add pictures. Use **Up** and **Down** to put the opening picture first. Tick **Remove** beside any picture you want to take off this strip. Each list allows six active photos. If an older list has seven, all seven stay visible until you choose which to remove and save.
 4. Beside the picture, choose **Reposition**, adjust its position and zoom, then choose **Use This Crop**. **Cancel** discards that adjustment. The original upload stays in Media Library.
 5. Press **Save Live drawing — upper strip** or **Save Live drawing — lower strip**. Reopen About and check the strip you edited. To bring a removed picture back later, clear its **Remove** box and save within the six-photo limit.
+
+If the strip says its previous photographs are still showing, reopen the same strip and select **Finish saving this strip** if offered. If it does not finish, give the administrator the exact message and strip name. Do not restart or edit the other strip to work around it.
 
 ## Exhibition and Artful Living photographs
 
@@ -84,16 +84,16 @@ Each strip is filled independently. Until you publish the **first** photograph i
 strip keeps showing the pictures that are on the site today. Publish one, and the whole strip
 switches to yours — so add a set in one go rather than one at a time.
 
-To add a photograph, open **About Photos → Add New**, enter its descriptive title, set its
+To add a photograph, select **Add Photo** in that list, enter its descriptive title, set its
 Featured image, choose **Which Set** and give it an **Order**. Save a draft until the intended
 set is ready, then publish the agreed entries and check About. For an existing photograph,
-change that entry and Update. Draft or Trash withdraws the entry without deleting the upload.
+open the entry with **Edit** and select **Update** after changing it. Draft or Trash withdraws the entry without deleting the upload.
 
 ## Certificates and honours
 
 Use **Content Hub → About → More Editing Tasks → Certificates: Scans, Honour Wording, Captions, Order and Pinned Highlight** to add or replace a scan, edit its year,
 wording and caption, set its Order, and choose **Pin to top** for the large highlight.
-Follow [Your certificates and honours](/certificates) for the steps.
+Follow [Your certificates and honours](/certificates) for the steps. The certificate caption is intentional public text, separate from the upload caption in Media Library.
 
 ## Still fixed
 

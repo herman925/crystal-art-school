@@ -18,20 +18,12 @@ Keep the website order number when asking for help; it can differ from a payment
 <figure class="guide-screenshot" aria-labelledby="sales-filters-current-visual">
   <figcaption id="sales-filters-current-visual">Find the right order before changing anything</figcaption>
   <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/sales-filters.png" target="_blank" rel="noopener" style="--screenshot-width:1238px" aria-label="Open full-size screenshot: Sales: actual order, status, date and Course ID filters and export control (new tab)"><img src="/guide-screenshots/sales-filters.png" width="1238" height="41" alt="Sales: actual order, status, date and Course ID filters and export control" loading="lazy"></a>
+    <a href="/guide-screenshots/sales-filters.png" target="_blank" rel="noopener" style="--screenshot-width:1238px" aria-label="Open full-size screenshot: Sales: actual order, status, date and Course ID filters (new tab)"><img src="/guide-screenshots/sales-filters.png" width="1238" height="41" alt="Sales: actual order, status, date and Course ID filters" loading="lazy"></a>
   </div>
   <p>Apply these filters, then inspect the student, course and separate order/payment states. The screenshot is the real filter bar, not an editable form in this guide. Select a screenshot to open it full size.</p>
 </figure>
 
 ## Change a pending order
-
-<figure class="guide-screenshot" aria-labelledby="sales-review-visual">
-  <figcaption id="sales-review-visual">Sales: the actual order search and filters</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/sales-controls.png" target="_blank" rel="noopener" style="--screenshot-width:810px" aria-label="Open full-size screenshot: Sales: actual search filters; customer and order rows excluded (new tab)"><img src="/guide-screenshots/sales-controls.png" width="810" height="81" alt="Sales: actual search filters; customer and order rows excluded" loading="lazy"></a>
-  </div>
-  <p>Find the exact order first. Student and order rows are excluded from this screenshot; eligible pending orders offer their own review and confirmation controls. Select a screenshot to open it full size.</p>
-</figure>
 
 Only pending orders offer the supported completed/cancelled changes.
 
@@ -62,9 +54,9 @@ cannot be verified, [stop and ask the site administrator](/money-help); do not u
 ## Course popularity
 
 <figure class="guide-screenshot">
-  <figcaption>Sales: actual live paid-purchase counts during UAT</figcaption>
+  <figcaption>Sales: empty qualifying-purchases example from UAT</figcaption>
   <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/course-popularity.png" target="_blank" rel="noopener" style="--screenshot-width:1238px" aria-label="Open full-size screenshot: Sales: actual live paid-purchase counts during UAT (new tab)"><img src="/guide-screenshots/course-popularity.png" width="1238" height="412" alt="Sales: actual live paid-purchase counts during UAT" loading="lazy"></a>
+    <a href="/guide-screenshots/course-popularity.png" target="_blank" rel="noopener" style="--screenshot-width:1238px" aria-label="Open full-size screenshot: Sales: empty qualifying-purchases example from UAT (new tab)"><img src="/guide-screenshots/course-popularity.png" width="1238" height="412" alt="Sales: empty qualifying-purchases example from UAT" loading="lazy"></a>
   </div>
   <p>Select the screenshot to enlarge the actual screen.</p>
 </figure>

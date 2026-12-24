@@ -41,7 +41,7 @@ export default defineConfig({
         { text: 'Lessons, notes and reference photos', link: '/lessons' }
       ] },
       { text: 'Prices and student help', items: [
-        { text: 'Choose the right tool', link: '/money-guide' },
+        { text: 'Prices, orders and access', link: '/money-guide' },
         { text: 'Course prices', link: '/course-prices' },
         { text: 'Coupons', link: '/coupons' },
         { text: 'Sales and orders', link: '/sales' },
@@ -61,9 +61,11 @@ export default defineConfig({
         { text: 'Administrator operating notes', link: '/admin/' },
         { text: 'Account handover', link: '/admin/handover' },
         { text: 'Payments, refunds and disputes', link: '/admin/payments-and-access' },
-        { text: 'Release and recovery', link: '/admin/release-and-recovery' },
+        { text: 'WordPress releases and recovery', link: '/admin/release-and-recovery' },
+        { text: 'Local development and review', link: '/admin/development' },
+        { text: 'Guide build and publication', link: '/admin/guide-publication' },
         { text: 'Launch checks', link: '/admin/launch-checks' },
-        { text: 'Content map', link: '/admin/content-map' },
+        { text: 'Architecture and content map', link: '/admin/content-map' },
         { text: 'Launch call agenda', link: '/admin/launch-call-agenda' }
       ] }] : [])
     ],

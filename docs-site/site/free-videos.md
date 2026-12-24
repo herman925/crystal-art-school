@@ -1,6 +1,6 @@
 # Free videos
 
-Use **Content Hub → Free videos** for the introduction editing page and film list. The page
+Use **Content Hub → Free Videos** for the introduction editing page and film list. The page
 presents public films; it is separate from paid course lessons.
 
 ## Add or edit a film
@@ -14,7 +14,7 @@ presents public films; it is separate from paid course lessons.
   <p>Choose the Section and Video Link, then save the entry. This field does not upload a new film; check playback after saving or publishing. Select a screenshot to open it full size.</p>
 </figure>
 
-Choose **Manage Films** to add an entry or open an existing film.
+Select **Manage Films**. In the list choose **Add Video**, or point at the intended film and choose **Edit**. Enter the title and description in the writing area, then use **Video Details** for the section and viewing address.
 
 | Field | What it changes |
 |---|---|
@@ -27,8 +27,7 @@ Choose **Manage Films** to add an entry or open an existing film.
 
 If a film is not available to your account, ask the site administrator to check access rather than making a duplicate.
 
-After entering the details, save a draft while unfinished. Publish a new entry when ready, or
-use the current editor's Save/Update control for an existing one. Reopen it and check the
+Use **Save draft** while unfinished. Choose **Publish** for a new entry that is ready for the public page, or **Save** (some editors show **Update**) to apply changes to a published entry. Reopen it and check the
 public Free Videos page: the cover, title, section, description and intended film should agree.
 Move the entry to Draft or Trash to withdraw it from the public list; that does not delete
 the film from YouTube.
@@ -51,7 +50,7 @@ For a new free film, use its public YouTube page, Shorts or youtu.be address. Ke
 
 This box saves a link; it does not upload a video file. Publish the free film on the agreed YouTube channel first, then paste its viewing address here. Ask the site administrator if you need help with channel access. Paid [lesson films](/lessons#upload-a-lesson-video) and [public course highlights](/courses#course-highlights-video-public-preview) use their separate WordPress upload controls.
 
-If the link is empty or cannot be played, check the card and player before directing visitors to it. Ask the site administrator if the intended film does not open; do not try unrelated account settings.
+If the cover appears but playback does not start, check the saved viewing address and whether the browser allows external video players through **Privacy choices**. If the card is missing, check the saved status, Section and Featured image first. Ask the administrator with the film title and exact player message if the problem persists.
 
 ## Cover photographs
 
@@ -61,8 +60,7 @@ If the link is empty or cannot be played, check the card and player before direc
 
 ## The writing on the page
 
-The introduction link opens the opening line and the three row introductions together.
-Use its **Save** button to save all four fields. Clearing one removes that paragraph.
+On the **Free Videos** Hub card, choose **More Editing Tasks → Opening Line and the Three Section Introductions**. Select **Save Free Videos Introductions** to save all four fields to the public page, separately from the film entries. Clearing one removes that paragraph.
 Related links open the film list and the saved public page; save before opening another editor.
 
 If an introduction contains a course link, leave its destination unchanged unless an agreed change is being made. Ask the site administrator to change a destination you cannot edit safely.

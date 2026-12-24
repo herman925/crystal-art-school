@@ -1,27 +1,14 @@
 # Lessons
 
-Start from **Content Hub → Courses → Manage Courses**, click the course title, and open **Lessons**. Use the pencil beside a lesson to edit it. Save that lesson with its own **Update** button, which appears after you change a field.
+## Add or edit a lesson
 
-Use **Expand All** if the lessons are inside collapsed topics. Point at a lesson row to reveal
-the pencil. For a new lesson, use **+ Lesson** inside the intended topic and enter its name first.
+1. In WordPress as a **Content Editor**, go to **Content Hub → Courses → Manage Courses**, click the course title, then choose **2 Lessons**.
+2. Use **Expand All** if the Topics are collapsed. Click **+ Lesson** inside the intended Topic for a new lesson. For an existing lesson, point at its row and click the pencil. The lesson window shows the Topic at the top; check it before you start.
+3. Enter **Name** and **Content**. The syllabus shows the title and can show a plain-text version of the description. Use **Focus**, **Tools & Techniques** and **Learning Outcome** for the details readers see when they expand the row. Leave **Number of Lessons in This Film** at one unless the film covers more than one numbered lesson.
+4. Add the [lesson image](#lesson-descriptions), [exercise files](#exercise-files) and [lesson film](#upload-a-lesson-video) in their separate controls. Keep **Lesson Preview** off unless this lesson is intended for public viewing.
+5. Click **Save** for a new lesson or **Update** for an existing one. The lesson’s **Update** appears after a change. Back in **Lessons**, reopen the row to make sure the title, files and film were saved. Use the course’s top **Update** or **Save as Draft** only for separate course changes.
 
-Each lesson has these content controls:
-
-- **Name** — the lesson title shown in the syllabus
-- **Content** — the description for this lesson. The syllabus also shows a plain-text
-  version, so keep it focused on what this lesson teaches
-- **Video** — the film for that lesson
-- **Featured Image** — the lesson’s own cover, separate from the course gallery
-- **Number of Lessons in This Film** — normally one; use two when one film covers two numbered lessons
-- **Focus, Tools & Techniques and Learning Outcome** — the lesson details shown when its syllabus row is expanded
-
-<figure class="guide-screenshot" aria-labelledby="lesson-overview-current-visual">
-  <figcaption id="lesson-overview-current-visual">The lesson editor in its course context</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/lesson-editor-overview.png" target="_blank" rel="noopener" style="--screenshot-width:1440px" aria-label="Open full-size screenshot: Tutor lesson editor: the current lesson fields and its separate save action (new tab)"><img src="/guide-screenshots/lesson-editor-overview.png" width="1440" height="1100" alt="Tutor lesson editor: the current lesson fields and its separate save action" loading="lazy"></a>
-  </div>
-  <p>This is the actual lesson editor opened from Lessons. Use its own save for the lesson, then save any separate course changes. Select a screenshot to open it full size.</p>
-</figure>
+On a published course, a saved lesson change can reach students without another course **Update**. On a draft course, saving a lesson does not publish the course.
 
 ## Check lesson times
 
@@ -29,12 +16,11 @@ In step 2, **Lessons**, the read-only **Lesson video durations** table lists eac
 
 ## Lesson Descriptions
 
-For the picture beside a lesson in the public syllabus, open the lesson’s pencil, select its **Featured Image** and use **Save** or **Update**. The same cover and the lesson’s own description appear beneath its video.
-The description appears once. Without a lesson cover, the text uses the full width;
-without lesson text, the description is left out. The course introduction and course
-photographs do not fill these gaps.
+1. Open the lesson and find the image slot inside the lesson window, above **Exercise Files**. It sets this lesson’s own image; it does not change the catalogue cover or the highlights-video cover. Some Tutor screens label it **Featured Image**; an earlier staff screen showed **Course Card Cover** in the lesson window. Check which window you are in before replacing the picture.
+2. Choose **Upload Image** or **Replace Image** if one is already set, then select a public picture. Try a square image, such as 800 × 800 pixels, with the subject near the centre. This is a suggestion, not an upload requirement. The student lesson-list crop is wider than the public syllabus thumbnail.
+3. Click the lesson’s **Save** or **Update** and reopen the lesson to check the selection. The image can appear beside the public syllabus row and with the lesson description below the player. It does not capture a video frame. If you want a still, export a picture from the film first and select it here.
 
-Reopen the saved lesson and check its words, film and file list before directing students to it. Course fields and lesson fields have separate save controls; saving one does not save unsaved changes in the other.
+The description uses the full width if there is no lesson image. The course introduction and gallery do not fill in missing lesson content.
 
 ## Exercise files
 
@@ -47,11 +33,9 @@ Reopen the saved lesson and check its words, film and file list before directing
   <p>The existing demo lesson is shown. Upload or select the intended file, then use this lesson’s Update button. Save separate course changes separately. Select a screenshot to open it full size.</p>
 </figure>
 
-In the lesson editor, use **Exercise Files → Upload Attachment** for notes or reference
-photographs. Choose or upload the file in Media, select it, and save the lesson with its
-own **Update** button. Images appear in the student's reference-photo panel; documents
-appear in Course materials. A file shared by the course and lesson appears once in the
-materials list.
+1. In the lesson window, choose **Exercise Files → Upload Attachment**. Choose a file or upload a new one in the Media picker, then confirm the selection. Use the original proportions for reference photos so the whole artwork is visible.
+2. Click the lesson’s **Save** or **Update**, then reopen it and check the file list. Uploading or selecting a file alone does not save it to the lesson.
+3. Check with an approved enrolled account: images appear in the reference-photo panel, and documents appear in **Course materials**. A file shared by the course and lesson appears once in the materials list.
 
 To replace a file, remove the old selection, add the replacement, and save. Uploading a
 second version alone does not remove the first. Removing the final course/lesson reference
@@ -62,23 +46,13 @@ paid materials; do not permanently delete a shared file while another course use
 
 **You can upload the film here in WordPress. You do not need a Bunny login or any embed code.** Start from **Content Hub → Courses → Manage Courses → course → Lessons**, open the intended lesson, and find **Lesson video**. For a new lesson, enter its name first.
 
-1. Choose **Upload video** and select the original file. Review the title check. Choose **Use existing** if the offered film is the one you want, or **Upload as new** to start a new transfer. A matching title alone does not identify the file.
+1. Choose **Upload video** and select the original file. Review the title check before approving the transfer. Choose **Use existing** if the offered film is the one you want, or **Upload as new** to start a new transfer. The check compares lesson titles, not file contents. No match does not rule out a duplicate.
 2. Keep this tab open while **Uploading** shows the percentage. The file goes directly to Bunny; it is not added to the ordinary WordPress Media library.
 3. Keep the tab open at 100% until the uploader confirms Bunny received the whole file. During **Processing**, you can leave once it explicitly says you can. Save any other lesson edits before leaving. When you return, reopen the same lesson and choose **Check status** if needed. When the film is ready, choose **Use this upload** if offered.
-4. When **Ready** appears, preview the film and check its duration. The duration is filled automatically.
+4. When **Ready** appears, preview the film and check its duration. The uploader fills in the duration. If the preview is wrong or will not play, keep the saved film and do not apply the replacement.
 5. Use this lesson’s **Update** button, or **Save** for a new lesson. Reopen the lesson to check the saved film and duration.
 
 Uploading and previewing prepare a selection. **The lesson’s save is what puts that film into use.** Course changes have their own separate save control.
-
-<figure class="guide-screenshot" aria-labelledby="lesson-video-live-visual">
-  <figcaption id="lesson-video-live-visual">Tutor: the live lesson video controls</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/lesson-video-upload.png" target="_blank" rel="noopener" style="--screenshot-width:305px" aria-label="Open full-size screenshot: Tutor lesson editor: live Lesson video upload, duration, resume and remove controls (new tab)"><img src="/guide-screenshots/lesson-video-upload.png" width="305" height="403" alt="Tutor lesson editor: live Lesson video upload, duration, resume and remove controls" loading="lazy"></a>
-    <a href="/guide-screenshots/lesson-video-picker.png" target="_blank" rel="noopener" style="--screenshot-width:305px" aria-label="Open full-size screenshot: Tutor lesson editor: approved existing-film picker; no selection saved (new tab)"><img src="/guide-screenshots/lesson-video-picker.png" width="305" height="675" alt="Tutor lesson editor: approved existing-film picker; no selection saved" loading="lazy"></a>
-    <a href="/guide-screenshots/lesson-video-save.png" target="_blank" rel="noopener" style="--screenshot-width:74px" aria-label="Open full-size screenshot: Tutor lesson editor: actual Update button after an unsaved title edit; no changes submitted (new tab)"><img src="/guide-screenshots/lesson-video-save.png" width="74" height="35" alt="Tutor lesson editor: actual Update button after an unsaved title edit; no changes submitted" loading="lazy"></a>
-  </div>
-  <p>An existing lesson is shown. These are actual WordPress backend captures: the saved film, the approved picker and the lesson’s Update button. The Update button was shown after an unsaved title edit; no teaching-content changes were submitted. Select a screenshot to open it full size.</p>
-</figure>
 
 ## Choose an existing film or replace one
 
@@ -92,7 +66,7 @@ To replace a film, choose **Upload video** and follow the same steps. The curren
 
 Leave the saved lesson film in place. Choose **Resume upload**, then select the **same original file in the same browser**. The original filename, size and modification date must match. Resume is available only while the transfer’s authorisation/resource is still valid; it is not an indefinite backup.
 
-**Check status** asks Bunny for the current result. If you return after the film has processed, check its status. Choose **Use this upload** if offered, preview the film, then save the lesson. You can also look for the ready film under **Choose existing**. If you save a new lesson while its transfer is unfinished, reopen that same lesson to find the pending upload.
+**Check status** asks Bunny for the current result. If you return after the film has processed, check its status. Choose **Use this upload** if offered, preview the film, then save the lesson. You can also look for the ready film under **Choose existing**. If you save a new lesson while its transfer is unfinished, reopen that same lesson to look for the pending upload. Do not create a second lesson to recover it.
 
 **Cancel upload** stops this transfer and prevents it being attached by that job. The saved lesson film stays unchanged. Closing the tab does not keep uploading; you may need to resume when you return.
 
@@ -111,4 +85,4 @@ Students cannot leave comments, questions or notes under a lesson at the moment.
 
 ## Free preview lessons
 
-A lesson explicitly marked as a preview may be watched without buying the course. Check which lessons are intended to be public rather than relying on an old count. Preview video does not make paid course downloads freely available. Agree a preview change before publishing it.
+The **Lesson Preview** switch is for the whole lesson film, not the separate public course highlight. A preview lesson can be watched without buying the course, but its paid downloads still require enrolment. Agree the change before saving it on a published course, then check the result signed out.

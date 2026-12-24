@@ -1,6 +1,6 @@
 # Student work
 
-Open **Content Hub → Showcase → Manage Student Work**. Staff add the photograph on the student’s behalf and link it to the student’s registered account. Students manage their display preference in My Studio. Make one entry per piece.
+Open **Content Hub → Showcase → Manage Student Work**. Choose **Add Student Work**, or point at the intended row and choose **Edit**. Staff add one entry per piece on the student’s behalf. Have permission for the public photograph and any public name credit before publishing.
 
 | Field | Notes |
 |---|---|
@@ -27,15 +27,15 @@ edges before uploading.
   <figcaption id="showcase-credit-visual">Student Work: the actual picture and credit controls</figcaption>
   <div class="guide-screenshot-images">
     <a href="/guide-screenshots/showcase-picture.png" target="_blank" rel="noopener" style="--screenshot-width:280px" aria-label="Open full-size screenshot: Student Work: Featured image (new tab)"><img src="/guide-screenshots/showcase-picture.png" width="280" height="396" alt="Student Work: Featured image" loading="lazy"></a>
-    <a href="/guide-screenshots/showcase-credit.png" target="_blank" rel="noopener" style="--screenshot-width:280px" aria-label="Open full-size screenshot: Student Work: Registered Student credit selector (new tab)"><img src="/guide-screenshots/showcase-credit.png" width="280" height="433" alt="Student Work: Registered Student credit selector" loading="lazy"></a>
+    <a href="/guide-screenshots/showcase-credit.png" target="_blank" rel="noopener" style="--screenshot-width:280px" aria-label="Open full-size screenshot: Student Work: Registered Student and Hide public name credit (new tab)"><img src="/guide-screenshots/showcase-credit.png" width="280" height="433" alt="Student Work: Registered Student and Hide public name credit" loading="lazy"></a>
     <a href="/guide-screenshots/showcase-publication.png" target="_blank" rel="noopener" style="--screenshot-width:280px" aria-label="Open full-size screenshot: WordPress: actual publication status and Update controls (new tab)"><img src="/guide-screenshots/showcase-publication.png" width="280" height="219" alt="WordPress: actual publication status and Update controls" loading="lazy"></a>
   </div>
   <p>These real controls include examples from different entries; the new credit chooser has no student selected. Get permission before publishing the picture or credit; hide the public name credit only when the picture itself may be published. Select a screenshot to open it full size.</p>
 </figure>
 
-Upload the approved photograph through **Featured Image**. In **Credit → Registered Student**, choose the student’s display name and check the account ID beside it before saving. The options come from student accounts registered on this website, not a typed name. Account IDs distinguish duplicate display names. The current account display name supplies the public credit; changing it updates the credit on uncached pages.
+Under **Featured Image**, choose **Set featured image** and select the approved public photograph. Showcase uses the entry title and linked student’s credit as intentional public display text; the Media Library upload caption is not the name credit. In **Credit → Registered Student**, choose the student’s display name and check the account ID beside it before saving. The options come from student accounts registered on this website, not a typed name. Account IDs distinguish duplicate display names. The current account display name supplies the public credit; changing it updates the credit on uncached pages.
 
-Obtain permission before publishing a credit or photograph; having an account is not permission to publish their details. If permission is unclear, keep the piece as a draft. **Hide public name credit** omits the public name while retaining the student link. A piece without a linked student, or whose student’s Showcase preference is OFF, is excluded from the wall. Existing text credits are retained internally until a registered student is linked.
+Obtain permission before publishing a credit or photograph; having an account is not permission to publish their details. If permission is unclear or you cannot identify the right registered student, keep the piece as a draft and ask for help. Do not select another account to make it appear. **Hide public name credit** omits the public name while retaining the student link. A piece without a linked student, or whose student’s Showcase preference is OFF, is excluded from the wall. Existing text credits are retained internally until a registered student is linked.
 
 Students can save their own ON/OFF choice under **My Studio → Settings → Student Showcase**. Switching OFF excludes their linked work from future Showcase visits, including pictures with hidden name credits. Already downloaded copies and direct media URLs may remain; review image removal separately.
 
@@ -81,8 +81,7 @@ There is no drag-and-drop here. The number in that box is what decides it.
 
 ## Save and check the wall
 
-Save a draft while the photograph, credit or permission is incomplete. Publish the agreed new
-entry, or Update/Save its existing entry, then reopen the public Showcase page. Check the
+Use **Save Draft** while the photograph, credit or permission is incomplete. Use **Publish** for the approved new entry or **Update** for a published entry, then reopen the public Showcase page. **Update** changes the live entry. Check the
 picture, credit, medium filter and order. If it is missing, check its publication state,
 photograph, linked student and that student's Showcase preference.
 

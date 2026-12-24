@@ -8,7 +8,8 @@ DOCS_ADMIN_SOURCE=/path/to/private-admin-source DOCS_SCREENSHOT_SOURCE=/path/to/
 ```
 
 The private source contains `index.md`, `handover.md`, `payments-and-access.md`,
-`release-and-recovery.md`, `launch-checks.md`, `content-map.md` and `launch-call-agenda.md`.
+`release-and-recovery.md`, `launch-checks.md`, `content-map.md`, `launch-call-agenda.md`,
+`development.md` and `guide-publication.md`.
 Keep its private backup with the deployment records, outside the webroot.
 
 `DOCS_SCREENSHOT_SOURCE` contains the original PNG captures from the actual WordPress

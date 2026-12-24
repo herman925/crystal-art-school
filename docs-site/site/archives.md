@@ -9,7 +9,7 @@ one is to change the articles.
 
 | What decides it | Where |
 |---|---|
-| Which articles appear, and their titles, pictures and topics | **Posts** |
+| Which articles appear, and their titles, pictures and topics | **Content Hub → Blog → Manage Posts** |
 | Which topic an article is filed under | Choose an existing Category in the article editor; request a new topic from the site administrator |
 | How many articles fit on one page before it splits in two | Ask the site administrator; this is not a content-account setting |
 
@@ -24,9 +24,8 @@ Open your own profile from your name in the dashboard and find **Display name pu
 
 ## Three gaps worth knowing about
 
-**There is no search box anywhere on the site.** Search works if a visitor types an address
-by hand, but nothing on the page invites it. Adding one is a design change rather than a
-correction, so say if you would like it.
+The public website does not offer an article search box. That is separate from the **Search**
+box in this guide, which finds instructions.
 
 **Search finds ordinary pages too**, not only articles. Searching "log" returns the Log in
 page alongside any matching articles. The site administrator is aware.

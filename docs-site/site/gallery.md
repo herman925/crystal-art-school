@@ -1,6 +1,6 @@
 # The gallery
 
-Open **Content Hub → Gallery → Manage Artwork** and choose the painting. Each painting has its own entry.
+Open **Content Hub → Gallery → Manage Artwork** to open the list. Choose **Add Artwork** for a new painting, or point at the intended row and choose **Edit**. If the row or Edit action is missing, ask the administrator to check access before adding another copy.
 
 | Field | Notes |
 |---|---|
@@ -37,23 +37,14 @@ Enter the **Regular price (£)** and a lower, positive **Sale price (£)** under
 
 ## Publish or hide a painting
 
-Keep unfinished work as a **Draft**. Choose **Publish** when a new painting is ready to go on display immediately. Artwork has no scheduling step. **Availability → Sold** marks a painting as sold. To take it off the Gallery, open its **Status**, choose **Draft** and save. The entry and its photograph stay available for editing.
+Set a **Featured image** and check that it is the intended photo. Use **Save draft** while collecting the details. Choose **Publish** when a new painting is ready to go on display immediately; artwork cannot be scheduled. **Save** or **Update** on a published entry applies live changes. **Availability → Sold** marks a painting as sold. To take it off the Gallery, open its **Status**, choose **Draft** and save. The entry and its photograph stay available for editing.
 
 ## The Etsy link is what makes it buyable
 
-<figure class="guide-screenshot" aria-labelledby="artwork-sale-visual">
-  <figcaption id="artwork-sale-visual">Artwork: the actual sale-details and save controls</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/artwork-sale.png" target="_blank" rel="noopener" style="--screenshot-width:480px" aria-label="Open full-size screenshot: Artwork: actual Price (£), Etsy listing link and Availability fields (new tab)"><img src="/guide-screenshots/artwork-sale.png" width="480" height="437" alt="Artwork: actual Price (£), Etsy listing link and Availability fields" loading="lazy"></a>
-    <a href="/guide-screenshots/artwork-save.png" target="_blank" rel="noopener" style="--screenshot-width:183px" aria-label="Open full-size screenshot: WordPress: actual Save control for this entry (new tab)"><img src="/guide-screenshots/artwork-save.png" width="183" height="32" alt="WordPress: actual Save control for this entry" loading="lazy"></a>
-  </div>
-  <p>This earlier view shows the Etsy link and Save. Use the size and price fields described above in the current editor. Save a published entry with Save; publish a new entry when it is ready. Select a screenshot to open it full size.</p>
-</figure>
-
-Selling happens on Etsy, not on this site. The **Buy** button links straight to that
+Selling happens on Etsy, not on this site. The **Buy on Etsy** button links straight to that
 painting's Etsy listing.
 
-If the Etsy URL is empty, **no Buy button appears at all**. That is deliberate — it is
+If the Etsy URL is empty, **no Buy on Etsy button appears at all**. That is deliberate — it is
 better than a button that goes to a search page and leaves the visitor to hunt. So a
 painting with no link is a painting on display, not for sale.
 
@@ -68,19 +59,11 @@ Check these before publishing a painting:
 3. The medium, such as watercolour or oil. Type is optional and is not required to publish.
 4. Its Etsy address, or a decision that it is on display rather than for sale.
 
-Fill in the agreed details, publish the intended entry, then check its public card and Etsy link.
-
-<figure class="guide-screenshot" aria-labelledby="artwork-editor-current-visual">
-  <figcaption id="artwork-editor-current-visual">The actual artwork editor</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/artwork-editor-overview.png" target="_blank" rel="noopener" style="--screenshot-width:1440px" aria-label="Open full-size screenshot: WordPress: actual new artwork editor; blank auto-draft, no content published (new tab)"><img src="/guide-screenshots/artwork-editor-overview.png" width="1440" height="1100" alt="WordPress: actual new artwork editor; blank auto-draft, no content published" loading="lazy"></a>
-  </div>
-  <p>A blank new entry is shown. Prepare the picture and agreed sale/display details, then use the entry’s own save or publication control. Select a screenshot to open it full size.</p>
-</figure>
+Fill in the agreed details, publish the intended entry, then check its public card, **View details** and Etsy destination. If the painting is missing, check status, Featured image and active Gallery filters. If **Buy on Etsy** is missing, check the saved Etsy link and availability. Do not use **Quick Edit** to bypass an artwork scheduling warning.
 
 ## Photographs
 
-Shoot square-on in even light, and crop to the painting's edges. Keep the painting’s original proportions. The Gallery follows its shape and Home may crop the picture differently.
+Shoot square-on in even light, and crop to the painting's edges. Keep the painting’s original proportions. The Gallery follows its shape and Home may crop it differently. The title and description in **Content** are intentional display text. Do not rely on an upload caption to show the artwork’s description.
 
 ## The homepage gallery card
 

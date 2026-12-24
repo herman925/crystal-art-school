@@ -1,56 +1,29 @@
 # Courses
 
-Use the course builder for content and pricing. Under **Course → Pricing Model → Paid**,
-set **Regular Price**, **Sale Price** and **On sale**, then use the builder's save button.
-The separate [Course Prices](/course-prices) screen remains an alternative.
-
-Start from **Content Hub → Courses → Manage Courses**. In the course list, click the course title
-to open Tutor's builder. Use **Add course** on the hub for a new draft.
-
-<figure class="guide-screenshot" aria-labelledby="course-list-current-visual">
-  <figcaption id="course-list-current-visual">Find the course before looking for Lessons</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/course-list.png" target="_blank" rel="noopener" style="--screenshot-width:1238px" aria-label="Open full-size screenshot: Courses: course list and the title link that opens Tutor Course (new tab)"><img src="/guide-screenshots/course-list.png" width="1238" height="575" alt="Courses: course list and the title link that opens Tutor Course" loading="lazy"></a>
-  </div>
-  <p>The course title opens the builder. The list itself does not contain the Lessons tab. Select a screenshot to open it full size.</p>
-</figure>
+Use **Content Hub → Courses → Manage Courses**, then click the course title to open Tutor's Course Builder. Use the WordPress **Content Editor** account and choose a course you are allowed to edit. The course list is not the lesson editor.
 
 ## Start a new course
 
-1. Use **Add course** on Content Hub and enter the title in **Course**.
-2. Add the optional **Course Subtitle** directly below the title and Course URL, then the description, cover and gallery photographs. Use **Save as Draft**.
-3. Open **Lessons** to add the topics and lessons. Each topic groups part of the syllabus.
-4. Use **Outcomes/Materials** for the course text. Add new notes and reference files to the relevant lesson under **Exercise Files**.
-5. Under **Course → Pricing Model → Paid**, enter Regular Price and optional Sale Price. The **On sale** switch is beside **Free / Paid**; turn it on only when the sale should apply, then save the draft.
-6. Preview and check the intended content, files, price and public preview before publishing separately.
+1. On the **Content Hub** screen itself, choose **Add course**. You do not need to open **Manage Courses** first. This creates a draft and opens the builder.
+2. In **1 Course**, enter the **Title**, optional **Course Subtitle** and **Description**. Add the card cover and gallery pictures, then choose **Difficulty Level** and **Medium** in the right panel. If it is a paid course, enter the agreed [price](#prices). Click **Save as Draft** to keep it unpublished.
+3. In **2 Lessons**, create the Topic groups and add lessons inside them. Each lesson has its own save button. See [Build the syllabus](#find-lessons-and-edit-a-lesson) and [Lessons](/lessons).
+4. In **3 Outcomes/Materials**, fill in **What Will I Learn?**, **Target Audience** and **Materials Included** as applicable. Use one item per line, without numbering. For a new download, use the relevant lesson’s **Exercise Files**, not this step. Save the course draft again.
+5. Use **Preview** when available and follow the [publishing checklist](#draft-and-published) before taking the course live.
 
-Saving draft content before the first price is set does not make the course free or publish it.
-If an expected control is missing, keep the draft and send the course name and message to the site administrator.
+If a course or an expected button is missing, check that you opened the right course through Content Hub. Tell the site administrator the course title and exactly what you see. Do not change roles or create another course to get around a missing button.
 
 ## Find Lessons and edit a lesson
 
-Open the course title from **Manage Courses**, then choose **Lessons** at the top of Tutor's
-builder. Use **Expand All** to see the lessons inside the topics. Point at the intended lesson
-to reveal its edit pencil; use the pencil to open that lesson.
+**Lessons** is where you build the public **Syllabus**. A **Topic** is a group of lessons. There is no separate Syllabus editor. A Topic named “Phase 1” or “Phase 2” is still a Topic; a descriptive name such as “Drawing the tree” tells students more.
 
-**Add Topic** creates a syllabus group. **+ Lesson** inside that topic starts a lesson in the
-right group. Name the lesson, add its details and film/files, then save it with its own button.
-The public syllabus follows published topics and lessons. If a lesson is missing, check the course address and publication state, then check the saved topic and lesson. Uploading a film alone does not create a syllabus entry. [Lesson steps](/lessons).
+1. Open the course and choose **Lessons**. Use **Expand All** if the Topics are collapsed.
+2. Choose **Add Topic** for a new group. Enter its name and click **Ok**. To rename a group, point at the Topic header, click its edit pencil, change the name and click **Ok**. Use the Topic pencil, not the pencil on a lesson row.
+3. Inside the right Topic, choose **+ Lesson**. To edit an existing lesson, point at its row to find the pencil, then click it. Add the lesson content, film and any files, then [save that lesson](/lessons). Save separate course changes with **Save as Draft** or **Update** as appropriate.
+4. Reopen **Lessons** to check that the rows are in the intended groups and order. For an already published course, also check the **Syllabus** on the public course page while signed out.
 
-Course and lesson saves are separate. On a published course, saving a lesson can change what
-students see before you make another course-level Update. Closing the course editor is not
-an undo for a lesson you already saved.
+The public page shows phase headings only when more than one Topic contributes a published lesson to the syllabus. With just one populated public group, you may see lesson rows directly under **Syllabus**. Renaming a Topic or adding an empty one does not make a new phase heading appear. If a row is missing, check the course address, whether the Topic and lesson were saved and published, and whether the lesson is inside the right Topic. A video upload alone cannot create a row. A visible row does not mean its film is free to watch.
 
-When finished, save the changes you want to keep and use **X (Exit)** to return to Content Hub. If Tutor warns about unsaved changes, choose **Continue editing** to stay and save, or confirm **Exit** to discard the outstanding changes.
-
-<figure class="guide-screenshot" aria-labelledby="curriculum-current-visual">
-  <figcaption id="curriculum-current-visual">Inside Tutor: Course and Lessons</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/course-builder-basics.png" target="_blank" rel="noopener" style="--screenshot-width:1440px" aria-label="Open full-size screenshot: Tutor Course: subtitle below the title, Course Card Cover and On sale beside Free / Paid (new tab)"><img src="/guide-screenshots/course-builder-basics.png" width="1440" height="1100" alt="Tutor Course: subtitle below the title, Course Card Cover and On sale beside Free / Paid" loading="lazy"></a>
-    <a href="/guide-screenshots/course-curriculum.png" target="_blank" rel="noopener" style="--screenshot-width:1440px" aria-label="Open full-size screenshot: Tutor Lessons: topics, lessons and visible edit pencil after pointing at a lesson (new tab)"><img src="/guide-screenshots/course-curriculum.png" width="1440" height="1100" alt="Tutor Lessons: topics, lessons and visible edit pencil after pointing at a lesson" loading="lazy"></a>
-  </div>
-  <p>Choose Lessons inside the course. Point at a lesson to reveal the edit pencil; course and lesson saves are separate. Select a screenshot to open it full size.</p>
-</figure>
+On a published course, saving a lesson can change what students see before you click **Update** on the course. Closing the builder does not undo a lesson save.
 
 ## What the course fields control
 
@@ -67,20 +40,20 @@ When finished, save the changes you want to keep and use **X (Exit)** to return 
 | **Difficulty Level** | The course difficulty label and Courses filter; edit it directly above Medium in the Course sidebar |
 | **Medium** | The course label, Courses filter and top navigation; choose the existing media that apply |
 | **Description** | The paragraph under the course title |
-| **What will I learn** | The "By the end of this course" list |
-| **Targeted audience** | The "This course suits" cards |
-| **Materials included** | The "What comes with it" list |
+| **What Will I Learn?** | The "By the end of this course" list |
+| **Target Audience** | The "This course suits" cards |
+| **Materials Included** | The "What comes with it" list |
 | **Topics and lessons** | The syllabus |
 
-The public ‘What comes with it’ section appears when the course has course-level attachments.
+The public “What comes with it” section currently needs an existing course-level attachment. Typing **Materials Included** or adding files to a lesson does not make that section appear on its own.
 
 ## Two fields with a shape to follow
 
-**Targeted audience** is split at a dash. Type Complete beginners — you have never held a
+**Target Audience** is split at a dash. Type Complete beginners — you have never held a
 brush and the site shows the first half as a heading and the second as its explanation. No
 dash means no explanation, which still works but reads flat.
 
-**What will I learn** and **Materials included** are one item per line. Do not number them;
+**What Will I Learn?** and **Materials Included** are one item per line. Do not number them;
 the site does that.
 
 ## Prices
@@ -107,9 +80,8 @@ published courses.
 ## The five course photographs
 
 <figure class="guide-screenshot" aria-labelledby="course-photos-visual">
-  <figcaption id="course-photos-visual">Tutor Course: the actual cover and gallery fields</figcaption>
+  <figcaption id="course-photos-visual">Tutor Course: the five gallery slots</figcaption>
   <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/course-cover.png" target="_blank" rel="noopener" style="--screenshot-width:305px" aria-label="Open full-size screenshot: Tutor Course: actual Course Card Cover field (new tab)"><img src="/guide-screenshots/course-cover.png" width="305" height="24" alt="Tutor Course: actual Course Card Cover field" loading="lazy"></a>
     <a href="/guide-screenshots/course-gallery-layout.png" target="_blank" rel="noopener" style="--screenshot-width:636px" aria-label="Open full-size screenshot: Tutor Course: five gallery fields arranged in two columns (new tab)"><img src="/guide-screenshots/course-gallery-layout.png" width="636" height="660" alt="Tutor Course: five gallery fields arranged in two columns" loading="lazy"></a>
   </div>
   <p>Course Card Cover is separate from the course-page photographs. The five gallery slots appear in two columns when the form has enough room, and in one column on a narrow screen. Their numbering sets the photo order. A selected image offers Replace Image and Remove; an empty slot offers Choose or Upload Picture. Select a screenshot to open it full size.</p>
@@ -119,7 +91,7 @@ Open the course in Tutor's builder. The **Course** tab has **Gallery Photo 1
 (Initially Shown)** and **Gallery Photos 2–5** below the homepage image controls. The layout changes with screen width; the five numbered slots stay the same. For each slot,
 choose or upload the original photograph, then save the course and reload it to check the
 selection. For a gallery slot, use **Reposition**, adjust the position and zoom, choose **Use This Crop**, then save the course. The crop belongs to that slot. A selected photograph offers **Replace Image** and **Remove**; an empty slot offers **Choose or Upload Picture**.
-WordPress generates the smaller image sizes.
+WordPress generates the smaller image sizes. Try 3:2 (1500 × 1000 pixels) for gallery photographs and 16:9 (1280 × 720 pixels) for the lower homepage image. Keep the subject away from the edges and check the saved crops on desktop and phone.
 
 These five photographs are separate from **Course Card Cover**. If Photo 1 is empty,
 the course page can use the cover and lesson photographs as fallbacks. Fill all five slots
@@ -204,15 +176,19 @@ page — the homepage, About, the gallery, the blog and the free videos.
 
 
 
+## Course settings
+
+- In **Course**, set **Difficulty Level**, **Medium** and **Pricing Model** for this course. **Visibility** and **Schedule** concern publication; leave them as agreed. Publishing a paid course makes the course page public, not its paid lesson films.
+- The course’s **Options** area is separate from site-wide settings. **Enrollment**, **Content Drip** (timed release of lessons) and the separate **Public Course** access switch are not part of the staff workflow. Ask the site administrator to review access or scheduling changes. Do not use the site-wide **Tutor Settings** to fix one course.
+- Use the [Lesson video durations table](/lessons#check-lesson-times) to check running time. Save the correct film in each lesson if a time is missing or wrong. The course’s public runtime is calculated from published lesson films, not the highlights film or a number typed into a course description.
+
 ## Draft and published
 
-A draft is not a published course. For a new paid course, enter its content and pricing in
-the builder, then use **Save as Draft**. Publish only when content, price and launch timing
-are agreed. Saving a draft price does not publish the course.
-
-For an already published course, use **Update** to save changes, including the On sale
-setting. Existing orders and already-created payment sessions keep their quoted prices.
-Ask the site administrator if the current course status is unclear.
+1. For a new course, click **Save as Draft**. Reopen it and verify that the content, lesson order, film selections and price are saved. **Ready** on a film and **Save as Draft** do not publish the course.
+2. Use **Preview** when available. Check the course photos and crops, the syllabus, the public highlights film, which lessons are marked **Lesson Preview**, and the agreed price and sale switch. A signed-in preview is not a test of what signed-out visitors can see.
+3. When the content, access, price and launch timing are agreed, click **Publish** if offered. If it is missing or Tutor refuses the save, keep the draft and send the exact message to the site administrator. Do not switch a paid course to **Free** to get past a price error.
+4. Confirm the course is **Published** in **Manage Courses**, then open its public address signed out and check the displayed price, pictures, syllabus and public preview. For paid video and files, verify access with an approved enrolled account rather than assuming the public check covers it.
+5. On an already published course, use **Update** to apply edits. Existing orders and already-created payment sessions keep their quoted prices. Click **X** to leave the course builder. If an unsaved-changes warning appears, use **Continue editing** to stay and save. Confirm **Exit** only if you mean to discard what has not already been saved.
 
 ## Downloadable notes and reference photographs
 
@@ -222,21 +198,12 @@ Existing course attachments stay with the course when you update it. The staff b
 
 Open **Content Hub → Courses → Manage Courses → course → Course**, then scroll to **Course Highlights Video**. This film is shown on the public course page when the course is published. Visitors can watch it without buying the course, so choose an introduction or taster prepared for public viewing.
 
-For the picture shown before playback, find **Course Highlights Video Cover** directly above **Course Highlights Video** in the main column. Press **Choose or Upload Cover Image**, select a public picture and save the course. You can replace the cover while keeping the film. For a still from the film, capture it outside the editor first and upload the image. **Course Card Cover** in the right panel controls the catalogue card.
+For the picture shown before playback, find **Course Highlights Video Cover** directly above **Course Highlights Video** in the main column. Press **Choose or Upload Cover Image**, select a public image and save the course. This is a separate image upload: it does not capture a frame or replace the film. If you want a still from the film, export it in your video editor first. Try 16:9 (for example, 1920 × 1080 pixels) and leave room around the subject. **Course Card Cover** in the right panel controls the catalogue card; try 4:3 (1200 × 900 pixels). These are suggested sizes, not upload requirements.
 
 1. Tick **This film is approved for the public course preview**.
 2. Choose **Upload video** and select the original file, or use **Choose existing** for an approved public highlight. Paid lesson films are kept out of this picker.
-3. Wait through **Uploading → Processing → Ready**, then preview the film and check its duration.
+3. Keep the tab open until the uploader confirms Bunny received the whole file. Wait for **Ready** (choose **Use this upload** if offered after returning), then preview the film and check its duration.
 4. Save the course with **Update**, or **Save as Draft** for a draft. Reopen Course to check the saved highlight. A draft stays a draft; uploading does not publish it.
-
-<figure class="guide-screenshot" aria-labelledby="course-highlights-live-visual">
-  <figcaption id="course-highlights-live-visual">Tutor Course: the actual public highlight controls</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/course-highlights-upload.png" target="_blank" rel="noopener" style="--screenshot-width:636px" aria-label="Open full-size screenshot: Tutor Course: actual public Course Highlights Video control, approval and saved preview (new tab)"><img src="/guide-screenshots/course-highlights-upload.png" width="636" height="639" alt="Tutor Course: actual public Course Highlights Video control, approval and saved preview" loading="lazy"></a>
-    <a href="/guide-screenshots/course-highlights-picker.png" target="_blank" rel="noopener" style="--screenshot-width:636px" aria-label="Open full-size screenshot: Tutor Course: actual approved public-highlight picker, separate from paid lesson films (new tab)"><img src="/guide-screenshots/course-highlights-picker.png" width="636" height="768" alt="Tutor Course: actual approved public-highlight picker, separate from paid lesson films" loading="lazy"></a>
-  </div>
-  <p>The live Content Editor account is shown. Confirm public-preview use, choose or upload the film, wait for Ready, then save the course. The picker contains approved public highlights. No teaching-content edits were submitted for these captures. Select a screenshot to open it full size.</p>
-</figure>
 
 To replace it, upload the approved replacement, wait for Ready and save. The old highlight stays in use until that save. **Keep saved video** abandons the proposed replacement. **Remove from course**, followed by a course save, clears the highlight without deleting the remote film or changing paid lessons.
 
