@@ -26,14 +26,23 @@ const legacy = (id, type, label) => `<div class="elementor-control-${id} element
   const attachment = (name, id) => `<div data-cy="form-field-wrapper"><div>${name ? `<div><label for="${id}">${name}</label></div>` : ''}<div class="files">${emptyFiles}</div></div></div>`;
   $('#tutor-course-builder').insertAdjacentHTML('beforeend', `<div id="additional"><div>Attachments</div>${attachment('', '')}</div><div id="other"><div>Other files</div>${attachment('', '')}</div>`);
   $('[data-cy="tutor-modal"]').insertAdjacentHTML('beforeend', `<div id="exercise">${attachment('Exercise Files','exercise-files')}</div><div id="other-lesson">${attachment('Attachments','unrelated-files')}</div>`);
-  doc.body.insertAdjacentHTML('beforeend', `<div id="assignment" data-cy="tutor-modal"><button data-cy="save-assignment"></button><div id="assignment-files">${attachment('Attachments','teacher-files')}</div>${editor('assignment-body')}</div><form id="tutor-assignment-submit-form"><div class="tutor-assignment-file-uploader"><input type="file" name="attached_assignment_files" id="attached_assignment_files" class="tutor-file-uploader-input"></div></form>`);
+  doc.body.insertAdjacentHTML('beforeend', `<div id="assignment" data-cy="tutor-modal"><button data-cy="save-assignment"></button><div id="assignment-files">${attachment('Attachments','teacher-files')}</div>${editor('assignment-body')}</div><div id="clean-lesson" data-cy="tutor-modal"><input type="number" name="_cas_lesson_span" value="1"><div id="clean-lesson-cover">${field('Featured Image','clean-lesson-b')}</div><div id="clean-exercise">${attachment('Exercise Files','clean-exercise-files')}</div><div id="clean-other-lesson">${attachment('Attachments','clean-unrelated-files')}</div>${editor('clean-lesson-body')}</div><div id="clean-assignment" data-cy="tutor-modal"><input type="number" name="total_mark" value="10"><div id="clean-assignment-files">${attachment('Attachments','clean-teacher-files')}</div>${editor('clean-assignment-body')}</div><form id="tutor-assignment-submit-form"><div class="tutor-assignment-file-uploader"><input type="file" name="attached_assignment_files" id="attached_assignment_files" class="tutor-file-uploader-input"></div></form>`);
   window.eval(source);
   assert.equal(text('#wp-course-wrap'), 'Inline guidance');
-  assert.equal(text('#wp-lesson-wrap'), undefined, 'hidden Lesson modal Add Media must not receive Insert media help');
-  assert.equal(text('#wp-assignment-body-wrap'), 'Inline guidance', 'non-lesson modal Add Media keeps Insert media help');
+  assert.equal(text('#wp-lesson-wrap'), undefined, 'hidden dirty Lesson modal Add Media must not receive Insert media help');
+  assert.equal(text('#wp-clean-lesson-body-wrap'), undefined, 'hidden clean Lesson modal Add Media must not receive Insert media help');
+  assert.equal(text('#wp-assignment-body-wrap'), 'Inline guidance', 'dirty Assignment modal Add Media keeps Insert media help');
+  assert.equal(text('#wp-clean-assignment-body-wrap'), 'Inline guidance', 'clean Assignment modal Add Media keeps Insert media help');
   assert.equal(text('[data-cy="tutor-modal"] [data-cy="form-field-wrapper"]'), 'Lesson cover');
+  assert.equal(text('#clean-lesson-cover'), 'Lesson cover', 'clean Lesson modal Featured Image receives help immediately');
   assert($('.vendor').classList.contains('cas-image-help-replaced'));
-  const attachmentTips = [['#exercise','Lesson reference'], ['#additional','Course download'], ['#assignment-files','Teacher references']];
+  const attachmentTips = [
+    ['#exercise','Lesson reference'],
+    ['#clean-exercise','Lesson reference'],
+    ['#additional','Course download'],
+    ['#assignment-files','Teacher references'],
+    ['#clean-assignment-files','Teacher references'],
+  ];
   for (const [selector, guidance] of attachmentTips) assert.equal(text(selector), guidance, 'initial empty: ' + selector);
   const heldTips = attachmentTips.map(([selector]) => $(`${selector} ${tip}`));
   for (const markup of [populatedFiles, emptyFiles]) {
@@ -48,6 +57,19 @@ const legacy = (id, type, label) => `<div class="elementor-control-${id} element
   }
   assert.equal(text('#other'), undefined);
   assert.equal(text('#other-lesson'), undefined);
+  assert.equal(text('#clean-other-lesson'), undefined);
+  // Verify the other clean Lesson markers (_cas_bunny_edit, lesson_preview) and clean Assignment marker (pass_mark).
+  for (const marker of ['<input type="hidden" name="_cas_bunny_edit" value="1">', '<input type="checkbox" name="lesson_preview">']) {
+    $('#clean-lesson').querySelector('input').outerHTML = marker;
+    await settle(window);
+    assert.equal(text('#wp-clean-lesson-body-wrap'), undefined, 'clean Lesson modal marker suppresses Insert media help: ' + marker);
+    assert.equal(text('#clean-lesson-cover'), 'Lesson cover', 'clean Lesson modal marker enables Featured Image help: ' + marker);
+    assert.equal(text('#clean-exercise'), 'Lesson reference', 'clean Lesson modal marker enables Exercise Files help: ' + marker);
+  }
+  $('#clean-assignment').querySelector('input').outerHTML = '<input type="number" name="pass_mark" value="5">';
+  await settle(window);
+  assert.equal(text('#wp-clean-assignment-body-wrap'), 'Inline guidance', 'clean Assignment pass_mark keeps Insert media help');
+  assert.equal(text('#clean-assignment-files'), 'Teacher references', 'clean Assignment pass_mark enables Attachments help');
   assert.equal(text('#tutor-assignment-submit-form'), 'Learner submission');
   const replace = '<div data-cy="media-preview"><img src="sample.jpg"><div><button data-cy="replace-media">Replace Image</button></div></div>';
   doc.body.insertAdjacentHTML('beforeend', `<div id="quiz" data-cy="tutor-modal"><header><button data-cy="quiz-next"></button></header><div id="answer">${replace}<div><input placeholder="Input answer here"></div></div><div id="generic">${replace}</div><div><div><div id="base">${replace}</div></div><div><div class="tutor-draw-image-wrapper"><img src="sample.jpg" alt="Background image for pin area"></div></div></div></div>`);
@@ -82,13 +104,13 @@ const legacy = (id, type, label) => `<div class="elementor-control-${id} element
   await settle(window);
   assert.equal(text('#tutor-course-builder [data-cy="form-field-wrapper"]'), undefined);
   assert(!$('.vendor').classList.contains('cas-image-help-replaced'));
-  for (const id of ['course','lesson','assignment-body']) {
+  for (const id of ['course','lesson','clean-lesson-body','assignment-body','clean-assignment-body']) {
     $(`#wp-${id}-wrap`).outerHTML = `<textarea id="${id}" data-cy="tutor-tinymce"></textarea>`;
     await settle(window);
     assert.equal($(`#${id}`).parentElement.querySelector('.wp-media-buttons'), null);
     $(`#${id}`).outerHTML = editor(id);
     await settle(window);
-    if (id === 'lesson') {
+    if (id === 'lesson' || id === 'clean-lesson-body') {
       assert.equal(text(`#wp-${id}-wrap`), undefined);
       assert.equal(doc.querySelectorAll(`#wp-${id}-wrap ${tip}`).length, 0);
     } else {

@@ -19,7 +19,7 @@
 
 /* Only the native description follows the subtitle in the Course column, and Lesson Content is text-only. */
 #tutor-course-builder .cas-builder-photo-layout > :has(input[name="post_excerpt"]) + [data-cy="form-field-wrapper"] .wp-media-buttons,
-body:has(#tutor-course-builder) [data-cy="tutor-modal"]:has([data-cy="save-lesson"]) .wp-media-buttons,
+body:has(#tutor-course-builder) [data-cy="tutor-modal"]:has(input[name="_cas_lesson_span"], input[name="_cas_bunny_edit"], input[name="lesson_preview"], [data-cy="save-lesson"]) .wp-media-buttons,
 #tutor-course-builder.cas-builder-difficulty-enabled [data-cy="course-settings"] [data-cy="form-field-wrapper"]:has([name="is_public_course"]),
 #tutor-course-builder.cas-builder-difficulty-enabled [data-cy="course-settings"] [data-cy="form-field-wrapper"]:has([name="course_level"]) {
   display: none;
