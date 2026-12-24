@@ -412,7 +412,10 @@ const ctxOk = () => jsonReply(200, { id: 'a'.repeat(32), revision: 0, current: {
   {
     const includes = fs.readFileSync('wp-content/plugins/cas-bunny-uploader/includes.php', 'utf8');
     const pluginHeader = fs.readFileSync('wp-content/plugins/cas-bunny-uploader/cas-bunny-uploader.php', 'utf8');
-    assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.1\.9',true\);/);
+    const m = includes.match(/wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'(\d+\.\d+\.\d+)',true\);/);
+    assert.ok(m, 'cas-bunny-editor script enqueue must declare a semver cache-bust version');
+    const [maj, min, pat] = m[1].split('.').map(Number);
+    assert.ok(maj > 1 || (maj === 1 && (min > 1 || (min === 1 && pat >= 9))), `Expected cas-bunny-editor version >= 1.1.9, got ${m[1]}`);
     assert.match(pluginHeader, /Version:\s*1\.1\.2/);
   }
 

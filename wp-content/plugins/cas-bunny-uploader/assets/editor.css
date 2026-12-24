@@ -14,3 +14,25 @@ div:has(>input[name="_cas_bunny_edit"]),div:has(>input[name="_cas_bunny_course_e
 
 .cas-bunny-public-notice{padding:10px;border-left:4px solid #b26200;background:#fff8e5}
 .cas-bunny-public-confirm{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5;margin:12px 0}
+
+.cas-bunny-progress{margin:10px 0;padding:10px 12px;border:1px solid #dcdcde;border-radius:6px;background:#f6f7f7;min-width:0}
+.cas-bunny-progress-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 8px;margin-bottom:6px;font-size:12px;line-height:1.4}
+.cas-bunny-progress-stage{font-weight:600;color:#1d2327}
+.cas-bunny-progress-meta{color:#50575e;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cas-bunny-progress-track{position:relative;height:8px;border-radius:999px;background:#dcdcde;overflow:hidden}
+.cas-bunny-progress-fill{height:100%;border-radius:999px;background:#3858e9;transition:width .2s ease}
+.cas-bunny-progress-track.is-indeterminate .cas-bunny-progress-fill{width:35%;animation:cas-bunny-indeterminate 1.4s ease-in-out infinite}
+.cas-bunny-progress--ready .cas-bunny-progress-fill{background:#008a20}
+.cas-bunny-progress--interrupted .cas-bunny-progress-fill{background:#b26200}
+.cas-bunny-progress--error .cas-bunny-progress-fill{background:#b32d2e}
+@keyframes cas-bunny-indeterminate{0%{transform:translateX(-110%)}100%{transform:translateX(300%)}}
+@media (prefers-reduced-motion:reduce){.cas-bunny-progress-fill{transition:none}.cas-bunny-progress-track.is-indeterminate .cas-bunny-progress-fill{animation:none;width:100%;opacity:.45}}
+
+.cas-bunny-log{margin-top:12px;border-top:1px solid #dcdcde;padding-top:10px;min-width:0}
+.cas-bunny-log-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px}
+.cas-bunny-uploader button.cas-bunny-log-toggle,.cas-bunny-uploader button.cas-bunny-log-copy{border-color:#c3c4c7;color:#2c3338;background:#f6f7f7;padding:4px 8px;font-size:12px}
+.cas-bunny-log-entries{margin-top:8px;padding:8px;max-height:180px;overflow:auto;border:1px solid #dcdcde;border-radius:4px;background:#1d2327;color:#f0f0f1;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.cas-bunny-log-line{margin:0 0 2px}
+.cas-bunny-log-line.is-warn{color:#f0c33c}
+.cas-bunny-log-line.is-error{color:#ff8085}
+.cas-bunny-log-empty{color:#a7aaad;font-style:italic}
