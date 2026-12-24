@@ -10,6 +10,7 @@ case "${1:-fast}" in
     node --check wp-content/themes/hello-elementor-child/js/cas-course-duration.js
     node --check wp-content/plugins/cas-bunny-uploader/assets/editor.js
     node tests/bunny-uploader/session-expired-ui.cjs
+    node tests/bunny-uploader/progress-log-tus-ui.cjs
     node tests/bunny-uploader/duplicate-warning.cjs
     node tests/bunny-uploader/recovery-ui.cjs
     node tests/bunny-uploader/status-local.cjs
