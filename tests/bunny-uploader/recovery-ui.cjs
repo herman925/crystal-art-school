@@ -84,7 +84,7 @@ ok(html.includes('Videos upload directly to Bunny'),'panel still describes direc
  ok(calls.filter(c=>/\/uploads$/.test(c.u)&&c.method==='POST').length===0,'click created no upload');
  tree=render(Component,{});html=JSON.stringify(tree);
  ok(!html.includes('Bunny finished processing this upload'),'offer clears after selection');
- ok(html.includes('Ready — preview, then save this lesson'),'selection still requires saving');
+ ok(html.includes('Ready — click Update (top right) to save this video to the lesson.'),'selection still requires saving');
 
  // --- a reopened job that finishes must not auto-select either ---
  states=null;refs=null;cursor=0;effects.length=0;calls.length=0;
@@ -135,9 +135,7 @@ ok(html.includes('Videos upload directly to Bunny'),'panel still describes direc
  const newUpload=[];const walkNew=(n)=>{if(!n||typeof n!=='object')return;if(Array.isArray(n)){n.forEach(walkNew);return;}if(n.type==='button'&&text(n).includes('Upload as new'))newUpload.push(n);(n.children||[]).forEach(walkNew);if(n.props&&n.props.children)walkNew(n.props.children);};
  const afterCheck=render(Component,{});
  walkNew(afterCheck);
- ok(newUpload.length===1,'duplicate check offers Upload as new');
- newUpload[0].props.onClick({});
- await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
+ ok(newUpload.length===0,'0-match duplicate check auto-starts without offering Upload as new');
  for(let i=0;i<10&&typeof tusSuccess!=='function';i++){await new Promise(r=>setImmediate(r));}
  ok(typeof tusSuccess==='function','transfer started through tus through the upload path');
  // A 100% progress display must not yet claim the file is received.

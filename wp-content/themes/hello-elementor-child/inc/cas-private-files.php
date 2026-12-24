@@ -293,20 +293,20 @@ function cas_private_guard_metadata( $check, $post_id, $key, $value ) {
 		foreach ( $value as $id ) {
 			if ( ! is_scalar( $id ) || ! ctype_digit( (string) $id ) || ! wp_attachment_is_image( (int) $id ) ) { continue; }
 			if ( ! cas_private_image_write_lock( (int) $id ) ) {
-				wp_die( 'An image is being saved elsewhere. Please try again.', '', array( 'response' => 409 ) );
+				cas_private_deny_metadata( 'An image is being saved elsewhere. Please try again.', 409 );
 			}
 			if ( cas_private_public_image_use( (int) $id ) ) {
-				wp_die( 'This image is already used by public content. Upload a separate copy for course materials.', '', array( 'response' => 403 ) );
+				cas_private_deny_metadata( 'This image is already used by public content. Upload a separate copy for course materials.', 403 );
 			}
 		}
 	}
 	if ( ! $deleting && ! cas_private_internal_write() && in_array( $key, CAS_PRIVATE_PUBLIC_IMAGE_KEYS, true ) && is_scalar( $value ) && cas_private_is( (int) $value ) ) {
-		wp_die( 'Use a public image for this cover. Upload a separate copy of the private reference photo.', '', array( 'response' => 403 ) );
+		cas_private_deny_metadata( 'Use a public image for this cover. Upload a separate copy of the private reference photo.', 403 );
 	}
 	if ( cas_private_internal_write() || current_user_can( 'manage_options' ) || ( defined( 'WP_CLI' ) && WP_CLI ) ) { return $check; }
 	if ( $deleting && cas_private_deleting_post( $post_id ) ) { return $check; }
 	if ( in_array( $key, array( CAS_PRIVATE_META_REFS, CAS_PRIVATE_META_COURSES, CAS_PRIVATE_META_FLAG, CAS_PRIVATE_META_ORIGIN ), true ) ) {
-		wp_die( 'Private file permissions can only be changed by the authorised file workflow.', '', array( 'response' => 403 ) );
+		cas_private_deny_metadata( 'Private file permissions can only be changed by the authorised file workflow.', 403 );
 	}
 	if ( '_tutor_attachments' === $key ) {
 		$course = cas_private_author_course( $post_id );
@@ -318,38 +318,38 @@ function cas_private_guard_metadata( $check, $post_id, $key, $value ) {
 			if ( $deleting || ( is_array( $visible ) && ! array_diff( $visible, $assigned ?: array() ) ) ) {
 				return false;
 			}
-			wp_die( 'Private file assignments on this course require its author or administrator.', '', array( 'response' => 403 ) );
+			cas_private_deny_metadata( 'Private file assignments on this course require its author or administrator.', 403 );
 		}
 		if ( 'add_post_metadata' === current_filter() && metadata_exists( 'post', $post_id, '_tutor_attachments' ) ) {
-			wp_die( 'Update the existing material list instead of adding a duplicate.', '', array( 'response' => 403 ) );
+			cas_private_deny_metadata( 'Update the existing material list instead of adding a duplicate.', 403 );
 		}
 		$ids = $deleting ? array() : cas_private_reference_ids( $value );
 		if ( ! in_array( get_post_type( $post_id ), array( 'courses', 'lesson' ), true ) || ! cas_private_author_owns( $course ) || false === $ids ) {
-			wp_die( 'You may only assign files to your own real course or lesson.', '', array( 'response' => 403 ) );
+			cas_private_deny_metadata( 'You may only assign files to your own real course or lesson.', 403 );
 		}
 		foreach ( $ids as $id ) {
 			if ( cas_private_is( $id ) ? ! cas_private_author_can_download( $id ) : ! current_user_can( 'edit_post', $id ) ) {
-				wp_die( 'That file is not authorised for your course. Upload your own file or contact Herman.', '', array( 'response' => 403 ) );
+				cas_private_deny_metadata( 'That file is not authorised for your course. Upload your own file or contact Herman.', 403 );
 			}
 		}
 		cas_private_approved_assignment( $post_id, $ids );
 	}
 	if ( in_array( $key, array( '_wp_attached_file', '_wp_attachment_metadata' ), true ) && cas_private_is( $post_id ) ) {
-		wp_die( 'Private file storage cannot be changed here.', '', array( 'response' => 403 ) );
+		cas_private_deny_metadata( 'Private file storage cannot be changed here.', 403 );
 	}
 	if ( '_wp_attached_file' === $key && ! $deleting ) {
 		$uploads = wp_upload_dir();
 		$root = realpath( $uploads['basedir'] );
 		$path = is_string( $value ) ? realpath( path_is_absolute( $value ) ? $value : $uploads['basedir'] . '/' . $value ) : false;
 		if ( ! $root || ! $path || 0 !== strpos( $path, $root . DIRECTORY_SEPARATOR ) || ! is_file( $path ) ) {
-			wp_die( 'Only an actual public upload may be attached.', '', array( 'response' => 403 ) );
+			cas_private_deny_metadata( 'Only an actual public upload may be attached.', 403 );
 		}
 	}
 	if ( '_wp_attachment_metadata' === $key && is_array( $value ) ) {
 		foreach ( (array) ( $value['sizes'] ?? array() ) as $size ) {
 			$file = is_array( $size ) ? ( $size['file'] ?? '' ) : '';
 			if ( ! is_string( $file ) || '' === $file || basename( $file ) !== $file || false !== strpos( $file, '\\' ) || false !== strpos( $file, chr( 0 ) ) ) {
-				wp_die( 'Image size filenames must stay inside their upload folder.', '', array( 'response' => 403 ) );
+				cas_private_deny_metadata( 'Image size filenames must stay inside their upload folder.', 403 );
 			}
 		}
 	}
@@ -358,6 +358,14 @@ function cas_private_guard_metadata( $check, $post_id, $key, $value ) {
 add_filter( 'add_post_metadata', 'cas_private_guard_metadata', 0, 4 );
 add_filter( 'update_post_metadata', 'cas_private_guard_metadata', 0, 4 );
 add_filter( 'delete_post_metadata', 'cas_private_guard_metadata', 0, 4 );
+
+/** Abort a denied metadata write, returning Tutor-compatible JSON on AJAX requests. */
+function cas_private_deny_metadata( $msg, $code = 403 ) {
+	if ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) {
+		wp_send_json( array( 'status_code' => $code, 'message' => $msg ), $code );
+	}
+	wp_die( $msg, '', array( 'response' => $code ) );
+}
 
 /** Core custom-field helpers also write/delete by meta ID, including key renames. */
 function cas_private_guard_metadata_by_mid( $check, $meta_id, $value = null, $key = false ) {
@@ -603,11 +611,93 @@ function cas_private_copy_file( $src, $dst ) {
  * realpath under the private root. Symbolic links are never followed: a link inside the folder
  * is removed as a link, and its target is left alone. Subfolders are left in place.
  */
+/** Remove a deleted attachment ID from all course/lesson _tutor_attachments and _cas_private_author_refs lists. */
+function cas_private_cleanup_deleted_attachment( $attachment_id ) {
+	$id = (int) $attachment_id;
+	if ( $id <= 0 ) {
+		return;
+	}
+	global $wpdb;
+	if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_results' ) ) {
+		return;
+	}
+
+	$rows = (array) $wpdb->get_results(
+		"SELECT r.post_id, r.meta_value FROM {$wpdb->postmeta} r INNER JOIN {$wpdb->posts} p ON p.ID=r.post_id AND p.post_type IN ('courses','lesson') WHERE r.meta_key='_tutor_attachments'"
+	);
+	foreach ( $rows as $row ) {
+		$ref_post_id = (int) $row->post_id;
+		$values      = cas_private_reference_decode( $row->meta_value );
+		if ( ! is_array( $values ) ) {
+			continue;
+		}
+		$remaining = array();
+		$changed   = false;
+		foreach ( $values as $item ) {
+			if ( is_scalar( $item ) && ctype_digit( (string) $item ) && (int) $item === $id ) {
+				$changed = true;
+				continue;
+			}
+			$remaining[] = $item;
+		}
+		if ( ! $changed ) {
+			continue;
+		}
+		cas_private_internal_write( static function () use ( $ref_post_id, $remaining ) {
+			if ( array() === $remaining ) {
+				delete_post_meta( $ref_post_id, '_tutor_attachments' );
+			} else {
+				update_post_meta( $ref_post_id, '_tutor_attachments', $remaining );
+			}
+		} );
+	}
+
+	$ref_rows = (array) $wpdb->get_results( $wpdb->prepare(
+		"SELECT r.post_id, r.meta_value FROM {$wpdb->postmeta} r INNER JOIN {$wpdb->posts} p ON p.ID=r.post_id AND p.post_type IN ('courses','lesson') WHERE r.meta_key=%s",
+		CAS_PRIVATE_META_REFS
+	) );
+	foreach ( $ref_rows as $row ) {
+		$ref_post_id = (int) $row->post_id;
+		$binding     = cas_private_reference_decode( $row->meta_value );
+		if ( ! is_array( $binding ) || ! isset( $binding['ids'] ) || ! is_array( $binding['ids'] ) ) {
+			continue;
+		}
+		$remaining_ids = array();
+		$changed       = false;
+		foreach ( $binding['ids'] as $item ) {
+			if ( is_scalar( $item ) && ctype_digit( (string) $item ) && (int) $item === $id ) {
+				$changed = true;
+				continue;
+			}
+			if ( is_scalar( $item ) && ctype_digit( (string) $item ) && (int) $item > 0 ) {
+				$remaining_ids[] = (int) $item;
+			}
+		}
+		if ( ! $changed ) {
+			continue;
+		}
+		$remaining_ids = array_values( array_unique( $remaining_ids ) );
+		sort( $remaining_ids, SORT_NUMERIC );
+		cas_private_internal_write( static function () use ( $ref_post_id, $binding, $remaining_ids ) {
+			if ( array() === $remaining_ids ) {
+				delete_post_meta( $ref_post_id, CAS_PRIVATE_META_REFS );
+			} else {
+				$binding['ids'] = $remaining_ids;
+				update_post_meta( $ref_post_id, CAS_PRIVATE_META_REFS, $binding );
+			}
+		} );
+	}
+}
+
 add_action( 'delete_attachment', 'cas_private_on_delete', 10, 2 );
 
 function cas_private_on_delete( $post_id, $post = null ) {
 	$id = (int) $post_id;
-	if ( $id <= 0 || ! cas_private_is( $id ) ) {
+	if ( $id <= 0 ) {
+		return;
+	}
+	cas_private_cleanup_deleted_attachment( $id );
+	if ( ! cas_private_is( $id ) ) {
 		return;
 	}
 	$root = realpath( cas_private_dir() );
@@ -672,17 +762,19 @@ function cas_private_tutor_attachment_data( $data ) {
 }
 add_filter( 'tutor/posts/attachments', 'cas_private_tutor_attachment_data' );
 
-/** Tutor embeds exercise-file metadata in its native editor responses. Use the
- * download decision for the current actor before sending any protected file detail.
+/** Tutor embeds exercise-file metadata in its native editor responses. Filter out
+ * nonexistent/deleted attachments for all actors, and apply the download decision
+ * for content users before sending any protected file detail.
  */
 function cas_private_editor_attachments( $data ) {
-	if ( ! cas_private_is_content_user() ) { return $data; }
+	$restrict_private = cas_private_is_content_user();
 	foreach ( array( 'attachments', 'course_attachments' ) as $key ) {
 		if ( ! isset( $data[ $key ] ) || ! is_array( $data[ $key ] ) ) { continue; }
-		$data[ $key ] = array_values( array_filter( $data[ $key ], static function ( $item ) {
+		$data[ $key ] = array_values( array_filter( $data[ $key ], static function ( $item ) use ( $restrict_private ) {
 			$item = (array) $item;
 			$id = (int) ( $item['id'] ?? 0 );
-			return $id > 0 && ( ! cas_private_is( $id ) || cas_private_can_download( $id ) );
+			if ( $id <= 0 || 'attachment' !== get_post_type( $id ) ) { return false; }
+			return ! $restrict_private || ! cas_private_is( $id ) || cas_private_can_download( $id );
 		} ) );
 	}
 	return $data;

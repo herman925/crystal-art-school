@@ -41,6 +41,6 @@ async function check(reply){replies.push(reply);find(tree,n=>n.type==='button'&&
  // Reopening an unfinished upload now requires a deliberate choice before attaching it.
  assert.match(status(),/finished processing this upload.*Use this upload/);assert.equal(calls.filter(x=>x[1]==='POST').length,0);assert.equal(stored.size,0);
  find(tree,n=>n.type==='button'&&n.children[0]==='Use this upload').props.onClick();await flush();
- assert.match(status(),/Ready.*save this lesson/);assert.equal(stored.size,0);assert.equal(calls.filter(x=>x[1]==='POST').length,1);assert.match(calls.at(-1)[0],/\/selection$/);
+ assert.equal(status(),'Ready — click Update (top right) to save this video to the lesson.');assert.equal(stored.size,0);assert.equal(calls.filter(x=>x[1]==='POST').length,1);assert.match(calls.at(-1)[0],/\/selection$/);
  console.log('Status response, failed retry, privacy, and deliberate recovery selection flow passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

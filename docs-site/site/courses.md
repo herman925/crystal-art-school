@@ -205,7 +205,7 @@ For the picture shown before playback, find **Course Highlights Video Cover** di
 3. Keep the tab open until the uploader confirms Bunny received the whole file. Wait for **Ready** (choose **Use this upload** if offered after returning), then preview the film and check its duration.
 4. Save the course with **Update**, or **Save as Draft** for a draft. Reopen Course to check the saved highlight. A draft stays a draft; uploading does not publish it.
 
-To replace it, upload the approved replacement, wait for Ready and save. The old highlight stays in use until that save. **Keep saved video** abandons the proposed replacement. **Remove from course**, followed by a course save, clears the highlight without deleting the remote film or changing paid lessons.
+To replace it, upload the approved replacement, wait for Ready and save. The old highlight stays in use until that save. **Cancel change** abandons a proposed replacement (or **Clear** removes a selection when no highlight is saved yet). **Remove from course**, followed by a course save, clears the highlight without deleting the remote film or changing paid lessons.
 
 The highlight duration is separate from total course runtime. Lesson films still use their own [lesson video control](/lessons#upload-a-lesson-video). Interrupted transfers use the same [Check status / Resume upload steps](/lessons#if-the-upload-stops), with the same original file and browser.
 

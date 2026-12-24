@@ -259,12 +259,12 @@ const ctxOk = () => jsonReply(200, { id: 'a'.repeat(32), revision: 0, current: {
     assert.equal(ui.tusStarts, 0);
   }
 
-  // 4b. start() after prior duplicate check succeeded, then session expired before clicking Upload as new
+  // 4b. start() after prior duplicate check found a match, then session expired before clicking Upload as new
   {
     let failUploads = false;
     const ui = await mount(async url => {
       if (url.endsWith('/contexts')) return ctxOk();
-      if (url.includes('library?')) return jsonReply(200, []);
+      if (url.includes('library?')) return jsonReply(200, [{ id: 'm'.repeat(32), title: 'Lesson A', duration: 10 }]);
       if (url.endsWith('/uploads')) return failUploads ? nonce403() : jsonReply(200, { id: 'b'.repeat(32), state: 'uploading' });
       throw Error('unexpected ' + url);
     });
@@ -276,6 +276,22 @@ const ctxOk = () => jsonReply(200, { id: 'a'.repeat(32), revision: 0, current: {
     await ui.flush();
     assert.equal(ui.alertText(), SESSION_PROMPT);
     assert.equal(ui.button('Upload as new'), undefined);
+    assert.equal(ui.tusStarts, 0);
+  }
+
+  // 4c. 0-match auto-start hitting HTTP 403 rest_cookie_invalid_nonce on /uploads
+  {
+    const ui = await mount(async url => {
+      if (url.endsWith('/contexts')) return ctxOk();
+      if (url.includes('library?')) return jsonReply(200, []);
+      if (url.endsWith('/uploads')) return nonce403();
+      throw Error('unexpected ' + url);
+    });
+    ui.chooseFile(false);
+    await ui.flush();
+    assert.equal(ui.alertText(), SESSION_PROMPT);
+    assert.equal(ui.button('Upload as new'), undefined);
+    assert.equal(ui.button('Cancel check'), undefined);
     assert.equal(ui.tusStarts, 0);
   }
 
