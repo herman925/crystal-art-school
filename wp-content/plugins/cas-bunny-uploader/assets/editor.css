@@ -4,8 +4,12 @@ div:has(>input[name="_cas_bunny_edit"]),div:has(>input[name="_cas_bunny_course_e
 .cas-bunny-uploader h3{margin:0 0 8px;font-size:16px}
 .cas-bunny-uploader p{font-size:13px;line-height:1.55;margin:8px 0}
 .cas-bunny-uploader iframe{width:100%;aspect-ratio:16/9;border:0}
-.cas-bunny-actions{display:flex;flex-wrap:wrap;gap:8px}
+.cas-bunny-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .cas-bunny-uploader button{border:1px solid #3858e9;border-radius:4px;padding:6px 10px;background:#fff;color:#2644d7;font:inherit;font-size:13px;cursor:pointer}
+.cas-bunny-uploader button.cas-bunny-btn-primary{background:#3858e9;border-color:#3858e9;color:#fff;font-weight:600;padding:7px 14px}
+.cas-bunny-uploader button.cas-bunny-btn-primary:hover:not(:disabled){background:#2644d7;border-color:#2644d7}
+.cas-bunny-uploader button.cas-bunny-btn-link{border-color:transparent;background:transparent;color:#50575e;padding:6px 4px;text-decoration:underline;text-underline-offset:2px}
+.cas-bunny-uploader button.cas-bunny-btn-link:hover:not(:disabled){color:#1d2327}
 .cas-bunny-uploader button:focus-visible{outline:3px solid #1d2327;outline-offset:2px}
 .cas-bunny-uploader button:disabled{opacity:.55;cursor:default}
 .cas-bunny-error{color:#b32d2e;font-weight:600}
