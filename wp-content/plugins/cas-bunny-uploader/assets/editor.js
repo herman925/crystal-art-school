@@ -79,7 +79,7 @@
   var logState=useState([]),logEntries=logState[0],setLogEntries=logState[1];
   var logOpenState=useState(false),logOpen=logOpenState[0],setLogOpen=logOpenState[1];
   var copyState=useState(''),copyStatus=copyState[0],setCopyStatus=copyState[1];
-  var state=useState({message:'Choose a film for this '+destination+'.',busy:false,current:null,candidate:null,recoverable:null,received:false,library:null,error:'',progress:null,contextLoaded:false}),s=state[0],set=state[1];
+  var state=useState({message:'Choose a film for this '+destination+'.',busy:false,current:null,candidate:null,staged:'',recoverable:null,received:false,library:null,error:'',progress:null,contextLoaded:false}),s=state[0],set=state[1];
   function update(v){if(alive.current)set(function(old){return Object.assign({},old,v);});}
   function trackSecret(val){if(typeof val==='string'&&val.length>=6&&secretsRef.current.indexOf(val)<0)secretsRef.current.push(val);}
   function addLog(text,level){
@@ -148,9 +148,10 @@
   function hasStoredPending(){try{var raw=localStorage.getItem(key());if(!raw)return false;var v=JSON.parse(raw);return !!(v&&v.id);}catch(e){return false;}}
   function jobResumable(j){return !!(j&&(j.state==='uploading'||(j.state==='processing'&&!j.received)));}
   function readyMessage(){return courseMode?'Ready — click Update (top right) to save this highlights video.':'Ready — click Update (top right) to save this video to the lesson.';}
+  function unsavedBannerText(){if(s.staged==='remove')return courseMode?'Not saved yet — click Update (top right) to remove this highlights video.':'Not saved yet — click Update (top right) to remove this video.';return courseMode?'Not saved yet — click Update (top right) to save this highlights video.':'Not saved yet — click Update (top right) to save this video.';}
   async function context(){if(ctx.current)return ctx.current;var g=generation.current,data=await api('contexts',{course:cfg.course,lesson:0,target:target});if(!stillHere(g))return null;ctx.current={id:data.id,revision:data.revision,lesson:0};currentRef.current=data.current||null;update({current:data.current});return ctx.current;}
   function stillHere(g){var n=input(field),id=n&&n.value&&n.value.split(':')[0];return alive.current&&g===generation.current&&(!id||!ctx.current||id===ctx.current.id);}
-  async function select(which,job){if(courseMode&&which==='use'&&!publicRef.current)throw new Error('Confirm the film is approved for the public course preview.');var g=generation.current,c=await context();if(!stillHere(g))return;var d=await api('contexts/'+c.id+'/selection',{selection:which,video:job?job.id:'',public_preview:courseMode&&publicRef.current});if(!stillHere(g))return;if(courseMode&&which!=='use'){publicRef.current=false;setPublicApproved(false);}c.revision=d.revision;last.current=c.id+':'+d.revision;bridge(last.current,field);var hasSaved=!!(currentRef.current&&currentRef.current.has_video);update({candidate:which==='use'?job:null,library:null,error:'',message:which==='use'?readyMessage():which==='remove'?'The film will be removed from this '+destination+' when you save.':hasSaved?'Change cancelled. The saved film is unchanged.':'Selection cleared. Choose a film for this '+destination+'.'});}
+  async function select(which,job){if(courseMode&&which==='use'&&!publicRef.current)throw new Error('Confirm the film is approved for the public course preview.');var g=generation.current,c=await context();if(!stillHere(g))return;var d=await api('contexts/'+c.id+'/selection',{selection:which,video:job?job.id:'',public_preview:courseMode&&publicRef.current});if(!stillHere(g))return;if(courseMode&&which!=='use'){publicRef.current=false;setPublicApproved(false);}c.revision=d.revision;last.current=c.id+':'+d.revision;bridge(last.current,field);var hasSaved=!!(currentRef.current&&currentRef.current.has_video);update({candidate:which==='use'?job:null,staged:which==='use'?'use':which==='remove'?'remove':'',library:null,error:'',message:which==='use'?readyMessage():which==='remove'?'The film will be removed from this '+destination+' when you save.':hasSaved?'Change cancelled. The saved film is unchanged.':'Selection cleared. Choose a film for this '+destination+'.'});}
   var UNCONFIRMED='The transfer handoff could not be confirmed. Keep this page open and check status before leaving.';
   function leaving(){return ' Your transfer is recorded as received and you can leave this page. Reopen this lesson and choose “Use this upload” once Bunny has finished processing.';}
   function confirmed(){if(!active.current||!active.current.id)return Promise.resolve(false);return api('uploads/'+active.current.id+'/received',{}).then(function(j){active.current=j;receiptFailed.current=!j.received;if(j.received)addLog('Server confirmed Bunny received file.');else addLog('Receipt confirmation returned unconfirmed.','warn');update({received:!!j.received,error:j.received?'':UNCONFIRMED});return !!j.received;}).catch(function(e){receiptFailed.current=true;addLog('Receipt confirmation failed: '+formatApiError(e,secretsRef.current),'error');update({received:false,error:isSessionError(e)?SESSION_EXPIRED:UNCONFIRMED});return false;});}
@@ -250,7 +251,7 @@
     }
     var c=await context();if(!stillHere(g))return;
     autoUse.current=true;receiptFailed.current=false;lastPollKeyRef.current='';
-    update({busy:true,checking:false,error:'',candidate:null,recoverable:null,library:null,check:null,progress:setProgress('preparing','Preparing upload…',0,formatBytes(file.size),true),message:'Preparing upload…'});
+    update({busy:true,checking:false,error:'',candidate:null,staged:'',recoverable:null,library:null,check:null,progress:setProgress('preparing','Preparing upload…',0,formatBytes(file.size),true),message:'Preparing upload…'});
     var saved=resume&&active.current?pending(active.current.id):null;var old=resume?(saved?saved.value:JSON.parse(localStorage.getItem(key())||'null')):null;if(resume&&!old)throw new Error('No matching transfer was found in this browser. Check status or ask the administrator before starting again.');
     if(old&&(old.name!==file.name||old.size!==file.size||old.modified!==file.lastModified))throw new Error('Choose the same original file to resume.');
     var job=old?await api('uploads/'+old.id):await api('uploads',{context:c.id,title:title(),request:random()});if(!stillHere(g))return;active.current=job;
@@ -369,6 +370,7 @@
     var previous=await upload.current.findPreviousUploads();if(!stillHere(g))return;
     if(previous.length){addLog('Found previous TUS upload fingerprint; resuming transfer.');upload.current.resumeFromPreviousUpload(previous[0]);}
     addLog('TUS upload started ('+formatBytes(file.size)+').');
+    update({progress:setProgress('uploading','Uploading to Bunny…',0,'0 B / '+formatBytes(file.size)+' (0%)',false),message:'Uploading — 0%. Keep this tab open.'});
     upload.current.start();
    }catch(e){
     addLog('Upload start failed: '+formatApiError(e,secretsRef.current),'error');
@@ -376,15 +378,15 @@
     else update({busy:false,checking:false,progress:setProgress('error','Error',0,'Failed',false),error:errorMessage(e)});
    }
   }
-  async function cancel(){try{++generation.current;if(upload.current)await upload.current.abort(false);clearTimeout(timer.current);if(active.current)await api('uploads/'+active.current.id+'/cancel',{});var stored=active.current&&pending(active.current.id);if(stored)localStorage.removeItem(stored.key);active.current=null;lastProgressRef.current=null;addLog('Upload cancelled.');update({busy:false,candidate:null,error:'',progress:null,message:'Upload cancelled. The saved video is unchanged.'});}catch(e){addLog('Cancel failed: '+formatApiError(e,secretsRef.current),'error');update({busy:false,error:errorMessage(e)});}}
+  async function cancel(){try{++generation.current;if(upload.current)await upload.current.abort(false);clearTimeout(timer.current);if(active.current)await api('uploads/'+active.current.id+'/cancel',{});var stored=active.current&&pending(active.current.id);if(stored)localStorage.removeItem(stored.key);active.current=null;lastProgressRef.current=null;addLog('Upload cancelled.');update({busy:false,candidate:null,staged:'',error:'',progress:null,message:'Upload cancelled. The saved video is unchanged.'});}catch(e){addLog('Cancel failed: '+formatApiError(e,secretsRef.current),'error');update({busy:false,error:errorMessage(e)});}}
   async function library(){try{var g=generation.current;await context();if(!stillHere(g))return;var rows=await api('library?course='+cfg.course+'&target='+target);if(!stillHere(g))return;update({library:rows,error:''});}catch(e){addLog('Library load failed: '+formatApiError(e,secretsRef.current),'error');if(isSessionError(e))update({library:null,error:SESSION_EXPIRED});else update({error:errorMessage(e)});}}
   useEffect(function(){
    alive.current=true;var loading='';
    var watch=setInterval(function(){var n=input(field);if(!n||!n.value)return;var a=n.value.split(':');if(!/^[a-f0-9]{32}$/.test(a[0]))return;
     if(!ctx.current||ctx.current.id!==a[0]){
-     if(loading===a[0])return;++generation.current;decision.current=null;active.current=null;currentRef.current=null;lastProgressRef.current=null;update({busy:false,checking:false,check:null,progress:null,contextLoaded:false});loading=a[0];var id=a[0],revision=Number(a[1]||0);if(courseMode&&ctx.current){publicRef.current=false;setPublicApproved(false);}ctx.current={id:id,revision:Number(a[1]||0),lesson:0};last.current=n.value;
-     api('contexts/'+id).then(function(d){if(!alive.current||!ctx.current||ctx.current.id!==id)return;ctx.current.lesson=d.lesson||0;currentRef.current=d.current||null;active.current=d.pending||null;autoUse.current=false;var chosen=revision>0&&revision===d.revision?d.candidate:null;if(courseMode&&chosen){publicRef.current=true;setPublicApproved(true);}update({current:d.current,candidate:chosen||null,recoverable:!d.pending&&!chosen&&d.recoverable?d.recoverable:null,contextLoaded:true,message:chosen?readyMessage():d.pending?'An unfinished upload was found. Check status, or resume with the same file.':d.recoverable?'A finished upload was found for this '+destination+'. It is not attached yet — use it, or choose another film.':'Choose a film for this '+destination+'.'});}).catch(function(e){addLog('Context load failed: '+formatApiError(e,secretsRef.current),'error');update({error:errorMessage(e)});});
-    }else if(last.current&&n.value===ctx.current.id+':0'&&last.current!==n.value){last.current=n.value;++generation.current;decision.current=null;clearTimeout(timer.current);if(upload.current)upload.current.abort(false);lastProgressRef.current=null;update({busy:false,checking:false,check:null,candidate:null,progress:null,message:'The saved film is unchanged. Choose a video again if needed.'});}
+     if(loading===a[0])return;++generation.current;decision.current=null;active.current=null;currentRef.current=null;lastProgressRef.current=null;update({busy:false,checking:false,check:null,candidate:null,staged:'',progress:null,contextLoaded:false});loading=a[0];var id=a[0],revision=Number(a[1]||0);if(courseMode&&ctx.current){publicRef.current=false;setPublicApproved(false);}ctx.current={id:id,revision:Number(a[1]||0),lesson:0};last.current=n.value;
+     api('contexts/'+id).then(function(d){if(!alive.current||!ctx.current||ctx.current.id!==id)return;ctx.current.lesson=d.lesson||0;currentRef.current=d.current||null;active.current=d.pending||null;autoUse.current=false;var chosen=revision>0&&revision===d.revision?d.candidate:null;var staged=chosen?'use':(revision>0&&revision===d.revision&&d.selection==='remove'?'remove':'');if(courseMode&&chosen){publicRef.current=true;setPublicApproved(true);}update({current:d.current,candidate:chosen||null,staged:staged,recoverable:!d.pending&&!chosen&&d.recoverable?d.recoverable:null,contextLoaded:true,message:chosen?readyMessage():staged==='remove'?'The film will be removed from this '+destination+' when you save.':d.pending?'An unfinished upload was found. Check status, or resume with the same file.':d.recoverable?'A finished upload was found for this '+destination+'. It is not attached yet — use it, or choose another film.':'Choose a film for this '+destination+'.'});}).catch(function(e){addLog('Context load failed: '+formatApiError(e,secretsRef.current),'error');update({error:errorMessage(e)});});
+    }else if(last.current&&n.value===ctx.current.id+':0'&&last.current!==n.value){last.current=n.value;++generation.current;decision.current=null;clearTimeout(timer.current);if(upload.current)upload.current.abort(false);lastProgressRef.current=null;update({busy:false,checking:false,check:null,candidate:null,staged:'',progress:null,message:'The saved film is unchanged. Choose a video again if needed.'});}
    },150);
    return function(){alive.current=false;++generation.current;clearInterval(watch);clearTimeout(timer.current);clearTimeout(copyTimer.current);if(upload.current)upload.current.abort(false);};
   },[]);
@@ -393,6 +395,21 @@
   },[logEntries,logOpen]);
   var candidate=s.candidate,preview=candidate&&candidate.preview||s.current&&s.current.preview;
   var hasSavedVideo=!!(s.current&&s.current.has_video);
+  var isUploading=!!(s.progress&&s.progress.phase==='uploading');
+  var hasUnsavedVideo=!!(candidate||s.staged==='use'||s.staged==='remove');
+  var shouldWarnUnload=isUploading||hasUnsavedVideo;
+  useEffect(function(){
+   if(!shouldWarnUnload||typeof window==='undefined'||typeof window.addEventListener!=='function')return;
+   function onBeforeUnload(e){
+    e.preventDefault();
+    e.returnValue='';
+    return '';
+   }
+   window.addEventListener('beforeunload',onBeforeUnload);
+   return function(){
+    if(typeof window.removeEventListener==='function')window.removeEventListener('beforeunload',onBeforeUnload);
+   };
+  },[shouldWarnUnload]);
   var canResume=!s.busy&&!s.checking&&!candidate&&!s.recoverable&&s.error!==SESSION_EXPIRED&&(jobResumable(active.current)||(s.progress&&s.progress.phase==='interrupted')||(!s.contextLoaded&&hasStoredPending()));
   var undoLabel=hasSavedVideo?'Cancel change':'Clear';
   return el('section',{className:'cas-bunny-uploader','aria-label':courseMode?'Course Highlights Video':'Lesson video'},
@@ -410,10 +427,11 @@
     )
    ):null,
    el('p',{role:'status','aria-live':'polite'},s.message),s.error?el('p',{role:'alert',className:'cas-bunny-error'},s.error):null,
+   hasUnsavedVideo?el('div',{className:'cas-bunny-unsaved-banner',role:'status','aria-live':'polite'},unsavedBannerText()):null,
    el('div',{className:'cas-bunny-actions',inert:s.check?'':undefined},el('button',{type:'button',className:'cas-bunny-btn-primary',disabled:s.busy||(courseMode&&!publicApproved),onClick:function(){fileInput.current.dataset.resume='';fileInput.current.click();}},'Upload video'),el('button',{type:'button',className:'cas-bunny-btn-link',disabled:s.busy||(courseMode&&!publicApproved),onClick:library},'Choose existing'),canResume?el('button',{type:'button',disabled:s.busy||(courseMode&&!publicApproved),onClick:function(){fileInput.current.dataset.resume='yes';fileInput.current.click();}},'Resume upload'):null,
     active.current?el('button',{type:'button',disabled:s.busy,onClick:function(){poll(active.current.id,true);}},'Check status'):null,(!s.checking&&(s.busy||active.current&&['creating','uploading','processing','failed','unknown'].indexOf(active.current.state)>=0))?el('button',{type:'button',onClick:cancel},'Cancel upload'):null,
     hasSavedVideo?el('button',{type:'button',disabled:s.busy,onClick:function(){chooseVideo('remove').catch(function(e){addLog('Remove failed: '+formatApiError(e,secretsRef.current),'error');update({error:errorMessage(e)});});}},'Remove from '+destination):null,
-    candidate?el('button',{type:'button',onClick:function(){chooseVideo('keep').catch(function(e){addLog(undoLabel+' failed: '+formatApiError(e,secretsRef.current),'error');update({error:errorMessage(e)});});}},undoLabel):null),
+    (candidate||s.staged==='remove')?el('button',{type:'button',onClick:function(){chooseVideo('keep').catch(function(e){addLog(undoLabel+' failed: '+formatApiError(e,secretsRef.current),'error');update({error:errorMessage(e)});});}},undoLabel):null),
    s.checking?el('button',{type:'button',onClick:function(){resumeAfterCheck();addLog('Duplicate check cancelled.');update({busy:false,checking:false,progress:null,error:'',message:'Check cancelled. The current selection is unchanged.'});}},'Cancel check'):null,
    s.check?el('div',{className:'cas-bunny-library',role:'group','aria-label':'Review possible duplicate'},
     el('p',null,s.check.unavailable?'The title check was unavailable; this does not mean there is no duplicate.':s.check.matches.length>1?'Several available films have this lesson title. They cannot be reliably distinguished here; a matching title does not prove the files are the same.':s.check.matches.length?'Possible match: the lesson title matches an available film title. This does not prove the files are the same.':'No film with this lesson title was found in the available index; a duplicate may still exist.'),
