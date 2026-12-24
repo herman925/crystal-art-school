@@ -188,7 +188,7 @@
 			if (key ? !hasAttachments(field) : !field.querySelector(media)) continue;
 			if (custom) { key = custom.name; text = custom.helpText; }
 			else if (highlights) { key = 'highlights'; text = highlights; }
-			else if (inLesson && name === 'Featured Image') key = 'lesson';
+			else if (inLesson && (name === 'Featured Image' || name === 'Course Card Cover')) key = 'lesson';
 			else if (!modal && (name === 'Course Card Cover' || name === 'Featured Image')) key = 'course-card';
 			else if (!modal && name === 'Coming Soon Thumbnail') key = 'coming-soon';
 			text ||= config[key];

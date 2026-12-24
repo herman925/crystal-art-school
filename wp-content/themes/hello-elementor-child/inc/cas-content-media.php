@@ -118,3 +118,94 @@ function cas_content_hero_media_query( $query ) {
 	return $query;
 }
 add_filter( 'ajax_query_attachments_args', 'cas_content_hero_media_query', 20 );
+
+const CAS_CONTENT_VIDEO_UPLOAD_ERROR = 'Please upload videos via Lesson video or Course Highlights (Bunny Stream) rather than Media Library or Exercise Files.';
+
+/** Known video file extensions blocked for non-administrators even if MIME detection is spoofed or unavailable. */
+function cas_content_video_extensions() {
+	return array(
+		'mp4', 'm4v', 'mov', 'wmv', 'avi', 'mpg', 'mpeg', 'ogv', '3gp', '3g2',
+		'webm', 'mkv', 'flv', 'f4v', 'ts', 'mts', 'm2ts', 'asf', 'asx', 'divx', 'vob', 'qt',
+	);
+}
+
+/** True when an upload array describes a video file by MIME header, filename extension, or file magic bytes. */
+function cas_content_is_video_upload( $file ) {
+	if ( ! is_array( $file ) ) {
+		return false;
+	}
+	$type = strtolower( trim( (string) ( $file['type'] ?? '' ) ) );
+	if ( str_starts_with( $type, 'video/' ) ) {
+		return true;
+	}
+	$name = (string) ( $file['name'] ?? '' );
+	if ( '' !== $name ) {
+		$ext = strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
+		if ( '' !== $ext && in_array( $ext, cas_content_video_extensions(), true ) ) {
+			return true;
+		}
+		if ( function_exists( 'wp_check_filetype' ) ) {
+			$all_mimes = function_exists( 'wp_get_mime_types' ) ? wp_get_mime_types() : null;
+			$checked = wp_check_filetype( $name, $all_mimes );
+			if ( is_string( $checked['type'] ?? null ) && str_starts_with( strtolower( $checked['type'] ), 'video/' ) ) {
+				return true;
+			}
+		}
+	}
+	$tmp = (string) ( $file['tmp_name'] ?? '' );
+	if ( '' !== $tmp && is_readable( $tmp ) ) {
+		$real_mime = '';
+		if ( function_exists( 'finfo_open' ) ) {
+			$finfo = @finfo_open( FILEINFO_MIME_TYPE );
+			if ( $finfo ) {
+				$detected = @finfo_file( $finfo, $tmp );
+				if ( is_string( $detected ) ) {
+					$real_mime = strtolower( trim( $detected ) );
+				}
+				@finfo_close( $finfo );
+			}
+		} elseif ( function_exists( 'mime_content_type' ) ) {
+			$detected = @mime_content_type( $tmp );
+			if ( is_string( $detected ) ) {
+				$real_mime = strtolower( trim( $detected ) );
+			}
+		}
+		if ( str_starts_with( $real_mime, 'video/' ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/** Block video/* uploads to WordPress Media Library and Exercise Files for non-administrators. */
+function cas_content_block_video_upload( $file ) {
+	if ( current_user_can( 'manage_options' ) || ! is_array( $file ) ) {
+		return $file;
+	}
+	if ( ! empty( $file['error'] ) ) {
+		return $file;
+	}
+	if ( cas_content_is_video_upload( $file ) ) {
+		$file['error'] = CAS_CONTENT_VIDEO_UPLOAD_ERROR;
+	}
+	return $file;
+}
+add_filter( 'wp_handle_upload_prefilter', 'cas_content_block_video_upload', 10 );
+add_filter( 'wp_handle_sideload_prefilter', 'cas_content_block_video_upload', 10 );
+
+/** Exclude video/* MIME types from WordPress upload_mimes for non-administrators. */
+function cas_content_filter_upload_mimes( $mimes, $user = null ) {
+	$is_admin = $user instanceof WP_User
+		? user_can( $user, 'manage_options' )
+		: ( is_numeric( $user ) && (int) $user > 0 ? user_can( (int) $user, 'manage_options' ) : current_user_can( 'manage_options' ) );
+	if ( $is_admin || ! is_array( $mimes ) ) {
+		return $mimes;
+	}
+	foreach ( $mimes as $ext => $mime ) {
+		if ( is_string( $mime ) && str_starts_with( strtolower( $mime ), 'video/' ) ) {
+			unset( $mimes[ $ext ] );
+		}
+	}
+	return $mimes;
+}
+add_filter( 'upload_mimes', 'cas_content_filter_upload_mimes', 10, 2 );

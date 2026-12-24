@@ -170,9 +170,26 @@ function cas_builder_sort_id( $value ) {
 	return filter_var( $value, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
 }
 
+/** Verified Tutor Free Course.php => Utils.php SHA-256 pairs, keyed by exact Tutor version. */
+function cas_builder_supported_tutor_pairs() {
+	return array(
+		// Exact stock and site-patched pairs from tutor-4.1.3-native-order-ids.json.
+		'4.1.3' => array(
+			'ff2420312a655fda5c853d4e8fa5e270ec8fed835f369117b2adba7544855467' => 'b5fbf74b3747b742f5f75abb3ce9043ca566670aead26fa5908087f4cacf4cf9',
+			'8fea417a3670ee47be0b153f0e04b5703f500e55ab6504df573e1a1387283517' => 'c6e88307ccc5670928dd8c993925a577caf8ed612b3f85f7022bbf50ae2af484',
+		),
+		// Verified live Tutor 4.2.4 stock Course.php + Utils.php pair (read-only audit of crystalau.com).
+		'4.2.4' => array(
+			'71ec9f2dbb3525402d5a6adcb2426e2590c7983ffe034050d970b362bd70d4ad' => '4a7a44d7a96c3c52f55c37f534316e9b54c131459e839ce904a5c1bf53601b50',
+		),
+	);
+}
+
 /** Pin the implementation we inspected, not just private names that a future Tutor may reuse. */
 function cas_builder_sort_compatible( $course, $needs_widening ) {
-	if ( $needs_widening && ( ! defined( 'TUTOR_VERSION' ) || '4.1.3' !== TUTOR_VERSION || ! is_admin() || 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) { return false; }
+	$supported = cas_builder_supported_tutor_pairs();
+	$version = defined( 'TUTOR_VERSION' ) && is_string( TUTOR_VERSION ) ? TUTOR_VERSION : '';
+	if ( $needs_widening && ( ! isset( $supported[ $version ] ) || ! is_admin() || 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) { return false; }
 	if ( ! function_exists( 'tutor' ) || ! function_exists( 'tutor_utils' ) ) { return false; }
 	$plugin = tutor();
 	if ( ! is_object( $plugin ) ) { return false; }
@@ -180,13 +197,18 @@ function cas_builder_sort_compatible( $course, $needs_widening ) {
 	if ( ! is_string( $path ) || '' === $path ) { return false; }
 	$root = trailingslashit( $path );
 	$header = get_file_data( $root . 'tutor.php', array( 'Version' => 'Version' ) );
-	if ( $needs_widening && '4.1.3' !== ( $header['Version'] ?? '' ) ) { return false; }
+	$header_version = is_string( $header['Version'] ?? null ) ? $header['Version'] : '';
+	if ( $needs_widening && $version !== $header_version ) { return false; }
 	try {
-		// Exact stock and site-patched pairs from tutor-4.1.3-native-order-ids.json.
-		$pairs = array(
-			'ff2420312a655fda5c853d4e8fa5e270ec8fed835f369117b2adba7544855467' => 'b5fbf74b3747b742f5f75abb3ce9043ca566670aead26fa5908087f4cacf4cf9',
-			'8fea417a3670ee47be0b153f0e04b5703f500e55ab6504df573e1a1387283517' => 'c6e88307ccc5670928dd8c993925a577caf8ed612b3f85f7022bbf50ae2af484',
-		);
+		if ( isset( $supported[ $version ] ) ) {
+			if ( $header_version !== $version ) { return false; }
+			$pairs = $supported[ $version ];
+		} elseif ( ! $needs_widening && '' === $version ) {
+			$pairs = array();
+			foreach ( $supported as $version_pairs ) { $pairs += $version_pairs; }
+		} else {
+			return false;
+		}
 		$hashes = array();
 		foreach ( array( \TUTOR\Course::class => 'classes/Course.php', \TUTOR\Utils::class => 'classes/Utils.php' ) as $class => $relative ) {
 			$file = realpath( $root . $relative );
@@ -466,7 +488,7 @@ add_action( 'admin_init', function () {
 	cas_builder_enable_editor( $course );
 }, -10 );
 
-/** Tutor 4.1.3 checks instructor links inside these handlers, with no permission filter.
+/** Qualified Tutor versions check instructor links inside these handlers, with no permission filter.
  * Scope the adapter to the nonce-checked native request and its verified course graph.
  * Leave all other Tutor methods (including enrollment and private access) on their native paths.
  */
@@ -474,7 +496,8 @@ function cas_builder_enable_editor( $course_id ) {
 	if ( (int) get_post_field( 'post_author', $course_id ) === get_current_user_id() || ! ( function_exists( 'cas_content_shared_editor' ) && cas_content_shared_editor( get_current_user_id() ) ) ) {
 		return;
 	}
-	if ( ! defined( 'TUTOR_VERSION' ) || '4.1.3' !== TUTOR_VERSION || get_class( tutor_utils() ) !== 'TUTOR\Utils' ) {
+	$supported = cas_builder_supported_tutor_pairs();
+	if ( ! defined( 'TUTOR_VERSION' ) || ! is_string( TUTOR_VERSION ) || ! isset( $supported[ TUTOR_VERSION ] ) || get_class( tutor_utils() ) !== 'TUTOR\Utils' ) {
 		wp_send_json_error( array( 'message' => 'This Tutor version needs an editorial compatibility check.' ), 409 );
 	}
 	// Tutors' normal details payload includes instructor emails and login names.

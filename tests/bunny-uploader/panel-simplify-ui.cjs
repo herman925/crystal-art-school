@@ -160,13 +160,13 @@ const SIG = '9'.repeat(64);
 const NOW_SEC = Math.floor(Date.now() / 1000);
 
 (async () => {
-  // 1. Source/CSS invariants: no "Keep saved video", primary & quiet link styles, asset version 1.2.1
+  // 1. Source/CSS invariants: no "Keep saved video", primary & quiet link styles, asset version 1.2.2
   assert.doesNotMatch(source, /Keep saved video/i, '"Keep saved video" wording must be removed from editor.js');
   assert.match(css, /\.cas-bunny-uploader button\.cas-bunny-btn-primary\b/);
   assert.match(css, /\.cas-bunny-uploader button\.cas-bunny-btn-link\b/);
   assert.match(css, /background:transparent/);
-  assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.2\.1',true\);/);
-  assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.2\.1'\);/);
+  assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.2\.2',true\);/);
+  assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.2\.2'\);/);
   assert.match(pluginHeader, /Version:\s*1\.1\.2/);
 
   // 2. Idle lesson: Upload video is primary, Choose existing is quiet secondary link, Resume upload is hidden

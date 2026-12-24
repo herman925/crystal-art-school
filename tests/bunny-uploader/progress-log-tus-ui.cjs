@@ -614,8 +614,8 @@ const VIDEO_GUID = '12345678-1234-4123-8123-abcdef987654';
 
   // 7. Asset cache-busting versions & CSS classes
   {
-    assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.2\.1',true\);/);
-    assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.2\.1'\);/);
+    assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.2\.2',true\);/);
+    assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.2\.2'\);/);
     assert.match(pluginHeader, /Version:\s*1\.1\.2/);
     assert.match(css, /\.cas-bunny-progress\b/);
     assert.match(css, /\.cas-bunny-log-entries\b/);
