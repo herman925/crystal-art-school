@@ -6,7 +6,13 @@ from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1] / "wp-content/themes/hello-elementor-child/inc/cas-lesson.php"
 PHP = r'''
-function cas_raw_content_without_image_captions($s) { return $s; } // Covered separately with the native parser.
+function cas_raw_content_without_image_captions($s) {
+    // Mirror cas-public-image-captions.php unwrapping valid [caption] to its inner <img> before strip_shortcodes().
+    return (string) preg_replace('#\[(?:wp_)?caption\b[^\]]*width="\d+"[^\]]*\](<img\b[^>]*>).*?\[/(?:wp_)?caption\]#is', '$1', (string) $s);
+}
+function strip_shortcodes($s) {
+    return (string) preg_replace('#\[(video|audio|playlist|embed|gallery|caption|wp_caption)\b[^\]]*\](?:.*?\[/\1\])?#is', '', (string) $s);
+}
 function esc_html($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); }
 function esc_attr($s) { return esc_html($s); }
 function wp_kses_post($s) { return $s; } // Deliberately not native KSES proof.
@@ -23,7 +29,14 @@ $start = strpos($source, '<div class="unit-panel">');
 $end = strpos($source, '<?php if ( $enrolled && $current ) : ?>', $start);
 $fragment = substr($source, $start, $end - $start);
 $results = array();
-foreach (array('with-cover' => array('LESSON_BODY_MARKER', 81), 'no-cover' => array('LESSON_BODY_MARKER', 0), 'empty' => array('', 81)) as $name => [$body, $cover]) {
+foreach (array(
+    'with-cover' => array('LESSON_BODY_MARKER', 81),
+    'no-cover' => array('LESSON_BODY_MARKER', 0),
+    'empty' => array('', 81),
+    'video-only' => array('<p>[video width="1920" height="1080" mp4="https://crystalau.com/wp-content/uploads/2026/12/Tree221126-English_UK_with_captions.mp4"][/video]</p>', 81),
+    'video-and-prose' => array('<p>[video width="1920" height="1080" mp4="https://example.test/tree.mp4"][/video]</p><p>Paint the canopy [optional].</p><ul><li>Use a mop brush</li></ul>', 81),
+    'caption-and-video' => array('[caption width="600"]<img src="tree.jpg" alt="Tree">Unintended caption[/caption]<p>Sketch lightly first.</p>[video mp4="https://example.test/tree.mp4"][/video]', 0),
+) as $name => [$body, $cover]) {
     $GLOBALS['fixture_body'] = $body;
     $lesson_id = 53; $course_id = 21; $title = 'Course title';
     $current = array('title' => 'Lesson title', 'thumb' => $cover, 'sub' => $body);
@@ -63,6 +76,28 @@ class LessonDescriptionRender(unittest.TestCase):
     def test_course_heading_survives_empty_lesson_text(self):
         for html in self.rendered.values():
             self.assertEqual(html.count("<h1>Course title</h1>"), 1)
+
+    def test_video_only_shortcode_is_stripped_without_empty_description_card(self):
+        html = self.rendered["video-only"]
+        self.assertNotIn('id="course-desc"', html)
+        self.assertNotIn("[video", html)
+        self.assertNotIn(".mp4", html)
+
+    def test_video_shortcode_stripped_while_prose_lists_and_brackets_preserved(self):
+        html = self.rendered["video-and-prose"]
+        self.assertIn("Paint the canopy [optional].", html)
+        self.assertIn("<ul><li>Use a mop brush</li></ul>", html)
+        self.assertNotIn("[video", html)
+        self.assertNotIn(".mp4", html)
+        self.assertNotIn("<p></p>", html)
+
+    def test_caption_image_preserved_when_video_shortcode_is_stripped(self):
+        html = self.rendered["caption-and-video"]
+        self.assertIn('<img src="tree.jpg" alt="Tree">', html)
+        self.assertIn("Sketch lightly first.", html)
+        self.assertNotIn("Unintended caption", html)
+        self.assertNotIn("[caption", html)
+        self.assertNotIn("[video", html)
 
 
 if __name__ == "__main__":

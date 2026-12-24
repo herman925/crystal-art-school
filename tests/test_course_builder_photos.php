@@ -13,10 +13,14 @@ function sanitize_text_field( $value ) { return trim( strip_tags( $value ) ); }
 function esc_html( $value ) { return htmlspecialchars( (string) $value, ENT_QUOTES, 'UTF-8' ); }
 function esc_attr( $value ) { return esc_html( $value ); }
 function esc_url( $value ) { return esc_attr( $value ); }
-function wp_strip_all_tags( $value ) { return strip_tags( $value ); }
+function wp_strip_all_tags( $value ) { return trim( strip_tags( $value ) ); }
+function strip_shortcodes( $content ) {
+	return (string) preg_replace( '#\[(video|audio|playlist|embed|gallery|caption|wp_caption)\b[^\]]*\](?:.*?\[/\1\])?#is', '', (string) $content );
+}
 $fixture_meta = array();
+$fixture_content = array();
 function get_post_meta( $id, $key, $single = true ) { global $fixture_meta; return $fixture_meta[ $id ][ $key ] ?? ''; }
-function get_post_field( $key, $id ) { return 'Lesson description'; }
+function get_post_field( $key, $id ) { global $fixture_content; return 'post_content' === $key && array_key_exists( $id, $fixture_content ) ? $fixture_content[ $id ] : 'Lesson description'; }
 $allowed = true;
 $nonce = true;
 $writes = array();
@@ -94,6 +98,13 @@ check( ! str_contains( $flat, 'syl-phase-btn' ) && ! str_contains( $flat, ' hidd
 $fixture_meta[201]['_is_preview'] = '1';
 check( str_contains( cas_render_course_syllabus( array( 'items' => array( $items[0] ) ) ), 'free preview' ), 'An unpaid visitor must see the preview label.' );
 check( ! str_contains( cas_render_course_syllabus( array( 'items' => array( $items[0] ) ), true ), 'free preview' ), 'An enrolled visitor must see the normal unlocked syllabus.' );
+$fixture_content[201] = '<p>[video width="1920" height="1080" mp4="https://crystalau.com/wp-content/uploads/2026/12/Tree221126-English_UK_with_captions.mp4"][/video]</p>';
+$video_only_syllabus = cas_render_course_syllabus( array( 'items' => array( $items[0] ) ) );
+check( ! str_contains( $video_only_syllabus, 'syl-sub' ) && ! str_contains( $video_only_syllabus, '[video' ) && ! str_contains( $video_only_syllabus, '.mp4' ), 'Stray video shortcodes must not appear in syllabus summaries.' );
+$fixture_content[201] = '<p>[video width="1920" height="1080" mp4="https://example.test/lesson.mp4"][/video]</p><p>Tree structure [optional] and sketching.</p>';
+$mixed_syllabus = cas_render_course_syllabus( array( 'items' => array( $items[0] ) ) );
+check( str_contains( $mixed_syllabus, '<div class="syl-sub">Tree structure [optional] and sketching.</div>' ) && ! str_contains( $mixed_syllabus, '[video' ), 'Syllabus strips shortcodes while preserving normal lesson prose.' );
+unset( $fixture_content[201] );
 echo "PASS: lesson authoring guards, combined numbering, phase totals, detail disclosures, escaping and flat syllabuses\n";
 
 function get_posts( $args ) {

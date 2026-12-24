@@ -144,7 +144,7 @@ class CaptionsRelease(FixedScopeFixture, unittest.TestCase):
     member_count = 10
 
     def candidate_bytes(self, path):
-        return (REPO / path).read_bytes()
+        return package.blob('87ff5b82fe1f2bb4d86295212ab1cef1df085584:' + path)
 
     def test_loader_before_new_callers_and_after_new_module(self):
         self.assertEqual([r['path'] for r in self.plan['changes']], install.CAPTIONS_PATHS)

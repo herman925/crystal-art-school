@@ -148,6 +148,7 @@
 		function add(host, key, label, text) { if (host && text) slots.set(host, { key, label, text }); }
 
 		for (const target of document.querySelectorAll('#tutor-course-builder textarea[data-cy="tutor-tinymce"], [data-cy="tutor-modal"] textarea[data-cy="tutor-tinymce"]')) {
+			if (target.closest(modalSelector)?.querySelector('[data-cy="save-lesson"]')) continue;
 			const wrap = target.closest('.wp-editor-wrap');
 			if (!target.id || wrap?.id !== `wp-${target.id}-wrap`) continue;
 			const toolbar = wrap.querySelector(':scope > .wp-editor-tools > .wp-media-buttons');

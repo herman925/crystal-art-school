@@ -211,6 +211,6 @@ The highlight duration is separate from total course runtime. Lesson films still
 
 ## New or replacement lesson films
 
-Open the exact lesson in **Lessons** and use its **Lesson video → Upload video** control. The film goes to Bunny, and the lesson handles its video reference and duration for you. Wait for **Ready**, preview it, then save that lesson. Follow [Upload a lesson video](/lessons#upload-a-lesson-video) for upload, replacement and recovery steps.
+Open the exact lesson in **Lessons** and use its **Lesson video → Upload video** control in the right sidebar — never insert lesson videos into **Content** on the left. The film goes to Bunny, and the lesson handles its video reference and duration for you. Wait for **Ready**, preview it, then save that lesson. Follow [Upload a lesson video](/lessons#upload-a-lesson-video) for upload, replacement and recovery steps.
 
 Paid lesson films stay out of the ordinary WordPress Media library. You do not need a Bunny login or embed code. Use the separate **Course Highlights Video** control in Course for a public preview.

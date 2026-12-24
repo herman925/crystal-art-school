@@ -4,9 +4,13 @@
 
 1. In WordPress as a **Content Editor**, go to **Content Hub → Courses → Manage Courses**, click the course title, then choose **2 Lessons**.
 2. Use **Expand All** if the Topics are collapsed. Click **+ Lesson** inside the intended Topic for a new lesson. For an existing lesson, point at its row and click the pencil. The lesson window shows the Topic at the top; check it before you start.
-3. Enter **Name** and **Content**. The syllabus shows the title and can show a plain-text version of the description. Use **Focus**, **Tools & Techniques** and **Learning Outcome** for the details readers see when they expand the row. Leave **Number of Lessons in This Film** at one unless the film covers more than one numbered lesson.
-4. Add the [lesson image](#lesson-descriptions), [exercise files](#exercise-files) and [lesson film](#upload-a-lesson-video) in their separate controls. Keep **Lesson Preview** off unless this lesson is intended for public viewing.
+3. Enter **Name** and **Content** (left side). **Content** is for lesson text only — do not insert lesson videos into **Content** (a video placed there will not upload to Bunny, and students will see **VIDEO COMING SOON** even if the WordPress editor shows a preview). The syllabus shows the title and can show a plain-text version of the description. Use **Focus**, **Tools & Techniques** and **Learning Outcome** for the details readers see when they expand the row. Leave **Number of Lessons in This Film** at one unless the film covers more than one numbered lesson.
+4. In the right sidebar, add the [lesson image](#lesson-descriptions), [exercise files](#exercise-files) and [lesson film](#upload-a-lesson-video) in their separate controls. Always upload lesson videos using **Lesson video → Upload video** in the right sidebar so they upload to Bunny and automatically calculate lesson and course durations. Keep **Lesson Preview** off unless this lesson is intended for public viewing.
 5. Click **Save** for a new lesson or **Update** for an existing one. The lesson’s **Update** appears after a change. Back in **Lessons**, reopen the row to make sure the title, files and film were saved. Use the course’s top **Update** or **Save as Draft** only for separate course changes.
+
+::: warning Put lesson videos in Lesson video, not Content
+**Content** (left side) is for lesson text only. Do not insert lesson videos into **Content**: they will not upload to Bunny, and students will see **VIDEO COMING SOON** even if WordPress shows a preview while editing. Always upload lesson videos through **Lesson video → Upload video** in the right sidebar so they upload to Bunny and automatically calculate lesson and course durations.
+:::
 
 On a published course, a saved lesson change can reach students without another course **Update**. On a draft course, saving a lesson does not publish the course.
 
@@ -44,9 +48,9 @@ paid materials; do not permanently delete a shared file while another course use
 
 ## Upload a lesson video
 
-**You can upload the film here in WordPress. You do not need a Bunny login or any embed code.** Start from **Content Hub → Courses → Manage Courses → course → Lessons**, open the intended lesson, and find **Lesson video**. For a new lesson, enter its name first.
+**You can upload the film here in WordPress. You do not need a Bunny login or any embed code.** Start from **Content Hub → Courses → Manage Courses → course → Lessons**, open the intended lesson, and find **Lesson video** in the right sidebar (do not insert lesson videos into **Content** on the left). For a new lesson, enter its name first.
 
-1. Choose **Upload video** and select the original file. Review the title check before approving the transfer. Choose **Use existing** if the offered film is the one you want, or **Upload as new** to start a new transfer. The check compares lesson titles, not file contents. No match does not rule out a duplicate.
+1. In the right sidebar under **Lesson video**, choose **Upload video** and select the original file. Review the title check before approving the transfer. Choose **Use existing** if the offered film is the one you want, or **Upload as new** to start a new transfer. The check compares lesson titles, not file contents. No match does not rule out a duplicate.
 2. Keep this tab open while **Uploading** shows the percentage. The file goes directly to Bunny; it is not added to the ordinary WordPress Media library.
 3. Keep the tab open at 100% until the uploader confirms Bunny received the whole file. During **Processing**, you can leave once it explicitly says you can. Save any other lesson edits before leaving. When you return, reopen the same lesson and choose **Check status** if needed. When the film is ready, choose **Use this upload** if offered.
 4. When **Ready** appears, preview the film and check its duration. The uploader fills in the duration. If the preview is wrong or will not play, keep the saved film and do not apply the replacement.
