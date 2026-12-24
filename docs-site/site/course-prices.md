@@ -42,14 +42,6 @@ ordinary course-content save.
    Look for **The price is saved**, then check the fresh list.
 6. Reload an already-open course builder before its next content save.
 
-<figure class="guide-screenshot" aria-labelledby="price-review-visual">
-  <figcaption id="price-review-visual">Course Prices: the actual review and confirmation screen</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/price-review.png" target="_blank" rel="noopener" style="--screenshot-width:598px" aria-label="Open full-size screenshot: Course Prices: Regular, Sale, On sale and Customer price review with four confirmation boxes (new tab)"><img src="/guide-screenshots/price-review.png" width="598" height="613" alt="Course Prices: Regular, Sale, On sale and Customer price review with four confirmation boxes" loading="lazy"></a>
-  </div>
-  <p>The example uses a demo course. Check Regular, Sale, On sale and Customer price in your own Now / New table before confirming. The confirmation boxes are empty in this screenshot. Select it to open full size.</p>
-</figure>
-
 ## New paid course
 
 1. Use **Add course** on Content Hub. Enter its content and save a draft.

@@ -5,23 +5,26 @@ puts the selection in the right place; uploading to Media by itself does not pla
 
 ## Choose or replace a public picture
 
-1. Open the intended image slot or **Featured image** control.
-2. Use **Media Library** for a suitable existing public image, or **Upload files** for a new one.
-3. Check the selected thumbnail and the image's description or **Alt Text**, where offered.
-4. Use that chooser's selection button, then save the page or entry itself.
-5. Reopen the editor and inspect the saved website page.
+1. From **Content Hub**, open the form or entry for the page you want to change. For Home or About, select **Choose Image** or **Replace Image** beside the slot. On a list entry, open **Featured image** and select **Set featured image** where offered.
+2. Choose a suitable public upload in **Media Library**. For a new one, select **Upload files → Select Files** and choose it from your device. In a Blog Image block, use **Upload** or **Media Library**.
+3. Check that the selected thumbnail is the intended version. For an informative image, use **Alt Text** where offered to describe what matters in the image. The Media Library **Caption** is a different field.
+4. Confirm the chooser: for a Home or About slot use **Use this image**; a Featured image chooser uses **Set featured image**. Then use the form’s save button, or the entry’s **Save draft**, **Publish**, **Save** or **Update** as appropriate. Uploading a file or confirming the chooser alone does not place it on the live page.
+5. Reopen the editor to confirm the selection stayed, then check the saved public page if the entry is published. Check both desktop and phone crops.
 
 Use a clear description for an informative image. Do not put passwords, private notes or a
 student's unapproved personal details in a filename, title or image description.
 
 <figure class="guide-screenshot" aria-labelledby="pictures-current-visual">
-  <figcaption id="pictures-current-visual">Different picture and file controls have different purposes</figcaption>
+  <figcaption id="pictures-current-visual">Exercise Files is separate from course pictures</figcaption>
   <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/course-cover.png" target="_blank" rel="noopener" style="--screenshot-width:305px" aria-label="Open full-size screenshot: Tutor Course: actual Course Card Cover picture field (new tab)"><img src="/guide-screenshots/course-cover.png" width="305" height="24" alt="Tutor Course: actual Course Card Cover picture field" loading="lazy"></a>
     <a href="/guide-screenshots/lesson-files.png" target="_blank" rel="noopener" style="--screenshot-width:305px" aria-label="Open full-size screenshot: Tutor lesson editor: actual Exercise Files and Upload Attachment controls (new tab)"><img src="/guide-screenshots/lesson-files.png" width="305" height="214" alt="Tutor lesson editor: actual Exercise Files and Upload Attachment controls" loading="lazy"></a>
   </div>
   <p>The course cover is a public picture; lesson Exercise Files use a separate attachment control. Uploading or selecting still needs the page or lesson save. Select a screenshot to open it full size.</p>
 </figure>
+
+## Find an upload without editing a page
+
+If **Media** is available in your WordPress menu, open it and search the **Media Library** by the file’s name. Open the thumbnail to check the actual image and its **Alt Text**. Only edit attachment details when your account permits it and the change is intended wherever that upload is reused. To place it on a page, return to that page’s form or entry and choose it there. If the library does not show a file, use the intended slot’s picker or ask the administrator which approved public upload to use.
 
 ## Crop and framing
 
@@ -29,16 +32,32 @@ Home's **Reposition** control changes how that slot frames a picture. **Use This
 the choice; **Save Home** applies it. The original upload is retained. The same image can be
 cropped differently in a banner, card or phone layout, so inspect the places where it appears.
 
-Where an image field has an information icon, open its tip for the suggested shape and size. Use these starting sizes in pixels (width × height).
+Where an image field shows an information icon, open it for advice for that specific slot. Not every chooser shows a tip, especially optional Elementor controls. Do not switch on a widget or ask for broader access just to find the tip. In Media Library or an ordinary inline image, there is no single required shape. The examples below are starting sizes in pixels (width × height).
 
 | Picture | Shape | Example size |
 |---|---|---|
+| Home banner: large / small | About 5:4 / 8:7 | 974 × 774 / 560 × 490 |
+| Home About card / Free Videos card / TOOLS | Square | 840 × 840 / 750 × 750 / 400 × 400 |
+| About portrait | About 5:6 | 1168 × 1400 |
+| About Live Drawing strips | Slightly wide | 1200 × 1000 |
+| About Exhibitions / Artful Living | 4:3 / 3:4 | 1200 × 900 / 900 × 1200 |
+| Blog banner (Featured image) | Very wide, 48:9 | 1600 × 300 |
+| Gallery artwork | Keep the artwork’s own proportions | 1200 × 1500 for a 4:5 artwork |
+| Showcase card | Square crop | 1000 × 1000 |
+| Free Videos landscape cover | 16:9 | 1280 × 720 |
 | Course Card Cover | 4:3 | 1200 × 900 |
 | Course gallery photograph | 3:2 | 1500 × 1000 |
 | Lower homepage course picture | 16:9 | 1280 × 720 |
 | Free Videos Short | 9:16 | 1080 × 1920 |
 
-Other sizes can work. Leave space around the subject, especially for a course cover that also appears on Home.
+Other sizes can work. Leave space around the subject if the picture is cropped into multiple shapes. For Gallery artwork and certificate scans, preserve the source proportions and show the whole piece or approved scan.
+
+## Captions, descriptions and credits
+
+- **Alt Text** describes an informative picture for someone who cannot see it. Do not use it as a place for editorial notes.
+- **Caption** on an upload or an Image block is not guaranteed to appear on the public page. The site hides supported WordPress image and gallery captions in visitor-facing post/page output and supported descriptions, as well as the classic Elementor Gallery output. The saved caption, image, image link and alt text stay intact. Editors and authorized previews can still show that saved caption.
+- **Intentional public text** still has its own fields: the Gallery artwork description, About certificate captions and Showcase titles and student credits. For ordinary explanatory copy in an article, use a paragraph beside the relevant image and check the saved article.
+- The caption change does not cover every widget or field: Elementor Image/Carousel captions, Pro Gallery overlays, lightbox metadata, custom widgets and raw Tutor topic summaries are outside it. Check the actual public page rather than assuming an upload caption is hidden everywhere. Never put private information in any public-media field.
 
 ## Public pictures and paid course files are different
 
@@ -71,7 +90,8 @@ from public access entirely, ask the site administrator to check its other uses 
 
 ## If a picture or file seems missing
 
-- Check the saved entry, publication state and intended image slot first.
+- Check the saved entry, publication state and intended image slot first. If the picture is present in Media Library but absent from the page, reopen the entry, select it in the right slot and save again only if it was not already saved.
+- If a previously available control or file is not available to your account, give the site administrator the page or entry, slot and exact message. Do not try a different editor or upload a duplicate just to work around missing access.
 - If the chooser says an image is already public or cannot be used as paid material, upload a separate copy.
 - Keep your original video file until upload, processing, preview and the lesson save are verified.
 - If the save result or file access is unclear, keep the exact message and [ask for help](/help).

@@ -33,6 +33,7 @@ They are examples, not finished client content; their launch treatment will be a
 The launch plan is card payments and PayPal, with prices in GBP. Registration, receipt delivery and the buying
 journey still need their final opening checks. Reviewing this guide does not open them.
 
-The administrator has tested both payment methods, receipt emails and refunds in their test
-environments. Those results support the next review; they do not establish merchant approval,
-bank payouts, adviser-approved wording or readiness to take a real payment.
+In November 2026 the administrator tested both payment methods, receipt emails and refunds in
+a limited test-mode exercise. Those results do not establish merchant approval, bank payouts,
+adviser-approved wording or readiness to take a real payment. Confirm the course terms and
+checkout consent together before opening purchases; see [the checkout limitations](/accounts#checkout-stop-if-the-payment-setup-is-uncertain).

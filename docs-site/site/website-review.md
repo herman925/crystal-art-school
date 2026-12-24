@@ -71,17 +71,29 @@ picture, category, order and privacy rules. Home's course and article rows fill 
 
 ## 6. Recognise the student experience
 
-Use the supplied student account in a separate browser or private window, rather than your
-editing account. Check the course catalogue, an available preview, the studio's **My courses**
-and **Purchases**, a lesson and its materials. Try play/pause, seek, sound and full screen.
-If a player is waiting for permission, check that browser's privacy choice.
+Begin with [What students see](/accounts). Its public-page checks are separate from the
+student and payment steps still awaiting verification. Use the supplied student account in
+the session arranged by the site administrator, not your website editing account.
 
-The site administrator coordinates registration, checkout, receipts, refunds and the checks
-for a student who has not bought the course. A previous test payment is not permission to
-try a real payment during this review.
+1. Open **Courses** on the public website.
+2. Choose **View course** for the agreed course.
+3. Open a lesson labelled **free preview** in its **Syllabus**, if available.
+4. Check video playback in the approved browser, using the [privacy steps](/privacy-and-permissions#a-video-is-waiting-for-permission) if asked.
+5. Sign in to the agreed student account when the site administrator has arranged that check.
+6. Choose **My courses** in the studio.
+7. Choose **Continue** or **Review** for the agreed course.
+8. Check the opened course and lesson titles.
+9. Inspect **Reference photos** and **Course materials** if the lesson has them.
+10. Choose **Purchases** in the studio to inspect the agreed order, if included in this session.
 
-Expected: the right student can access the right course and files. A preview does not unlock
-paid materials. [What students see](/accounts) · [Privacy and student permissions](/privacy-and-permissions).
+Expected: the student can open only the lessons and files their account is entitled to use.
+A preview does not unlock paid materials. A signed-out page, staff account or source-code
+check is not a passed enrolled-student test. Mark missing checks **Not tested**.
+
+Only test downloads, completion buttons, profile saves or a new order when separately agreed;
+these actions are not required to inspect the screens. The site administrator coordinates
+registration, checkout, receipts, refunds and checks for a student who has not bought the
+course. A previous test payment is not permission to try a real payment during this review.
 
 ## 7. Find the support tools
 

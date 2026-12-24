@@ -1,145 +1,65 @@
 # Blog articles
 
-**Content Hub → Blog → Manage Posts → Add New.** This is the freest part of the site — it is meant to be written in,
-not configured.
+Start on **Content Hub**, find **Blog**, then select **Manage Posts**. This opens the article list, not the public Blog page. **View page** on the Hub card opens the saved website in another tab.
 
-## Write, save and check an article
+## Start a new article in the block editor
 
-1. Enter its title and writing. Use Heading blocks for actual sections, rather than making a paragraph bold.
-2. Choose a suitable **Featured image** and an existing **Category**.
-3. Save a draft while working. Use Preview where offered to check the article before publishing.
-4. Publish when the words and pictures are approved, or use Save for an existing published article.
-5. Open the saved article and Blog list. Check the heading, picture crops, topic, paragraphs and links on a phone too.
+1. In the Posts list, select **Add New**. If WordPress displays **Welcome to the editor**, select **Close** to reach the editing area.
+2. Enter the article title. Click in the writing area and type the opening paragraph. Use the **+** block inserter to add **Paragraph**, **Heading**, **Image**, **List**, **Quote**, **Separator**, **Gallery**, **Columns**, **Group** or **Cover**. Use Heading blocks for real sections, not bold paragraphs.
+3. Open the editor's settings sidebar if it is closed. Select the **Post** tab for article-wide settings; **Block** settings affect only the selected block. Choose **Featured image** and an existing **Category**. Scroll within the settings sidebar if a panel is below the screen.
+4. Open **Blog Abstract & Developer’s Note** in Post settings. Enter the short card summary in **Blog Abstract** if needed. An empty abstract falls back to article text. **Developer’s Note** is a separate, publicly visible amber review notice, not a private note. Leave it empty unless that notice is intended.
+5. Use **Save draft** while unfinished. Where offered, **Preview** lets you inspect pending changes; it does not publish them. Select **Publish** only when the title, writing, pictures and public notes are approved, and complete WordPress's confirmation if it appears.
+6. Open the saved article and the public Blog list. Check the title, banner crop, topic, paragraphs, links and any review notice. Repeat at a narrow phone-sized width. A successful upload or image selection alone does not save the article.
 
-<figure class="guide-screenshot" aria-labelledby="blog-overview-current-visual">
-  <figcaption id="blog-overview-current-visual">The actual article editor</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/blog-editor-overview.png" target="_blank" rel="noopener" style="--screenshot-width:1440px" aria-label="Open full-size screenshot: WordPress: actual new post editor; blank auto-draft, no content published (new tab)"><img src="/guide-screenshots/blog-editor-overview.png" width="1440" height="1100" alt="WordPress: actual new post editor; blank auto-draft, no content published" loading="lazy"></a>
-  </div>
-  <p>An unsaved draft is shown. The title and writing are in the main area; Featured image, Categories and publication are in the editor controls. Select a screenshot to open it full size.</p>
-</figure>
+Keep a copy of substantial unsaved writing before leaving the editor. Saving an already published article with **Save** applies the change to the website; it is not a private draft review step.
 
-## Edit or withdraw an existing article
+## Edit an existing article
 
-Open **Content Hub → Blog → Manage Posts** and point at the title. Choose **Edit** to open the article, including an ordinary Blog post by another author. For an Elementor article, choose **Edit with Elementor**, change the text and press **Update**. Open the saved article to check it. On desktop, articles with a banner use its outer width. You can leave the saved Elementor layout and padding in place.
+Return to **Content Hub → Blog → Manage Posts**. Find the title and point at its row to reveal **Edit**. The site owner’s editing account can also edit permitted ordinary articles written by another author. Open the intended row, change only the agreed content, and use **Save** for the published article. Some editor versions label the equivalent control **Update**. Reopen the saved article to confirm the result.
 
-To withdraw an article, choose **Trash** under its title. To bring it back, open the **Trash** list, choose **Restore**, then check its status and public listing.
+Use the editor the article already uses. Do not convert an Elementor article to blocks, or switch a block article to Elementor, just to find a missing control.
 
-If the editor displays an error, note the article, how you opened it and the last action you took. Use **Copy error** if offered and send the message to the site administrator. Leave the article text out of the report.
+### When Edit with Elementor is available
+
+Elementor Blog access is an owner-specific exception, not general access for every staff account. It applies to permitted draft or published ordinary Blog posts, not Home, About or other site pages. If **Edit with Elementor** is absent or access is refused, use the permitted block editor only for an article already using blocks, or ask the site administrator to arrange the intended edit. Do not try another account or a direct editor URL.
+
+1. In **Manage Posts**, choose **Edit with Elementor** on the intended existing article, where offered.
+2. Select the existing text or picture on the canvas. Change its content in the panel without altering the saved layout, padding or site styling. If the selected item is a container rather than the intended text, select the text itself before typing.
+3. For a published article, use **Update**, then open the saved public article and check it. For an unfinished draft, choose **Save Draft** where offered, not **Publish**. On a published article, Elementor’s **Save Draft**, if shown, does not withdraw the live article. If the editor offers a different save action or refuses the change, keep your unsaved words and ask for help rather than guessing.
+
+The public article body uses the banner's outer width on eligible desktop articles. Leave existing layout and padding in place. A preview can differ from public output, including image captions.
+
+## Pictures and captions
+
+The **Featured image** supplies the article banner and Blog cards; an Image block supplies a picture inside the writing. Set each in its own place. For an Image block, use **Upload** or **Media Library**, choose the intended file, and return to the article before saving.
+
+Pick a wide featured photograph with the subject in its central band. The banner is much wider than a card, so one picture can crop differently in the banner, list and related-article tiles. Put body photographs above the writing they illustrate where possible. See [Pictures and files](/pictures-and-files) for framing and public-media cautions.
+
+Uploaded-image captions in supported public article output are hidden at display time. The image, link and alt text are retained; saved captions are not erased and may remain visible in the editor or an authorized preview. This is not a switch that hides every possible Elementor caption: Image/Carousel widgets, Pro overlays, lightbox metadata and custom widgets are outside that change. If explanatory words must be visible, put approved prose in a normal paragraph and check the public article. Do not delete useful media data to make a preview match the public page.
+
+## Topics, layout and reading time
+
+- Choose an existing **Category**, not Tags, for the public topic label and filter. **Uncategorized** is ignored. Ask the administrator for a new or renamed category; category-management access is not part of the limited account.
+- In the block-based article layout, use top-level **Heading** blocks set to **H2** to start sections. Put them directly in the article, not inside a Group or Columns block. Two or more sections produce a contents list; a single section does not. Without a top-level H2, the article uses the essay layout. There is no separate layout switch. Elementor content need not follow these rules.
+- Use a numbered **List** block for numbered instructions. Its **Start value**, where offered, continues numbering across separate lists.
+- Reading time is calculated from the writing, including Chinese characters. There is no field to type it.
 
 ## Choose the featured article
 
-1. In **Manage Posts**, find a published article you can edit and choose **Feature** beside it.
-2. Open Blog and check **All**, then the article’s own topic. For example, featuring a **Tools** article puts it at the top of **All** and **Tools**. Other topics still show their newest eligible article.
-3. Leave the selection in place while you want that article featured. Choose **Clear** to return to the newest eligible article, regardless of topic. The Posts list keeps its existing order.
+1. In **Manage Posts**, find the published article you can edit and choose **Feature** beside it.
+2. On public Blog, check **All** and that article's topic. A featured Tools article leads All and Tools; other topics still use their newest eligible article.
+3. Choose **Clear** in the Posts list when you want to return to the newest eligible article. Featuring does not reorder the management list.
 
-## The blocks you can use
+## Home cards and the Blog introduction
 
-Paragraph, Heading, Image, List, Quote, Separator, Gallery, Columns, Group and Cover.
+Home takes the **six newest published articles with a Featured image**. There is no separate Home post chooser. The TOOLS square links to the existing Tools category.
 
-Use that working set for the article. Advanced custom formatting and wide tables are not part of these instructions. For information that would otherwise need a table, use a heading with a short list underneath so it remains readable on a phone.
+To edit the Blog introduction, return to **Content Hub → Blog → More Editing Tasks → Introduction Paragraph Under the Blog Heading**. Change that form's paragraph, select **Save Blog Introduction**, then open the saved Blog page. Clearing the paragraph hides it after saving. This is a separate save from an article.
 
-## Photographs in articles
+## Withdraw an article or recover from a problem
 
-Put the photo above the text it belongs to, rather than beside it. Side-by-side collapses
-to stacked on a phone regardless, so putting it above is what readers actually see, and it
-is two clicks instead of hunting for a layout block.
-
-## The topic label
-
-<figure class="guide-screenshot" aria-labelledby="article-visual">
-  <figcaption id="article-visual">Blog: the actual picture, category and save controls</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/blog-picture.png" target="_blank" rel="noopener" style="--screenshot-width:248px" aria-label="Open full-size screenshot: Blog: actual Featured image preview (new tab)"><img src="/guide-screenshots/blog-picture.png" width="248" height="125" alt="Blog: actual Featured image preview" loading="lazy"></a>
-    <a href="/guide-screenshots/blog-category.png" target="_blank" rel="noopener" style="--screenshot-width:254px" aria-label="Open full-size screenshot: Blog: existing Category choices (new tab)"><img src="/guide-screenshots/blog-category.png" width="254" height="123" alt="Blog: existing Category choices" loading="lazy"></a>
-    <a href="/guide-screenshots/blog-save.png" target="_blank" rel="noopener" style="--screenshot-width:223px" aria-label="Open full-size screenshot: WordPress article editor: actual Save button in the top toolbar (new tab)"><img src="/guide-screenshots/blog-save.png" width="223" height="32" alt="WordPress article editor: actual Save button in the top toolbar" loading="lazy"></a>
-  </div>
-  <p>Use Featured image and an existing Category for the article’s card. Save a published article with Save; publish a new article when ready. Select a screenshot to open it full size.</p>
-</figure>
-
-Every article carries a topic — the ribbon down the side of the featured card, the small
-label on each card in the list, and the row of filter buttons above them.
-
-Choose an existing **Category** in the article editor. Request a new topic from the site administrator; the limited content account does not provide category-management screens.
-
-Two cautions:
-
-**Categories, not Tags.** The editor offers both. Only Categories reach the page; anything
-typed into Tags goes nowhere.
-
-**"Uncategorized" is skipped.** WordPress puts every uncategorised article there
-automatically, so it is ignored rather than printed as a topic. An article with no real
-category simply shows no topic, which is better than showing a WordPress word.
-
-## Blog Abstract and Developer’s Note
-
-Open **Blog Abstract & Developer’s Note** in the article editor's Post settings.
-**Blog Abstract** is the short summary below the title on ordinary Blog cards. If you leave
-it empty, WordPress uses text from the article. It is the field WordPress calls an excerpt.
-
-**Developer’s Note** sits directly below that field. It is a separate, publicly visible
-amber notice at the top of the full article for corrections awaiting Crystal's approval.
-Clear the note after approval. Save the article to save either field.
-
-## Headings decide the layout
-
-An article with **Heading** blocks in it is laid out as a guide: a contents list at the top,
-and each heading opening its own numbered section. An article with no headings is laid out as
-an essay — first paragraph large, then straight prose.
-
-There is no setting for this. It follows what you wrote.
-
-For a numbered guide, use a **List** block and set it to numbered. The numbers carry on
-across sections if you set the **Start value** on each list, so a guide can run 1 to 21 across
-six sections without you typing a single number.
-
-## Photographs in an article
-
-The main photograph is the **Featured image**. It is used in four different places at four
-different shapes — a very wide banner at the top of the article, a card in the list, a small
-tile at the bottom of other articles, and the large featured card. All four crop what you
-give them.
-
-The banner is the extreme one: it is over five times wider than it is tall. A portrait
-photograph put there loses almost everything except a strip through the middle. Pick
-something wide, or something where the middle band carries the picture.
-
-## The reading time
-
-Worked out from the length of the article. You cannot type it, and it corrects itself when
-you edit.
-
-The estimate includes Chinese characters as well as words separated by spaces.
-
-## Articles on the homepage
-
-The homepage carries a row of your **six newest articles**. Nothing to set up — but an
-article with no **Featured image** is left out of it, because the card is mostly picture.
-
-Beside that row is a dark **TOOLS** square. It leads to your articles filed under the topic
-**Tools**, so give one article that category before pointing anyone at it.
-
-## The introduction on the blog page
-
-Open **Content Hub → Blog → More Editing Tasks → Introduction Paragraph under the Blog Heading**.
-Change the paragraph and save. Clearing it removes that paragraph. Articles keep their own
-separate Save/Publish controls.
-<figure class="guide-screenshot" aria-labelledby="blog-intro-current-visual">
-  <figcaption id="blog-intro-current-visual">The Blog introduction has its own editor</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/blog-introduction.png" target="_blank" rel="noopener" style="--screenshot-width:1238px" aria-label="Open full-size screenshot: Blog: actual introduction editor and separate save control (new tab)"><img src="/guide-screenshots/blog-introduction.png" width="1238" height="595" alt="Blog: actual introduction editor and separate save control" loading="lazy"></a>
-  </div>
-  <p>This saves the introduction, separately from individual articles. Select a screenshot to open it full size.</p>
-</figure>
-
-## Demo Posts
-
-Six posts beginning **Demo —** are labelled layout samples. They show four topic filters: **Watercolour**, **Oil Painting**, **Diary** and **Tools**. These are Categories, not WordPress Tags. Their labelled graphics are not teacher or student artwork. They remain published for review by agreement; do not replace or withdraw them until that is agreed.
-
-The Blog card’s main action opens Post Management. **More Editing Tasks → Introduction Paragraph under the Blog Heading** opens the separate introduction editor. Inner editing forms use the standard WordPress appearance.
-
-## An article has a review notice
-
-An amber review notice means wording still needs approval. Review the proposed words with the
-site administrator before publishing the article or removing that notice. Keep unfinished
-work as a draft; a layout sample or old review note is not approved teaching copy.
+- To remove the intended article from public lists, use **Trash** under its title in Manage Posts. To recover it, open **Trash**, choose **Restore**, check its status, and publish again only if that is intended. Restoring is not a guarantee that the article is already public.
+- If a Home card is missing, check the saved publication status, Featured image and whether six newer qualifying posts exist.
+- If a topic is missing, check Categories rather than Tags. Do not make duplicate spellings to work around access.
+- If an editor errors, keep unsaved writing separately. Note the article, editor, last action and exact error. Use **Copy error** if offered, but check the copied report for article text, personal details or private links before sending it to the administrator. Do not repeatedly press Save.
+- Posts beginning **Demo —** are layout samples, not approved teaching copy. Do not replace or withdraw them until agreed. For a public amber review notice, confirm the wording change before clearing the **Developer’s Note** and saving.

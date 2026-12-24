@@ -1,60 +1,30 @@
 # The homepage banner
 
-Open **Content Hub → Home → Edit Home**. The homepage banner, page text and photographs
-are on the same editing page. Use the **Slide 1**, **Slide 2** and **Slide 3** tabs to switch between slides. All three are saved by **Save Home**, including slides hidden by the current tab. Large and small image panes sit side by side when space allows and stack on a narrow screen.
+From the WordPress **Content Hub**, find the **Home** card and select **Edit Home**. This is the form for the banner, Home text and photographs; it is not an Elementor page editor.
 
-The banner is a carousel of **three slides**. Each slide has four fields you control:
+## Change a slide
 
-- **Title** for the selected slide
-- **Description**
-- **Large image**
-- **Small image**
+1. Select **Slide 1**, **Slide 2** or **Slide 3**. There are exactly three slides; these controls do not add or remove slides.
+2. Change that slide's **Title** and **Description**. Keep Slide 1's title filled in: it is the page's main heading.
+3. For **Large image** or **Small image**, select **Choose Image** or **Replace Image** beside that preview. Choose an existing public photograph in **Media Library**, or use **Upload files** for a new one, then select **Use this image**. Check the thumbnail before continuing.
+4. Repeat for another slide if needed. Switching slide tabs does not save anything, but the pending values on the other tabs are included when you save.
+5. Select **Save Home**. This applies all fields on the Home form to the live website, including the other slides and any Home text or photographs you changed. There is no separate draft or Publish step for this form.
+6. Select **View saved page**. It opens the saved website in another tab, not an unsaved preview. Check all three slides at a wide width and a narrow phone-sized width. The two images move relative to one another on smaller screens.
 
-There are always exactly three slides. Adding a fourth or dropping to two is not something
-the settings can do.
+## Choose the picture's framing
 
-## About the two images
+Each slide has a large image with a smaller image overlapping it. Use the slot's adjacent size advice rather than one size for both. These are recommended shapes, not a guarantee that every photograph will show its whole subject. Leave space around the important part of the picture.
 
-Each slide shows a large image and a smaller one overlapping it. The site crops whatever
-you upload to fit its slot, so the layout does not break when you change a picture — but a
-photo cropped to a shape it was not composed for can lose its subject.
+1. Select **Reposition** beside the intended picture.
+2. Drag the picture or adjust **Horizontal**, **Vertical** and **Zoom**. The preview follows that slot's frame and corner shape.
+3. Select **Use This Crop** to stage the framing, or **Cancel** to discard that crop adjustment.
+4. Select **Save Home** to apply it. **Use This Crop** alone does not save Home.
 
-The recommended size for each slot is written next to the field. Uploading
-something close to that shape gives the best result.
+Repositioning leaves the original upload unchanged. Replacing an image starts with fresh framing. Check the actual website at both widths; the editor preview is not proof of every phone crop.
 
-## Save and view
+## Remove a selection or recover from a problem
 
-<figure class="guide-screenshot" aria-labelledby="home-save-visual">
-  <figcaption id="home-save-visual">Home: the actual slide editor and save controls</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/home-slide.png" target="_blank" rel="noopener" style="--screenshot-width:970px" aria-label="Open full-size screenshot: Home: slide tabs, title, description and image controls (new tab)"><img src="/guide-screenshots/home-slide.png" width="970" height="820" alt="Home: slide tabs, title, description and image controls" loading="lazy"></a>
-    <a href="/guide-screenshots/home-save.png" target="_blank" rel="noopener" style="--screenshot-width:240px" aria-label="Open full-size screenshot: Home: Save Home button and section navigation (new tab)"><img src="/guide-screenshots/home-save.png" width="240" height="340" alt="Home: Save Home button and section navigation" loading="lazy"></a>
-    <a href="/guide-screenshots/home-view.png" target="_blank" rel="noopener" style="--screenshot-width:239px" aria-label="Open full-size screenshot: Home: View saved page link (new tab)"><img src="/guide-screenshots/home-view.png" width="239" height="41" alt="Home: View saved page link" loading="lazy"></a>
-  </div>
-  <p>Choose the intended slide, change its fields, then use Save Home. View saved page opens the saved website. Select a screenshot to open it full size.</p>
-</figure>
-
-Choose or replace each intended image, then press **Save Home**. Choosing an image alone
-does not save it. This button also saves the other fields on the Home editing page.
-
-Use **View saved page** to open the website in another tab. This shows saved changes, not
-an unsaved preview. Check the banner at a narrow window width as well as a wide one.
-The two images move relative to each other on smaller screens.
-
-Clearing a banner field leaves it blank. **Clear slot** removes that slide image when saved;
-it does not delete the photograph from the media library. Keep the first slide's title filled
-in, because it is the page's main heading.
-
-## Reposition a Picture
-
-<figure class="guide-screenshot" aria-labelledby="home-crop-visual">
-  <figcaption id="home-crop-visual">Home: the actual crop preview</figcaption>
-  <div class="guide-screenshot-images">
-    <a href="/guide-screenshots/home-crop.png" target="_blank" rel="noopener" style="--screenshot-width:680px" aria-label="Open full-size screenshot: Home: crop preview and Use This Crop control (new tab)"><img src="/guide-screenshots/home-crop.png" width="680" height="634" alt="Home: crop preview and Use This Crop control" loading="lazy"></a>
-  </div>
-  <p>Use This Crop stages the framing. Save Home still needs to be pressed afterwards. Select a screenshot to open it full size.</p>
-</figure>
-
-Use **Reposition** beside a picture to open its crop preview. The preview uses that Home slot’s aspect ratio and corner shape. Drag the picture, or use **Horizontal**, **Vertical** and **Zoom**. **Use This Crop** stages the framing; **Cancel** leaves it unchanged. Then use **Save Home** to publish the staged crop with the rest of the form.
-
-The original upload is unchanged. Replacing the picture starts with fresh framing. The same framing adapts to the live slot as the screen changes; hero slots have a different layout on phones.
+- **Clear Slot** removes the slide's selected image when Home is saved; it does not delete the file from Media Library. A cleared banner text field stays blank. Do not clear a field just to reset it.
+- If the wrong slide changed, check the selected tab and both image previews before saving. If already saved, reselect the intended photograph or re-enter the approved text, then save again.
+- If the save is refused or another editor's changes are reported, keep your unsaved text separately and follow the message. Do not repeatedly save over someone else's work. Ask the administrator with the slide number, field and exact message.
+- For the rest of this form, follow [The rest of the homepage](/homepage-cards). A Gallery image selection has its own save button and does not save unfinished Home text.

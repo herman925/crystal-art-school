@@ -10,19 +10,25 @@ you could complete and anything that needs a change; an untested step is not a p
 Sign in to reach **Content Hub**. Your account has the content, course and agreed price/order/access tools described here. Site administration and technical settings stay with the site administrator.
 :::
 
-## Website and service links
+## Open the right site
 
 - **Public website:** [crystalau.com](https://crystalau.com/) — the website your visitors and students use.
 - **This guide:** [docs.crystalau.com](https://docs.crystalau.com/) — instructions for updating your website.
 - **WordPress editor:** [crystalau.com/wp-admin/](https://crystalau.com/wp-admin/) — sign in to open Content Hub and edit your content.
+- **Student sign-in:** [crystalau.com/login/](https://crystalau.com/login/) — for learners, not website editing. See [What students see](/accounts).
+
+These are separate sign-ins. See [Signing in and out](/logging-in).
+
+## Service accounts
+
+Use these links only for agreed account-management tasks. For content edits use Content Hub;
+payment settings and refunds stay with the site administrator.
+
 - **Hostinger:** [hpanel.hostinger.com](https://hpanel.hostinger.com/) — hosting for your WordPress website.
 - **Bunny.net:** [dash.bunny.net](https://dash.bunny.net/) — video hosting and delivery.
 - **Elementor:** [my.elementor.com](https://my.elementor.com/) — the website's page-builder account and licence.
 - **PayPal:** [paypal.com/signin](https://www.paypal.com/signin) — sign in to your PayPal business account.
 - **Stripe:** [dashboard.stripe.com](https://dashboard.stripe.com/) — your card-payment account and dashboard.
-
-WordPress, this guide and the external services use separate logins. For everyday content changes,
-start with the WordPress editor; the service dashboards are for managing the relevant accounts.
 
 ## What would you like to do?
 
