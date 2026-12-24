@@ -144,11 +144,13 @@
 		const root = document.getElementById('tutor-course-builder');
 		if (!root) return;
 		const modalSelector = '[data-cy="tutor-modal"]';
+		const lessonModalSelector = 'input[name="_cas_lesson_span"], input[name="_cas_bunny_edit"], input[name="lesson_preview"], [data-cy="save-lesson"]';
+		const assignmentModalSelector = 'input[name="total_mark"], input[name="pass_mark"], [data-cy="save-assignment"]';
 		const media = '[data-cy="upload-media"], [data-cy="replace-media"], [data-cy="media-preview"]';
 		function add(host, key, label, text) { if (host && text) slots.set(host, { key, label, text }); }
 
 		for (const target of document.querySelectorAll('#tutor-course-builder textarea[data-cy="tutor-tinymce"], [data-cy="tutor-modal"] textarea[data-cy="tutor-tinymce"]')) {
-			if (target.closest(modalSelector)?.querySelector('[data-cy="save-lesson"]')) continue;
+			if (target.closest(modalSelector)?.querySelector(lessonModalSelector)) continue;
 			const wrap = target.closest('.wp-editor-wrap');
 			if (!target.id || wrap?.id !== `wp-${target.id}-wrap`) continue;
 			const toolbar = wrap.querySelector(':scope > .wp-editor-tools > .wp-media-buttons');
@@ -166,8 +168,8 @@
 			const label = field.querySelector(':scope > div > div > label');
 			const name = label?.textContent.trim();
 			const modal = field.closest(modalSelector);
-			const inLesson = modal?.querySelector('[data-cy="save-lesson"]');
-			const inAssignment = modal?.querySelector('[data-cy="save-assignment"]');
+			const inLesson = modal?.querySelector(lessonModalSelector);
+			const inAssignment = modal?.querySelector(assignmentModalSelector);
 			const custom = !modal && (window.casCoursePhotoFields || []).find((item) => item.type === 'image' && item.label === name);
 			const highlights = !modal && name === 'Course Highlights Video Cover' && window.casBunnyEditor?.coverHelp;
 			let key, text;
