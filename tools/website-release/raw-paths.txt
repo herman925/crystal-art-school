@@ -160,6 +160,7 @@ wp-content/themes/hello-elementor-child/inc/cas-about.php
 wp-content/themes/hello-elementor-child/inc/cas-account.php
 wp-content/themes/hello-elementor-child/inc/cas-archives.php
 wp-content/themes/hello-elementor-child/inc/cas-artwork-publishing.php
+wp-content/themes/hello-elementor-child/inc/cas-auth-hardening.php
 wp-content/themes/hello-elementor-child/inc/cas-blog-featured.php
 wp-content/themes/hello-elementor-child/inc/cas-blog-templates.php
 wp-content/themes/hello-elementor-child/inc/cas-blog.php

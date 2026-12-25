@@ -175,11 +175,21 @@ function cas_coupons_audit( $event, $detail ) {
 	return function_exists( 'cas_audit_log' ) && true === cas_audit_log( $event, $detail );
 }
 
+function cas_coupons_verify_nonce( $action ) {
+	if ( ! isset( $_POST['_wpnonce'] ) || ! is_string( $_POST['_wpnonce'] ) ) {
+		return false;
+	}
+	return (bool) wp_verify_nonce( wp_unslash( $_POST['_wpnonce'] ), $action );
+}
+
 /**
  * Runs before the admin page prints, so refusals keep their HTTP status. Validates and performs each POST step.
  */
 function cas_coupons_on_load() {
 	cas_coupons_guard();
+	if ( function_exists( 'wp_enqueue_script' ) ) {
+		wp_enqueue_script( 'heartbeat' );
+	}
 
 	$GLOBALS['cas_coupons_state'] = array( 'notice' => null, 'errors' => null, 'edit' => null );
 
@@ -197,7 +207,11 @@ function cas_coupons_on_load() {
 	$model = cas_coupons_model();
 
 	if ( 'save' === $action ) {
-		check_admin_referer( 'cas_coupons_save_' . $id );
+		if ( ! cas_coupons_verify_nonce( 'cas_coupons_save_' . $id ) ) {
+			$GLOBALS['cas_coupons_state']['errors'] = 'Your session or security check expired. Review your coupon details below and click Save coupon again.';
+			$GLOBALS['cas_coupons_state']['edit']   = array( 'id' => $id, 'post' => $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			return;
+		}
 		$current = $id ? cas_coupons_record_by_id( $id ) : null;
 		if ( $id && ! $current ) {
 			wp_die( esc_html__( 'That coupon does not exist.', 'hello-elementor-child' ), '', array( 'response' => 404 ) );
@@ -251,7 +265,10 @@ function cas_coupons_on_load() {
 		return;
 	}
 
-	check_admin_referer( 'cas_coupons_row_' . $action . '_' . $id );
+	if ( ! cas_coupons_verify_nonce( 'cas_coupons_row_' . $action . '_' . $id ) ) {
+		$GLOBALS['cas_coupons_state']['errors'] = 'Your session or security check expired. Refresh the page and try that coupon action again.';
+		return;
+	}
 	$coupon = $id ? cas_coupons_record_by_id( $id ) : null;
 	if ( ! $coupon ) {
 		wp_die( esc_html__( 'That coupon does not exist.', 'hello-elementor-child' ), '', array( 'response' => 404 ) );
@@ -371,11 +388,38 @@ function cas_coupons_render_form( $id, $values ) {
 	echo '<tr><th><label for="expire_date">Expires</label></th><td><input id="expire_date" name="expire_date" type="date" value="' . esc_attr( $v( 'expire_date' ) ) . '" /> <span class="description">Blank means no end date.</span></td></tr>';
 	echo '<tr><th><label for="total_usage_limit">Total uses</label></th><td><input id="total_usage_limit" name="total_usage_limit" type="number" min="1" value="' . esc_attr( $v( 'total_usage_limit' ) ) . '" /> <span class="description">Blank means no limit.</span></td></tr>';
 	echo '<tr><th><label for="per_user_usage_limit">Uses per student</label></th><td><input id="per_user_usage_limit" name="per_user_usage_limit" type="number" min="1" value="' . esc_attr( $v( 'per_user_usage_limit' ) ) . '" /> <span class="description">Blank means no limit.</span></td></tr>';
-	echo '<tr><th>Full discount</th><td><label><input name="accept_full_discount" type="checkbox" value="1" /> I understand a 100% coupon makes the course free for anyone who uses it.</label></td></tr>';
+	echo '<tr><th>Full discount</th><td><label><input name="accept_full_discount" type="checkbox" value="1"' . checked( '1', (string) $v( 'accept_full_discount' ), false ) . ' /> I understand a 100% coupon makes the course free for anyone who uses it.</label></td></tr>';
 	echo '</tbody></table>';
 	submit_button( 'Save coupon', 'primary', 'submit', false );
 	echo ' <a href="' . esc_url( add_query_arg( 'page', CAS_COUPONS_PAGE, admin_url( 'admin.php' ) ) ) . '">Back to coupons</a>';
 	echo '</form>';
+	?>
+	<script>
+	(function(){
+		if (window.jQuery) {
+			window.jQuery(document)
+				.on('heartbeat-send.cas-coupons', function(_e, data) {
+					if (data && typeof data === 'object') {
+						data.cas_admin_page = 'cas-coupons';
+						data.cas_coupon_id = <?php echo (int) $id; ?>;
+					}
+				})
+				.on('heartbeat-tick.cas-coupons', function(_e, data) {
+					var nonces = data && data.cas_auth_nonces;
+					if (!nonces || typeof nonces.coupons_save_nonce !== 'string') return;
+					var action = document.querySelector('input[name="cas_coupons_action"][value="save"]');
+					var nonce = action && action.form && action.form.querySelector('input[name="_wpnonce"]');
+					if (nonce) nonce.value = nonces.coupons_save_nonce;
+				});
+		}
+		document.addEventListener('visibilitychange', function() {
+			if (document.visibilityState === 'visible' && window.wp && window.wp.heartbeat && typeof window.wp.heartbeat.connectNow === 'function') {
+				window.wp.heartbeat.connectNow();
+			}
+		});
+	})();
+	</script>
+	<?php
 }
 
 function cas_coupons_render() {

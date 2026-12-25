@@ -1,13 +1,11 @@
 <?php
 require __DIR__ . '/auth.php';
-docs_boot();
+docs_send_security_headers();
+docs_boot(true);
 
-header('Cache-Control: no-store');
-$error = '';
-$next  = $_GET['next'] ?? $_POST['next'] ?? '/';
-if (!is_string($next) || !preg_match('#^/(?!/)[A-Za-z0-9._/-]*$#', $next)) {
-    $next = '/';
-}
+$error  = '';
+$status = 200;
+$next   = docs_sanitize_next($_GET['next'] ?? $_POST['next'] ?? '/');
 
 if (docs_is_signed_in()) {
     header('Location: ' . $next);
@@ -15,17 +13,36 @@ if (docs_is_signed_in()) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (docs_sign_in($_POST['username'] ?? '', $_POST['password'] ?? '')) {
-        header('Location: ' . $next);
-        exit;
+    $username = is_string($_POST['username'] ?? null) ? $_POST['username'] : '';
+    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+
+    if (!docs_verify_csrf($_POST['csrf_token'] ?? '')) {
+        $error  = 'Your sign-in check expired. Please try again.';
+        $status = 403;
+        docs_log_auth_event('docs_login_csrf_failed', 'reason=invalid_csrf');
+    } else {
+        $scope = docs_login_rate_limited($username);
+        if ($scope !== null) {
+            $error  = 'Too many sign-in attempts. Please wait a few minutes and try again.';
+            $status = 429;
+            docs_log_auth_event('docs_login_rate_limited', 'scope=' . $scope);
+        } elseif (docs_sign_in($username, $password)) {
+            header('Location: ' . $next);
+            exit;
+        } else {
+            // One message for both failures: naming which half was wrong tells an
+            // outsider which usernames exist.
+            docs_record_login_failure($username);
+            docs_log_auth_event('docs_login_failed', 'reason=invalid_credentials');
+            $error  = 'That username and password did not match.';
+            $status = 401;
+            usleep(400000);
+        }
     }
-    // One message for both failures: naming which half was wrong tells an
-    // outsider which usernames exist.
-    $error = 'That username and password did not match.';
-    usleep(400000);
 }
 
-http_response_code($error ? 401 : 200);
+$csrf = docs_csrf_token();
+http_response_code($status);
 ?>
 <!doctype html>
 <html lang="en"><head>
@@ -62,6 +79,7 @@ button:hover{filter:brightness(1.08)}
   <input id="u" name="username" autocapitalize="none" autocomplete="username" required autofocus>
   <label for="p">Password</label>
   <input id="p" name="password" type="password" autocomplete="current-password" required>
+  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES) ?>">
   <input type="hidden" name="next" value="<?= htmlspecialchars($next, ENT_QUOTES) ?>">
   <button type="submit">Sign in</button>
   <p class="foot">Lost your password? Ask the site administrator — there is no reset email on this site.</p>

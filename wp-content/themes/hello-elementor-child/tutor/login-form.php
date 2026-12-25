@@ -10,17 +10,14 @@
  * @package Crystal_Art_School
  */
 
-use TUTOR\Ajax;
 use Tutor\Components\Alert;
 use Tutor\Components\SvgIcon;
 use TUTOR\Icon;
 
 defined( 'ABSPATH' ) || exit;
 
-$lost_pass = apply_filters( 'tutor_lostpassword_url', wp_lostpassword_url() );
-$login_errors = get_transient( Ajax::LOGIN_ERRORS_TRANSIENT_KEY )
-	? get_transient( Ajax::LOGIN_ERRORS_TRANSIENT_KEY )
-	: array();
+$lost_pass    = apply_filters( 'tutor_lostpassword_url', wp_lostpassword_url() );
+$login_errors = function_exists( 'cas_auth_get_login_errors' ) ? cas_auth_get_login_errors() : array();
 
 if ( ! empty( $login_errors ) ) :
 	?>
@@ -158,4 +155,3 @@ if ( ! tutor_utils()->is_tutor_frontend_dashboard() ) :
 </script>
 	<?php
 endif;
-delete_transient( Ajax::LOGIN_ERRORS_TRANSIENT_KEY );

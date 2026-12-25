@@ -9,10 +9,8 @@
 
 require __DIR__ . '/auth.php';
 
-docs_boot();
-
-// Editions are built separately: Crystal's assets/search contain no administrator material.
-$docs_root = __DIR__ . '/_private/' . (docs_is_admin() ? 'admin' : 'crystal');
+docs_send_security_headers();
+docs_boot(false);
 
 $types = [
     'html' => 'text/html; charset=utf-8',
@@ -36,9 +34,12 @@ $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/';
 $path = rawurldecode($path);
 
 if (!docs_is_signed_in()) {
-    header('Location: /login.php?next=' . rawurlencode($path));
+    header('Location: /login.php?next=' . rawurlencode(docs_sanitize_next($path)));
     exit;
 }
+
+// Editions are built separately: Crystal's assets/search contain no administrator material.
+$docs_root = __DIR__ . '/_private/' . (docs_is_admin() ? 'admin' : 'crystal');
 
 /* Resolve inside the build directory and confirm the result is still inside it, so a
    path of ../../.env cannot escape. */
@@ -46,7 +47,6 @@ if (str_contains($path, "\0")) { http_response_code(400); exit("Bad request\n");
 if (!docs_is_admin() && preg_match('#^/+admin(?:/|$|\.html)#i', $path)) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=utf-8');
-    header('Cache-Control: private, no-store');
     exit("This section is available to the site administrator's guide account only.\n");
 }
 $candidate = $docs_root . $path;
@@ -78,13 +78,7 @@ if ($real === false || !str_starts_with($real, $base . DIRECTORY_SEPARATOR)) {
 $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
 
 header('Content-Type: ' . ($types[$ext] ?? 'application/octet-stream'));
-header('X-Robots-Tag: noindex, nofollow');
-header('X-Content-Type-Options: nosniff');
-header('Referrer-Policy: no-referrer');
-
 // Recheck the account for every resource, including admin chunks and search data.
-header('Cache-Control: private, no-store, max-age=0, must-revalidate');
-header('Pragma: no-cache');
 header('Vary: Cookie');
 
 readfile($real);

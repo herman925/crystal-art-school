@@ -74,7 +74,7 @@ export default defineConfig({
     nav: [
       ...(admin ? [{ text: 'Administrator', link: '/admin/' }] : []),
       { text: 'Open website editor', link: 'https://crystalau.com/wp-admin/', target: '_blank' },
-      // Full navigation is required: the SPA must not fetch logout as a content page.
+      // Full navigation to the CSRF-protected POST sign-out confirmation page.
       { text: 'Sign out', link: '/logout.php', target: '_self', noIcon: true }
     ]
   },
