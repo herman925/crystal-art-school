@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) || exit;
 final class CAS_Bunny_Dashboard {
 	const PAGE_SLUG      = 'cas-bunny-dashboard';
 	const REFRESH_ACTION = 'cas_bunny_dashboard_refresh';
-	const ASSET_VERSION  = '1.3.0';
+	const ASSET_VERSION  = '1.3.1';
 
 	/**
 	 * Register admin menu, allowlist filter, and assets.
@@ -19,7 +19,7 @@ final class CAS_Bunny_Dashboard {
 	public static function boot() {
 		add_action( 'admin_menu', array( __CLASS__, 'register_menu' ), 25 );
 		add_filter( 'cas_content_allowed_pages', array( __CLASS__, 'allow_page' ) );
-		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue_assets' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue_assets' ), 20 );
 		add_filter( 'admin_body_class', array( __CLASS__, 'body_class' ) );
 	}
 
@@ -76,23 +76,40 @@ final class CAS_Bunny_Dashboard {
 	 * @return string
 	 */
 	public static function body_class( $classes ) {
-		return self::is_screen() ? $classes . ' cas-bunny-dashboard-screen' : $classes;
+		if ( ! self::is_screen() ) {
+			return $classes;
+		}
+		if ( ! str_contains( ' ' . $classes . ' ', ' cas-content-screen ' ) ) {
+			$classes .= ' cas-content-screen';
+		}
+		return $classes . ' cas-bunny-dashboard-screen';
 	}
 
 	/**
-	 * Enqueue dashboard-specific stylesheet and script.
+	 * Enqueue dashboard-specific stylesheet and script on top of Content Hub's shared styles.
 	 */
 	public static function enqueue_assets() {
 		if ( ! self::is_screen() ) {
 			return;
 		}
-		if ( function_exists( 'cas_content_ui_fonts' ) ) {
-			wp_enqueue_style( 'cas-bunny-dashboard-fonts', cas_content_ui_fonts(), array(), null );
+		$deps = array();
+		if ( function_exists( 'wp_style_is' ) && wp_style_is( 'cas-content-ui', 'enqueued' ) ) {
+			$deps[] = 'cas-content-ui';
+		} else {
+			if ( function_exists( 'cas_content_ui_fonts' ) ) {
+				wp_enqueue_style( 'cas-content-fonts', cas_content_ui_fonts(), array(), null );
+				$deps[] = 'cas-content-fonts';
+			}
+			if ( function_exists( 'cas_content_ui_stylesheet' ) ) {
+				wp_enqueue_style( 'cas-content-materials', cas_content_ui_stylesheet( 'cas-content-materials' ), array(), null );
+				wp_enqueue_style( 'cas-content-ui', cas_content_ui_stylesheet( 'cas-content-ui' ), array( 'cas-content-materials', 'cas-content-fonts' ), null );
+				$deps = array( 'cas-content-ui' );
+			}
 		}
 		wp_enqueue_style(
 			'cas-bunny-dashboard',
 			plugins_url( 'assets/dashboard.css', __FILE__ ),
-			array(),
+			$deps,
 			self::ASSET_VERSION
 		);
 		wp_enqueue_script(
@@ -164,18 +181,18 @@ final class CAS_Bunny_Dashboard {
 
 		ob_start();
 		?>
-		<div class="wrap cas-bd-wrap" data-cas-bunny-dashboard="readonly">
-			<header class="cas-bd-header">
+		<div class="wrap cas-content-ui cas-bd-wrap" data-cas-bunny-dashboard="readonly">
+			<header class="cas-editor-header cas-bd-header">
 				<div class="cas-bd-header-main">
 					<a class="cas-bd-back" href="<?php echo $esc_url( $hub_url ); ?>">&larr; Back to Content Hub</a>
 					<div class="cas-bd-title-row">
 						<h1>Bunny Video Dashboard</h1>
-						<span class="cas-bd-readonly-pill">Read-only</span>
+						<span class="cas-bd-readonly-pill">Read-Only</span>
 					</div>
 					<p class="cas-bd-subtitle">Read-only overview of your Bunny Stream library. Unassociated videos are kept for 7 days from when they become unused, then purged automatically.</p>
 				</div>
 				<div class="cas-bd-header-actions">
-					<a class="cas-bd-btn cas-bd-btn-primary" href="<?php echo $esc_url( $refresh_url ); ?>">Refresh list</a>
+					<a class="button button-primary cas-bd-refresh-btn" href="<?php echo $esc_url( $refresh_url ); ?>">Refresh List</a>
 					<?php if ( ! is_wp_error( $inventory ) && ! empty( $inventory['summary'] ) ) : ?>
 						<p class="cas-bd-refreshed" aria-live="polite">
 							<?php echo $just_refreshed ? 'Freshly loaded · ' : 'Updated · '; ?>
@@ -192,7 +209,7 @@ final class CAS_Bunny_Dashboard {
 					<h2>Unable to load Bunny Stream inventory</h2>
 					<p><?php echo $esc_html( $inventory->get_error_message() ); ?></p>
 					<p class="cas-bd-error-note">For safety, no automatic deletions run while Bunny Stream or WordPress reference checks are unavailable.</p>
-					<a class="cas-bd-btn" href="<?php echo $esc_url( $refresh_url ); ?>">Try again</a>
+					<a class="button" href="<?php echo $esc_url( $refresh_url ); ?>">Try Again</a>
 				</div>
 			</div>
 			<?php
@@ -204,23 +221,23 @@ final class CAS_Bunny_Dashboard {
 		?>
 
 			<section class="cas-bd-kpis" aria-label="Library summary">
-				<div class="cas-bd-kpi">
+				<div class="cas-bd-kpi cas-leather">
 					<span class="cas-bd-kpi-label">Total Bunny Videos</span>
 					<strong class="cas-bd-kpi-value"><?php echo $esc_html( (int) $summary['total_count'] ); ?></strong>
 				</div>
-				<div class="cas-bd-kpi cas-bd-kpi--good">
+				<div class="cas-bd-kpi cas-leather cas-bd-kpi--good">
 					<span class="cas-bd-kpi-label">In Use</span>
 					<strong class="cas-bd-kpi-value"><?php echo $esc_html( (int) $summary['in_use_count'] ); ?></strong>
 				</div>
-				<div class="cas-bd-kpi cas-bd-kpi--warn">
+				<div class="cas-bd-kpi cas-leather cas-bd-kpi--warn">
 					<span class="cas-bd-kpi-label">Unassociated (7-Day Purge)</span>
 					<strong class="cas-bd-kpi-value"><?php echo $esc_html( (int) $summary['unassociated_count'] ); ?></strong>
 				</div>
-				<div class="cas-bd-kpi">
+				<div class="cas-bd-kpi cas-leather">
 					<span class="cas-bd-kpi-label">Total Storage</span>
 					<strong class="cas-bd-kpi-value"><?php echo $esc_html( $summary['total_storage_formatted'] ); ?></strong>
 				</div>
-				<div class="cas-bd-kpi cas-bd-kpi--sweep">
+				<div class="cas-bd-kpi cas-leather cas-bd-kpi--sweep">
 					<span class="cas-bd-kpi-label">Next Scheduled Sweep</span>
 					<?php if ( ! empty( $summary['next_sweep_ts'] ) ) : ?>
 						<span class="cas-bd-kpi-tz"><strong>UK:</strong> <?php echo $esc_html( $summary['next_sweep_uk'] ); ?></span>
@@ -237,7 +254,7 @@ final class CAS_Bunny_Dashboard {
 						All <span class="cas-bd-count"><?php echo $esc_html( (int) $summary['total_count'] ); ?></span>
 					</button>
 					<button type="button" class="cas-bd-tab" role="tab" aria-selected="false" data-cas-filter="in_use">
-						In use <span class="cas-bd-count"><?php echo $esc_html( (int) $summary['in_use_count'] ); ?></span>
+						In Use <span class="cas-bd-count"><?php echo $esc_html( (int) $summary['in_use_count'] ); ?></span>
 					</button>
 					<button type="button" class="cas-bd-tab" role="tab" aria-selected="false" data-cas-filter="unassociated">
 						Unassociated <span class="cas-bd-count"><?php echo $esc_html( (int) $summary['unassociated_count'] ); ?></span>
@@ -254,7 +271,7 @@ final class CAS_Bunny_Dashboard {
 					</label>
 
 					<div class="cas-bd-col-menu-wrap">
-						<button type="button" class="cas-bd-btn cas-bd-col-toggle" id="cas-bd-col-toggle" aria-expanded="false" aria-controls="cas-bd-col-popover">
+						<button type="button" class="button cas-bd-col-toggle" id="cas-bd-col-toggle" aria-expanded="false" aria-controls="cas-bd-col-popover">
 							Columns
 						</button>
 						<div class="cas-bd-col-popover" id="cas-bd-col-popover" role="region" aria-label="Choose table columns" hidden>
@@ -274,7 +291,7 @@ final class CAS_Bunny_Dashboard {
 			<div class="cas-bd-table-card">
 				<div class="cas-bd-table-scroll">
 					<table class="cas-bd-table" id="cas-bd-table">
-						<thead>
+						<thead class="cas-leather">
 							<tr>
 								<th scope="col" class="cas-bd-col-video">Video</th>
 								<th scope="col" class="cas-bd-col-course">Associated Course</th>
@@ -350,10 +367,14 @@ final class CAS_Bunny_Dashboard {
 												<?php else : ?>
 													<div class="cas-bd-thumb-box">
 												<?php endif; ?>
-													<?php if ( ! empty( $v['thumbnail_url'] ) ) : ?>
-														<img src="<?php echo $esc_url( $v['thumbnail_url'] ); ?>" alt="" loading="lazy" class="cas-bd-thumb-img" />
+													<?php
+													$show_thumb = ! empty( $v['thumbnail_url'] )
+														&& ( ! class_exists( 'CAS_Bunny_Inventory' ) || CAS_Bunny_Inventory::is_displayable_thumbnail_url( $v['thumbnail_url'] ) );
+													if ( $show_thumb ) :
+														?>
+														<img src="<?php echo $esc_url( $v['thumbnail_url'] ); ?>" alt="" loading="lazy" class="cas-bd-thumb-img" onerror="this.hidden=true" />
 													<?php endif; ?>
-													<span class="cas-bd-thumb-fallback" aria-hidden="true">&#9654;</span>
+													<span class="cas-bd-thumb-fallback" aria-hidden="true"><span class="cas-bd-play-glyph">&#9654;</span></span>
 												<?php echo $can_preview ? '</button>' : '</div>'; ?>
 
 												<div class="cas-bd-video-meta">
@@ -458,7 +479,9 @@ final class CAS_Bunny_Dashboard {
 						</div>
 						<button type="button" class="cas-bd-modal-close" data-cas-modal-close aria-label="Close preview">&times;</button>
 					</div>
-					<div class="cas-bd-modal-player" id="cas-bd-spotlight-player"></div>
+					<div class="cas-bd-modal-player" id="cas-bd-spotlight-player">
+						<div class="cas-bd-modal-loading" id="cas-bd-spotlight-loading" hidden>Loading signed Bunny player…</div>
+					</div>
 					<dl class="cas-bd-modal-meta" id="cas-bd-spotlight-meta">
 						<div><dt>Course</dt><dd data-meta="course">—</dd></div>
 						<div><dt>Placement</dt><dd data-meta="placement">—</dd></div>

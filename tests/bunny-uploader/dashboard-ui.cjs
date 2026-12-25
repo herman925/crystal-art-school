@@ -29,7 +29,13 @@ class FakeEl {
   }
   get innerHTML() { return this._innerHTML; }
   set innerHTML(v) { this._innerHTML = String(v); if (v === '') this.children = []; }
-  appendChild(child) { this.children.push(child); return child; }
+  appendChild(child) { child.parentNode = this; this.children.push(child); return child; }
+  removeChild(child) {
+    const idx = this.children.indexOf(child);
+    if (idx >= 0) this.children.splice(idx, 1);
+    child.parentNode = null;
+    return child;
+  }
   getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? String(this.attrs[k]) : null; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
@@ -133,6 +139,8 @@ function buildDom(initialStore = {}) {
   const modal = new FakeEl('div', { id: 'cas-bd-spotlight', hidden: true });
   const modalTitle = new FakeEl('h2', { id: 'cas-bd-spotlight-title' });
   const modalPlayer = new FakeEl('div', { id: 'cas-bd-spotlight-player' });
+  const modalLoading = new FakeEl('div', { id: 'cas-bd-spotlight-loading', hidden: true });
+  modalPlayer.appendChild(modalLoading);
   const modalCloseBtn = new FakeEl('button', { class: 'cas-bd-modal-close', 'data-cas-modal-close': '' });
   const modalBackdrop = new FakeEl('div', { class: 'cas-bd-modal-backdrop', 'data-cas-modal-close': '' });
   const metaEls = {};
@@ -172,7 +180,7 @@ function buildDom(initialStore = {}) {
     tabAll, tabInUse, tabUnassoc, tabProc, search, emptyFilter,
     colToggleBtn, colPopover, colCbs, colCells,
     row1, row2, row3, previewAssoc, previewUnassoc,
-    modal, modalTitle, modalPlayer, modalCloseBtn, modalBackdrop, metaEls, purgeRow,
+    modal, modalTitle, modalPlayer, modalLoading, modalCloseBtn, modalBackdrop, metaEls, purgeRow,
     doc, store,
   };
 }
@@ -244,20 +252,24 @@ function buildDom(initialStore = {}) {
 {
   const ui = buildDom();
 
-  // Open associated video -> purge row hidden
+  // Open associated video -> purge row hidden, referrerPolicy set, loading hides on load
   ui.previewAssoc.dispatch('click');
   assert.equal(ui.modal.hidden, false);
+  assert.equal(ui.modalLoading.hidden, false);
   assert.equal(ui.modalTitle.textContent, 'Intro Sketching');
   assert.equal(ui.purgeRow.hidden, true, 'Associated video hides Estimated Purge in Spotlight modal');
   const iframe1 = ui.modalPlayer.querySelector('iframe');
   assert.ok(iframe1, 'Iframe mounted on open');
   assert.equal(iframe1.src, 'https://iframe.mediadelivery.net/embed/734616/50a79b27?token=tok1');
+  assert.equal(iframe1.referrerPolicy, 'strict-origin-when-cross-origin');
+  iframe1.dispatch('load');
+  assert.equal(ui.modalLoading.hidden, true, 'Loading overlay hides after iframe loads');
 
   // Close via × -> iframe src cleared & removed
   ui.modalCloseBtn.dispatch('click');
   assert.equal(ui.modal.hidden, true);
   assert.equal(iframe1.src, 'about:blank');
-  assert.equal(ui.modalPlayer.children.length, 0);
+  assert.equal(ui.modalPlayer.querySelectorAll('iframe').length, 0);
 
   // Open unassociated video -> purge row shown with UK & HK times
   ui.previewUnassoc.dispatch('click');
@@ -271,14 +283,14 @@ function buildDom(initialStore = {}) {
   ui.doc.dispatchDoc('keydown', { key: 'Escape' });
   assert.equal(ui.modal.hidden, true);
   assert.equal(iframe2.src, 'about:blank');
-  assert.equal(ui.modalPlayer.children.length, 0);
+  assert.equal(ui.modalPlayer.querySelectorAll('iframe').length, 0);
 
   // Open again and close via backdrop click
   ui.previewUnassoc.dispatch('click');
   assert.equal(ui.modal.hidden, false);
   ui.modalBackdrop.dispatch('click');
   assert.equal(ui.modal.hidden, true);
-  assert.equal(ui.modalPlayer.children.length, 0);
+  assert.equal(ui.modalPlayer.querySelectorAll('iframe').length, 0);
 }
 
 console.log('PASS: Bunny Video Dashboard UI (filters, search, column chooser persistence, Spotlight preview modal)');
