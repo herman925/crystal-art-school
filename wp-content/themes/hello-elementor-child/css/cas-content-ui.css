@@ -25,6 +25,8 @@ body.cas-content-screen #adminmenu .wp-has-current-submenu > a .wp-menu-image::b
 .cas-content-ui .cas-hub-primary { display: flex; justify-content: space-between; align-items: center; width: 100%; }
 .cas-hub-primary > span { font: 22px/1 var(--cas-body); }
 .cas-hub-preview { display: inline-block; margin-top: 12px; color: var(--cas-leather-ink) !important; font-size: 14px; text-underline-offset: 3px; }
+.cas-hub-secondary-link { display: block; width: fit-content; margin-top: 10px; color: var(--cas-leather-ink) !important; font: 500 14px/1.55 var(--cas-label); letter-spacing: .02em; text-decoration: underline; text-underline-offset: 3px; }
+.cas-hub-secondary-link:hover { color: #3d1410 !important; }
 .cas-hub-more { margin-top: 18px; }
 .cas-hub-more > summary { width: fit-content; cursor: pointer; color: var(--cas-leather-ink); font: 500 14px/1.7 var(--cas-label); }
 .cas-hub-more ul { margin: 12px 0 0; padding-left: 16px; list-style: disc; }

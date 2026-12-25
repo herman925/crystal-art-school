@@ -4,10 +4,14 @@ wp-content/mu-plugins/cas-content-customize-cap.php
 wp-content/mu-plugins/cas-elementor-mcp-guard.php
 wp-content/mu-plugins/cas-hero-lock.php
 wp-content/mu-plugins/cas-signup-lock.php
+wp-content/plugins/cas-bunny-uploader/assets/dashboard.css
+wp-content/plugins/cas-bunny-uploader/assets/dashboard.js
 wp-content/plugins/cas-bunny-uploader/assets/editor.css
 wp-content/plugins/cas-bunny-uploader/assets/editor.js
 wp-content/plugins/cas-bunny-uploader/cas-bunny-uploader.php
+wp-content/plugins/cas-bunny-uploader/dashboard.php
 wp-content/plugins/cas-bunny-uploader/includes.php
+wp-content/plugins/cas-bunny-uploader/inventory.php
 wp-content/plugins/cas-bunny-uploader/vendor/README.md
 wp-content/plugins/cas-bunny-uploader/vendor/tus-LICENSE
 wp-content/plugins/cas-bunny-uploader/vendor/tus.min.js

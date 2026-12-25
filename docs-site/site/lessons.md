@@ -50,27 +50,25 @@ paid materials; do not permanently delete a shared file while another course use
 
 **You can upload the film here in WordPress. You do not need a Bunny login or any embed code.** Start from **Content Hub → Courses → Manage Courses → course → Lessons**, open the intended lesson, and find **Lesson video** in the right sidebar (do not insert lesson videos into **Content** on the left). For a new lesson, enter its name first.
 
-1. In the right sidebar under **Lesson video**, choose **Upload video** and select the original file. The uploader checks for an existing film with the same lesson title. If no matching title is found, the upload starts automatically. If a matching title is found (or the check is unavailable), choose **Use existing** to reuse that film or **Upload as new** to start a separate transfer. The check compares lesson titles, not file contents.
-2. Keep this tab open while **Uploading** shows the percentage. The file goes directly to Bunny; it is not added to the ordinary WordPress Media library.
+1. In the right sidebar under **Lesson video**, choose **Upload video** and select the original file. The upload starts immediately and goes straight to Bunny — there is no separate existing-film picker.
+2. Keep this tab open while **Uploading** shows the progress bar and percentage. You can open **Show upload log** (or **Copy log**) if you ever need to share transfer details with the site administrator. The file goes directly to Bunny; it is not added to the ordinary WordPress Media library.
 3. Keep the tab open at 100% until the uploader confirms Bunny received the whole file. During **Processing**, you can leave once it explicitly says you can. Save any other lesson edits before leaving. When you return, reopen the same lesson and choose **Check status** if needed. When the film is ready, choose **Use this upload** if offered.
 4. When **Ready** appears, preview the film and check its duration. The uploader fills in the duration. If the preview is wrong or will not play, keep the saved film and do not apply the replacement.
-5. Use this lesson’s **Update** button, or **Save** for a new lesson. Reopen the lesson to check the saved film and duration.
+5. Use this lesson’s **Update** button, or **Save** for a new lesson. An amber **Not saved yet** reminder stays visible until you save. Reopen the lesson to check the saved film and duration.
 
 Uploading and previewing prepare a selection. **The lesson’s save is what puts that film into use.** Course changes have their own separate save control.
 
-## Choose an existing film or replace one
-
-**Choose existing** opens the approved-film list. Select the intended title, wait for **Ready**, preview it, then save the lesson. You can reuse an approved film without uploading it again.
+## Replace or remove a lesson film
 
 To replace a film, choose **Upload video** and follow the same steps. The currently saved film stays in use while the replacement uploads or processes. Once the new film is Ready, preview it and click **Update** (top right) to save the lesson. **Cancel change** abandons a proposed replacement (or **Clear** removes a selection when no film is saved yet).
 
-**Remove from lesson** stages removal from this lesson; save to apply it. It does not permanently delete the film from Bunny or remove it from other lessons. Ask the site administrator to deal with permanently deleting unused films.
+**Remove from lesson** stages removal from this lesson; save to apply it. Unassociated films that are no longer linked anywhere on the website are kept for **7 days** and then automatically purged from Bunny. You can check which films are in use or scheduled for removal in the read-only [Bunny Video Dashboard](/courses#view-bunny-video-dashboard).
 
 ## If the upload stops
 
 Leave the saved lesson film in place. When an interrupted or unfinished upload is present, choose **Resume upload**, then select the **same original file in the same browser**. The original filename, size and modification date must match. Resume is available only while the transfer’s authorisation/resource is still valid; it is not an indefinite backup.
 
-**Check status** asks Bunny for the current result. If you return after the film has processed, check its status. Choose **Use this upload** if offered, preview the film, then save the lesson. You can also look for the ready film under **Choose existing**. If you save a new lesson while its transfer is unfinished, reopen that same lesson to look for the pending upload. Do not create a second lesson to recover it.
+**Check status** asks Bunny for the current result. If you return after the film has processed, check its status. Choose **Use this upload** if offered, preview the film, then save the lesson. If you save a new lesson while its transfer is unfinished, reopen that same lesson to look for the pending upload. Do not create a second lesson to recover it.
 
 **Cancel upload** stops this transfer and prevents it being attached by that job. The saved lesson film stays unchanged. Closing the tab does not keep uploading; you may need to resume when you return.
 

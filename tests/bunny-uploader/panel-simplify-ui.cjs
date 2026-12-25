@@ -1,7 +1,7 @@
-// Offline component regression tests for simplified video panel controls:
-// primary Upload video vs quiet secondary Choose existing, 0-match auto-start,
+// Offline component regression tests for upload-only video panel controls:
+// no Choose existing button or library picker, immediate direct upload,
 // contextual Resume upload visibility, Clear / Cancel change (no "Keep saved video"),
-// and clarified top-right Update hints.
+// clarified top-right Update hints, and asset version 1.3.0.
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -110,15 +110,9 @@ async function mount(fetchImpl, options = {}) {
   function button(label) {
     return all(tree).find(x => x.type === 'button' && x.children.some(c => typeof c === 'string' && c === label));
   }
-  function buttonMatching(label) {
-    return all(tree).find(x => x.type === 'button' && x.children.some(c => typeof c === 'string' && c.includes(label)));
-  }
   function statusText() {
     const node = all(tree).find(x => x.props && x.props.role === 'status');
     return node ? node.children.filter(c => typeof c === 'string').join('') : '';
-  }
-  function allText() {
-    return all(tree).flatMap(x => x.children || []).filter(c => typeof c === 'string').join(' ');
   }
   function chooseFile(resume = false) {
     const file = { name: 'clip.mp4', size: 4096, lastModified: 123, type: 'video/mp4' };
@@ -140,9 +134,7 @@ async function mount(fetchImpl, options = {}) {
   return {
     render,
     button,
-    buttonMatching,
     statusText,
-    allText,
     chooseFile,
     flush,
     calls,
@@ -160,23 +152,31 @@ const SIG = '9'.repeat(64);
 const NOW_SEC = Math.floor(Date.now() / 1000);
 
 (async () => {
-  // 1. Source/CSS invariants: no "Keep saved video", primary & quiet link styles, asset version 1.2.2
+  // 1. Source/CSS invariants: no Choose existing, no Keep saved video, primary Upload video, asset version 1.3.0
+  assert.doesNotMatch(source, /Choose existing/i, '"Choose existing" must be completely removed from editor.js');
+  assert.doesNotMatch(source, /Upload as new/i, '"Upload as new" must be completely removed from editor.js');
+  assert.doesNotMatch(source, /Use existing/i, '"Use existing" must be completely removed from editor.js');
   assert.doesNotMatch(source, /Keep saved video/i, '"Keep saved video" wording must be removed from editor.js');
+  assert.doesNotMatch(source, /library\?/, 'editor.js must never call the /library endpoint');
   assert.match(css, /\.cas-bunny-uploader button\.cas-bunny-btn-primary\b/);
-  assert.match(css, /\.cas-bunny-uploader button\.cas-bunny-btn-link\b/);
-  assert.match(css, /background:transparent/);
-  assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.2\.2',true\);/);
-  assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.2\.2'\);/);
+  assert.doesNotMatch(css, /\.cas-bunny-library\b/);
+  assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.3\.0',true\);/);
+  assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.3\.0'\);/);
   assert.match(pluginHeader, /Version:\s*1\.1\.2/);
 
-  // 2. Idle lesson: Upload video is primary, Choose existing is quiet secondary link, Resume upload is hidden
+  // 2. Idle lesson: Upload video is primary, Choose existing is gone, Resume upload is hidden;
+  //    same-lesson recoverable upload stages Clear (not Cancel change, not Keep saved video)
   {
     const ui = await mount(async url => {
       if (url.endsWith('/contexts/' + CTX_1)) {
-        return jsonReply(200, { id: CTX_1, revision: 0, lesson: 12, current: { has_video: false }, pending: null, recoverable: null });
-      }
-      if (url.includes('library?')) {
-        return jsonReply(200, [{ id: JOB_1, title: 'Existing Film', duration: 95 }]);
+        return jsonReply(200, {
+          id: CTX_1,
+          revision: 0,
+          lesson: 12,
+          current: { has_video: false },
+          pending: null,
+          recoverable: { id: JOB_1, state: 'ready', duration: 95 },
+        });
       }
       if (url.endsWith('/selection')) {
         return jsonReply(200, { revision: 1 });
@@ -185,17 +185,15 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
     }, { initialInput: CTX_1 + ':0' });
 
     assert.equal(ui.button('Upload video').props.className, 'cas-bunny-btn-primary');
-    assert.equal(ui.button('Choose existing').props.className, 'cas-bunny-btn-link');
+    assert.equal(ui.button('Choose existing'), undefined, 'Choose existing must not exist');
     assert.equal(ui.button('Resume upload'), undefined, 'Resume upload must be hidden when idle');
 
     ui.watch();
     await ui.flush();
     assert.equal(ui.button('Resume upload'), undefined, 'Resume upload stays hidden when server has no pending upload');
+    assert.ok(ui.button('Use this upload'), 'Same-lesson leave-and-return recovery remains available');
 
-    // Choose existing still works and stages Clear (not Cancel change, not Keep saved video) when no saved video exists
-    ui.button('Choose existing').props.onClick();
-    await ui.flush();
-    ui.buttonMatching('Existing Film').props.onClick();
+    ui.button('Use this upload').props.onClick();
     await ui.flush();
 
     assert.equal(ui.statusText(), 'Ready — click Update (top right) to save this video to the lesson.');
@@ -206,17 +204,21 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
     ui.button('Clear').props.onClick();
     await ui.flush();
     assert.equal(ui.button('Clear'), undefined);
-    assert.equal(ui.statusText(), 'Selection cleared. Choose a film for this lesson.');
+    assert.equal(ui.statusText(), 'Selection cleared. Upload a film for this lesson.');
   }
 
-  // 3. Lesson with an existing saved video: staging a replacement shows Cancel change (not Clear, not Keep saved video)
+  // 3. Lesson with an existing saved video: staging a replacement via same-lesson recovery shows Cancel change
   {
     const ui = await mount(async url => {
       if (url.endsWith('/contexts/' + CTX_1)) {
-        return jsonReply(200, { id: CTX_1, revision: 0, lesson: 12, current: { has_video: true, duration: 60 }, pending: null, recoverable: null });
-      }
-      if (url.includes('library?')) {
-        return jsonReply(200, [{ id: JOB_1, title: 'Replacement Film', duration: 120 }]);
+        return jsonReply(200, {
+          id: CTX_1,
+          revision: 0,
+          lesson: 12,
+          current: { has_video: true, duration: 60 },
+          pending: null,
+          recoverable: { id: JOB_1, state: 'ready', duration: 120 },
+        });
       }
       if (url.endsWith('/selection')) {
         return jsonReply(200, { revision: 1 });
@@ -226,11 +228,10 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
 
     ui.watch();
     await ui.flush();
+    assert.equal(ui.button('Choose existing'), undefined);
     assert.equal(ui.button('Resume upload'), undefined);
 
-    ui.button('Choose existing').props.onClick();
-    await ui.flush();
-    ui.buttonMatching('Replacement Film').props.onClick();
+    ui.button('Use this upload').props.onClick();
     await ui.flush();
 
     assert.equal(ui.statusText(), 'Ready — click Update (top right) to save this video to the lesson.');
@@ -244,28 +245,31 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
     assert.equal(ui.statusText(), 'Change cancelled. The saved film is unchanged.');
   }
 
-  // 4. Course Highlights mode: quiet Choose existing, hidden Resume upload, highlights ready prompt, Clear vs Cancel change
+  // 4. Course Highlights mode: no Choose existing, hidden Resume upload, highlights ready prompt, Clear
   {
     const ui = await mount(async url => {
-      if (url.endsWith('/contexts')) {
-        return jsonReply(200, { id: CTX_1, revision: 0, current: { has_video: false } });
-      }
-      if (url.includes('library?')) {
-        return jsonReply(200, [{ id: JOB_1, title: 'Public Highlight', duration: 45 }]);
+      if (url.endsWith('/contexts/' + CTX_1)) {
+        return jsonReply(200, {
+          id: CTX_1,
+          revision: 0,
+          current: { has_video: false },
+          pending: null,
+          recoverable: { id: JOB_1, state: 'ready', duration: 45 },
+        });
       }
       if (url.endsWith('/selection')) {
         return jsonReply(200, { revision: 1 });
       }
       throw new Error('Unexpected fetch: ' + url);
-    }, { highlight: true });
+    }, { highlight: true, initialInput: CTX_1 + ':0' });
 
     assert.equal(ui.button('Upload video').props.className, 'cas-bunny-btn-primary');
-    assert.equal(ui.button('Choose existing').props.className, 'cas-bunny-btn-link');
+    assert.equal(ui.button('Choose existing'), undefined);
     assert.equal(ui.button('Resume upload'), undefined);
 
-    ui.button('Choose existing').props.onClick();
+    ui.watch();
     await ui.flush();
-    ui.buttonMatching('Public Highlight').props.onClick();
+    ui.button('Use this upload').props.onClick();
     await ui.flush();
 
     assert.equal(ui.statusText(), 'Ready — click Update (top right) to save this highlights video.');
@@ -273,11 +277,10 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
     assert.equal(ui.button('Keep saved video'), undefined);
   }
 
-  // 5. Resume upload lifecycle: hidden while idle & uploading -> shown on TUS error -> hidden after cancel
+  // 5. Direct upload & Resume upload lifecycle: no /library call -> TUS starts immediately -> error shows Resume -> cancel hides it
   {
     const ui = await mount(async url => {
       if (url.endsWith('/contexts')) return jsonReply(200, { id: CTX_1, revision: 0, current: { has_video: false } });
-      if (url.includes('library?')) return jsonReply(200, []);
       if (url.endsWith('/uploads')) return jsonReply(200, { id: JOB_1, state: 'uploading', expires: NOW_SEC + 3600 });
       if (url.endsWith('/authorisation')) {
         return jsonReply(200, { endpoint: 'https://video.bunnycdn.com/tusupload', video: '12345678-1234-4123-8123-abcdef987654', library: '1', expires: NOW_SEC + 3600, signature: SIG });
@@ -290,9 +293,10 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
     ui.chooseFile(false);
     await ui.flush();
 
-    assert.equal(ui.tusInstances.length, 1, '0 matches started TUS upload directly');
-    assert.equal(ui.button('Upload as new'), undefined, 'no Upload as new pause on 0 matches');
-    assert.equal(ui.button('Cancel check'), undefined, 'Cancel check cleared once upload starts');
+    assert.equal(ui.calls.some(c => c.url.includes('library')), false, 'must never call /library');
+    assert.equal(ui.tusInstances.length, 1, 'Upload video started TUS upload immediately');
+    assert.equal(ui.button('Upload as new'), undefined);
+    assert.equal(ui.button('Cancel check'), undefined);
     assert.equal(ui.button('Resume upload'), undefined, 'hidden while transfer is actively uploading');
 
     // Simulate network drop
@@ -323,7 +327,6 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
     assert.ok(ui.button('Resume upload'), 'reopened pending uploading job shows Resume upload');
     assert.ok(ui.button('Check status'), 'reopened pending job shows Check status');
 
-    // Switch to another lesson with no pending upload
     ui.input.value = CTX_2 + ':0';
     ui.watch();
     await ui.flush();
@@ -350,7 +353,7 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
     assert.ok(storedUi.button('Resume upload'), 'unbound new lesson with stored browser transfer shows Resume upload');
   }
 
-  console.log('PASS: simplified video panel controls, 0-match auto-start, contextual Resume upload, Clear/Cancel change, and Update hints');
+  console.log('PASS: upload-only video panel controls (no Choose existing, direct upload, contextual Resume, Clear/Cancel change, Update hints)');
 })().catch(e => {
   console.error(e);
   process.exitCode = 1;
