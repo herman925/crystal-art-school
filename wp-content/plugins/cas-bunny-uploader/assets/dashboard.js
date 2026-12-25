@@ -28,10 +28,13 @@
     var activeFilter = 'all';
     var searchQuery = '';
 
-    // Graceful thumbnail fallback if remote CDN image cannot load.
+    // Graceful thumbnail fallback if a remote image fails before or after DOMContentLoaded.
     Array.prototype.forEach.call(root.querySelectorAll('.cas-bd-thumb-img'), function (img) {
+      if (img.complete && img.naturalWidth === 0) {
+        img.hidden = true;
+      }
       img.addEventListener('error', function () {
-        img.style.display = 'none';
+        img.hidden = true;
       });
     });
 
@@ -179,6 +182,7 @@
     var modal = root.querySelector('#cas-bd-spotlight');
     var modalTitle = root.querySelector('#cas-bd-spotlight-title');
     var modalPlayer = root.querySelector('#cas-bd-spotlight-player');
+    var modalLoading = root.querySelector('#cas-bd-spotlight-loading');
     var lastFocused = null;
 
     function setMeta(key, value) {
@@ -220,14 +224,23 @@
         }
       }
 
-      // Mount fresh iframe only while modal is open.
-      modalPlayer.innerHTML = '';
+      // Mount fresh iframe only while modal is open (preserving loading overlay node if present).
+      var existingIframes = modalPlayer.querySelectorAll('iframe');
+      Array.prototype.forEach.call(existingIframes, function (node) {
+        node.src = 'about:blank';
+        if (node.parentNode) node.parentNode.removeChild(node);
+      });
+      if (modalLoading) modalLoading.hidden = false;
       var iframe = document.createElement('iframe');
       iframe.src = url;
       iframe.title = (trigger.getAttribute('data-title') || 'Video') + ' preview';
       iframe.allow = 'accelerometer; gyroscope; encrypted-media; picture-in-picture; fullscreen';
       iframe.allowFullscreen = true;
       iframe.loading = 'eager';
+      iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+      iframe.addEventListener('load', function () {
+        if (modalLoading) modalLoading.hidden = true;
+      });
       modalPlayer.appendChild(iframe);
 
       modal.hidden = false;
@@ -239,10 +252,16 @@
       if (!modal || modal.hidden) return;
       // Immediately clear iframe src and remove node so audio playback halts instantly.
       if (modalPlayer) {
-        var iframe = modalPlayer.querySelector('iframe');
-        if (iframe) iframe.src = 'about:blank';
-        modalPlayer.innerHTML = '';
+        var iframes = modalPlayer.querySelectorAll('iframe');
+        Array.prototype.forEach.call(iframes, function (iframe) {
+          iframe.src = 'about:blank';
+          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        });
+        if (!modalLoading) {
+          modalPlayer.innerHTML = '';
+        }
       }
+      if (modalLoading) modalLoading.hidden = true;
       modal.hidden = true;
       if (lastFocused && typeof lastFocused.focus === 'function') {
         lastFocused.focus();

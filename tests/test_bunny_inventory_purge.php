@@ -446,4 +446,38 @@ assert_true( 20 === $cap_res['purged'], 'Safety cap limits deletions to 20 per r
 assert_true( 5 === $cap_res['skipped_cap'], '5 remaining videos deferred to next sweep' );
 assert_true( 20 === count( $deleted_guids ), 'Exactly 20 DELETE requests executed' );
 
+// 2g. Thumbnail URL filter blocks unsigned *.b-cdn.net URLs (403 on token-auth pull zones) and allows signed/other HTTPS URLs.
+assert_true( ! CAS_Bunny_Inventory::is_displayable_thumbnail_url( 'https://vz-28830ea5-513.b-cdn.net/50a79b27-a32b-4a0f-9d53-81bbc065c7c3/thumbnail.jpg' ), 'Unsigned b-cdn.net thumbnail must not be rendered' );
+assert_true( CAS_Bunny_Inventory::is_displayable_thumbnail_url( 'https://vz-28830ea5-513.b-cdn.net/bcdn_token=abc&expires=123/50a79b27/thumbnail.jpg' ), 'Signed b-cdn.net thumbnail is displayable' );
+assert_true( CAS_Bunny_Inventory::is_displayable_thumbnail_url( 'https://crystalau.com/wp-content/uploads/poster.jpg' ), 'Regular HTTPS thumbnail is displayable' );
+
+// 2h. Redundant "Upload ready (awaiting lesson save...)" / "Staged in editor" text is suppressed once saved in _video;
+//     unsaved staged+ready video collapses to one clean "Staged in editor" label.
+$g_saved_with_job   = '30000000-0000-4000-8000-000000000001';
+$g_unsaved_staged   = '30000000-0000-4000-8000-000000000002';
+$all_mock_pages     = array(
+	1 => array(
+		$make_video( $g_saved_with_job, 'Already Saved Lesson' ),
+		$make_video( $g_unsaved_staged, 'Unsaved Staged Lesson' ),
+	),
+);
+$wpdb->video_rows = array(
+	(object) array( 'ID' => 620, 'post_type' => 'lesson', 'post_status' => 'publish', 'post_title' => 'Intro Sketching', 'meta_value' => 'https://iframe.mediadelivery.net/embed/734616/' . $g_saved_with_job, 'topic_id' => 555, 'topic_status' => 'publish', 'course_id' => 549, 'course_status' => 'publish', 'course_title' => 'Trees Course' ),
+);
+$wpdb->free_rows = $wpdb->content_rows = $wpdb->elementor_rows = $wpdb->option_rows = array();
+$wpdb->job_rows = array(
+	(object) array( 'id' => str_repeat( '1', 32 ), 'video_id' => $g_saved_with_job, 'state' => 'ready', 'target' => 'lesson', 'course_id' => 549, 'lesson_id' => 620, 'course_title' => 'Trees Course', 'course_status' => 'publish', 'lesson_title' => 'Intro Sketching' ),
+	(object) array( 'id' => str_repeat( '2', 32 ), 'video_id' => $g_unsaved_staged, 'state' => 'ready', 'target' => 'lesson', 'course_id' => 549, 'lesson_id' => 621, 'course_title' => 'Trees Course', 'course_status' => 'publish', 'lesson_title' => 'Pencil Hatching' ),
+);
+$wpdb->ctx_rows = array(
+	(object) array( 'video_id' => $g_saved_with_job, 'target' => 'lesson', 'course_id' => 549, 'lesson_id' => 620, 'course_title' => 'Trees Course', 'course_status' => 'publish', 'lesson_title' => 'Intro Sketching' ),
+	(object) array( 'video_id' => $g_unsaved_staged, 'target' => 'lesson', 'course_id' => 549, 'lesson_id' => 621, 'course_title' => 'Trees Course', 'course_status' => 'publish', 'lesson_title' => 'Pencil Hatching' ),
+);
+$dedup_inv = CAS_Bunny_Inventory::build_inventory( array( 'bypass_cache' => true, 'now' => $t0 ) );
+$dedup_map = array();
+foreach ( $dedup_inv['videos'] as $v ) { $dedup_map[ $v['guid'] ] = $v; }
+assert_true( 'Lesson: Intro Sketching' === $dedup_map[ $g_saved_with_job ]['placement_label'], 'Saved lesson must not append redundant Upload ready/Staged note (got: ' . $dedup_map[ $g_saved_with_job ]['placement_label'] . ')' );
+assert_true( 'Staged in editor: Pencil Hatching' === $dedup_map[ $g_unsaved_staged ]['placement_label'], 'Unsaved staged+ready video must show single Staged in editor label (got: ' . $dedup_map[ $g_unsaved_staged ]['placement_label'] . ')' );
+assert_true( '' === $dedup_map[ $g_saved_with_job ]['thumbnail_url'], 'Unsigned b-cdn.net thumbnail_url must be cleared in inventory output' );
+
 echo "PASS: server-side Choose existing denial + Bunny inventory classifier & fail-closed 7-day auto-purge\n";

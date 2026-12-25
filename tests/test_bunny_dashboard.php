@@ -64,6 +64,8 @@ function wp_die( $msg = '', $title = '', $args = array() ) {
 require __DIR__ . '/../wp-content/plugins/cas-bunny-uploader/inventory.php';
 require __DIR__ . '/../wp-content/plugins/cas-bunny-uploader/dashboard.php';
 require __DIR__ . '/../wp-content/themes/hello-elementor-child/inc/cas-content-hub.php';
+define( 'CAS_CONTENT_CAP', 'manage_cas_content' );
+require __DIR__ . '/../wp-content/themes/hello-elementor-child/inc/cas-content-ui.php';
 
 CAS_Bunny_Dashboard::boot();
 
@@ -201,11 +203,24 @@ $inventory = array(
 
 $html = CAS_Bunny_Dashboard::render_markup( $inventory, 'https://crystalau.com/wp-admin/admin.php?page=cas-content-hub', 'https://crystalau.com/wp-admin/admin.php?page=cas-bunny-dashboard&refresh=1&_wpnonce=abc', false );
 
-// Read-only security assertions.
+// Read-only security & Content Hub theme alignment assertions.
+assert_true( '1.3.1' === CAS_Bunny_Dashboard::ASSET_VERSION, 'Dashboard asset version must be bumped to 1.3.1' );
+assert_true( str_contains( $html, 'wrap cas-content-ui cas-bd-wrap' ), 'Dashboard must use shared Content Hub .cas-content-ui wrapper' );
+assert_true( str_contains( $html, 'cas-editor-header cas-bd-header' ), 'Dashboard header must align with Content Hub .cas-editor-header' );
+assert_true( str_contains( $html, 'cas-bd-kpi cas-leather' ), 'KPI cards must use Content Hub .cas-leather stitched texture' );
+assert_true( str_contains( $html, '<thead class="cas-leather">' ), 'Table header must use Content Hub .cas-leather texture' );
+assert_true( ! str_contains( $html, 'vz-test.b-cdn.net/50a79b27' ), 'Unsigned b-cdn.net thumbnail must not render a broken <img> tag' );
 assert_true( ! str_contains( $html, CAS_BUNNY_TOKEN_KEY ), 'Signing key must NEVER appear in dashboard HTML' );
 assert_true( ! str_contains( $html, '<form' ), 'Read-only dashboard must contain zero mutation forms' );
 assert_true( ! preg_match( '/<button[^>]*>\s*(?:Delete|Purge|Rename|Remove|Upload|Edit)\b/i', $html ), 'Read-only dashboard must expose zero delete/purge/rename/upload/edit buttons' );
 assert_true( str_contains( $html, 'data-cas-bunny-dashboard="readonly"' ), 'Readonly dashboard root present' );
+
+// Content Hub shared stylesheet screen hook includes cas-bunny-dashboard.
+$_GET['page']         = 'cas-bunny-dashboard';
+$GLOBALS['test_caps'] = array( 'manage_cas_content' => true );
+assert_true( cas_content_ui_screen(), 'cas_content_ui_screen() must include cas-bunny-dashboard' );
+assert_true( cas_content_ui_is_hub_styled(), 'cas_content_ui_is_hub_styled() must enable Hub theme on cas-bunny-dashboard' );
+unset( $_GET['page'] );
 
 // UK & HK timestamps and conditional Estimated Purge assertions.
 assert_true( str_contains( $html, '24 Dec 2026, 13:28 GMT' ), 'UK upload time rendered' );

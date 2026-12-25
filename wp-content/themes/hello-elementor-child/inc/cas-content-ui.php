@@ -10,7 +10,7 @@ function cas_content_ui_screen() {
 	}
 
 	$pages = array(
-		'cas-content-hub', 'cas-content-home-page', 'cas-content-about-page', 'cas-content-site-details',
+		'cas-content-hub', 'cas-bunny-dashboard', 'cas-content-home-page', 'cas-content-about-page', 'cas-content-site-details',
 		'cas-content-about', 'cas-content-blog', 'cas-content-free-videos', 'cas-content-home',
 		'cas-content-contact', 'cas-content-hero', 'cas-content-home-images', 'cas-content-about-image', 'cas-content-brand-images',
 	);
@@ -33,9 +33,14 @@ function cas_content_ui_stylesheet( $name ) {
 	return get_stylesheet_directory_uri() . '/css/' . $name . '.css?ver=' . filemtime( get_stylesheet_directory() . '/css/' . $name . '.css' );
 }
 
+function cas_content_ui_is_hub_styled() {
+	$page = $_GET['page'] ?? '';
+	return is_string( $page ) && in_array( $page, array( 'cas-content-hub', 'cas-bunny-dashboard' ), true );
+}
+
 add_action( 'admin_enqueue_scripts', function () {
 	if ( ! cas_content_ui_screen() ) { return; }
-	if ( ( $_GET['page'] ?? '' ) !== 'cas-content-hub' ) {
+	if ( ! cas_content_ui_is_hub_styled() ) {
 		wp_enqueue_style( 'cas-content-editor-nav', cas_content_ui_stylesheet( 'cas-content-editor-nav' ), array(), null );
 		return;
 	}
@@ -45,7 +50,7 @@ add_action( 'admin_enqueue_scripts', function () {
 } );
 
 add_filter( 'admin_body_class', function ( $classes ) {
-	return cas_content_ui_screen() && ( $_GET['page'] ?? '' ) === 'cas-content-hub' ? $classes . ' cas-content-screen' : $classes;
+	return cas_content_ui_screen() && cas_content_ui_is_hub_styled() ? $classes . ' cas-content-screen' : $classes;
 } );
 
 /** Inner editors intentionally keep the native WordPress appearance. */

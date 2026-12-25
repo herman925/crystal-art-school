@@ -561,6 +561,7 @@ final class CAS_Bunny_Inventory {
 							'placement_label' => $label,
 							'post_status'     => 'draft',
 							'active_job'      => true,
+							'job_state'       => (string) $job->state,
 						)
 					);
 				}
@@ -611,6 +612,7 @@ final class CAS_Bunny_Inventory {
 							'placement_label' => 'Staged in editor' . ( $lesson_title ? ': ' . $lesson_title : '' ),
 							'post_status'     => 'draft',
 							'active_job'      => true,
+							'job_state'       => 'staged',
 						)
 					);
 				}
@@ -853,6 +855,34 @@ final class CAS_Bunny_Inventory {
 	}
 
 	/**
+	 * Whether a thumbnail URL is safe to render directly in an <img> tag without triggering
+	 * token-auth 403 broken-image icons.
+	 *
+	 * Bunny Stream pull zones on *.b-cdn.net enforce CDN Token Authentication (bcdn_token),
+	 * so raw unsigned thumbnailUrl values return HTTP 403 in the browser.
+	 *
+	 * @param mixed $url Raw thumbnail URL.
+	 * @return bool
+	 */
+	public static function is_displayable_thumbnail_url( $url ) {
+		if ( ! is_string( $url ) ) {
+			return false;
+		}
+		$clean = trim( $url );
+		if ( '' === $clean || ! preg_match( '~^https://[a-z0-9.-]+/~i', $clean ) ) {
+			return false;
+		}
+		$host = strtolower( (string) parse_url( $clean, PHP_URL_HOST ) );
+		if ( '' === $host ) {
+			return false;
+		}
+		if ( str_ends_with( $host, '.b-cdn.net' ) || 'b-cdn.net' === $host ) {
+			return str_contains( $clean, 'bcdn_token=' ) || str_contains( $clean, 'token=' );
+		}
+		return true;
+	}
+
+	/**
 	 * Build the complete single-source-of-truth Bunny video inventory.
 	 *
 	 * @param array $options Optional keys:
@@ -955,18 +985,49 @@ final class CAS_Bunny_Inventory {
 
 			if ( $associated ) {
 				// Prefer non-job permanent content references over transient job rows when both exist.
-				$sorted_refs = $active_refs;
-				usort(
-					$sorted_refs,
-					static function ( $a, $b ) {
-						return (int) ! empty( $a['active_job'] ) <=> (int) ! empty( $b['active_job'] );
+				$permanent_refs = array();
+				$job_refs       = array();
+				foreach ( $active_refs as $ref ) {
+					if ( empty( $ref['active_job'] ) ) {
+						$permanent_refs[] = $ref;
+					} else {
+						$job_refs[] = $ref;
 					}
-				);
+				}
+				$sorted_refs = array_merge( $permanent_refs, $job_refs );
 				foreach ( $sorted_refs as $ref ) {
 					if ( '' === $course_title && ! empty( $ref['course_title'] ) ) {
 						$course_title        = $ref['course_title'];
 						$course_status       = (string) ( $ref['course_status'] ?? '' );
 						$course_status_label = '' !== $course_status ? self::format_post_status( $course_status ) : '';
+					}
+				}
+
+				$has_permanent = ! empty( $permanent_refs );
+				foreach ( $permanent_refs as $ref ) {
+					if ( ! empty( $ref['placement_label'] ) && ! in_array( $ref['placement_label'], $placement_labels, true ) ) {
+						$placement_labels[] = $ref['placement_label'];
+					}
+				}
+
+				// When already saved in WordPress (_video, etc.), suppress redundant "Upload ready" / "Staged"
+				// job notes while still surfacing genuinely in-flight uploading/processing jobs.
+				$has_staged_job = false;
+				foreach ( $job_refs as $ref ) {
+					if ( 'staged' === ( $ref['job_state'] ?? '' ) ) {
+						$has_staged_job = true;
+						break;
+					}
+				}
+				foreach ( $job_refs as $ref ) {
+					$jstate = (string) ( $ref['job_state'] ?? '' );
+					$in_flight = in_array( $jstate, array( 'creating', 'uploading', 'processing' ), true );
+					if ( $has_permanent && ! $in_flight ) {
+						continue;
+					}
+					// If an unsaved video has both a "Staged in editor" context and a "ready" job, show one clean label.
+					if ( ! $has_permanent && $has_staged_job && 'ready' === $jstate ) {
+						continue;
 					}
 					if ( ! empty( $ref['placement_label'] ) && ! in_array( $ref['placement_label'], $placement_labels, true ) ) {
 						$placement_labels[] = $ref['placement_label'];
@@ -980,10 +1041,8 @@ final class CAS_Bunny_Inventory {
 				$trash_note  = 'In Trash (' . ( $first_trash['placement_label'] ?: $first_trash['course_title'] ) . ')';
 			}
 
-			$thumb_url = is_string( $item['thumbnailUrl'] ?? null ) ? trim( $item['thumbnailUrl'] ) : '';
-			if ( '' !== $thumb_url && ! preg_match( '~^https://[a-z0-9.-]+/~i', $thumb_url ) ) {
-				$thumb_url = '';
-			}
+			$raw_thumb = is_string( $item['thumbnailUrl'] ?? null ) ? trim( $item['thumbnailUrl'] ) : '';
+			$thumb_url = self::is_displayable_thumbnail_url( $raw_thumb ) ? $raw_thumb : '';
 
 			$duration_sec = max( 0, (int) ( $item['length'] ?? 0 ) );
 			$raw_title    = is_string( $item['title'] ?? null ) ? trim( $item['title'] ) : '';
