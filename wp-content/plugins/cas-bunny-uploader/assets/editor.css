@@ -16,6 +16,7 @@ div:has(>input[name="_cas_bunny_edit"]),div:has(>input[name="_cas_bunny_course_e
 
 .cas-bunny-public-notice{padding:10px;border-left:4px solid #b26200;background:#fff8e5}
 .cas-bunny-public-confirm{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5;margin:12px 0}
+.cas-bunny-public-hint{margin:0;font-size:12px;color:#5c3400;font-weight:600}
 
 .cas-bunny-progress{margin:10px 0;padding:10px 12px;border:1px solid #dcdcde;border-radius:6px;background:#f6f7f7;min-width:0}
 .cas-bunny-progress-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 8px;margin-bottom:6px;font-size:12px;line-height:1.4}

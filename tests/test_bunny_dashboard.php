@@ -105,8 +105,8 @@ $gn = CAS_Bunny_Inventory::format_uk_hk( $t0 );
 
 $inventory = array(
 	'summary' => array(
-		'total_count'             => 3,
-		'in_use_count'            => 2,
+		'total_count'             => 4,
+		'in_use_count'            => 3,
 		'unassociated_count'      => 1,
 		'processing_failed_count' => 1,
 		'total_storage_bytes'     => 2500000000,
@@ -134,6 +134,7 @@ $inventory = array(
 			'uploaded_uk'              => $up['uk'],
 			'uploaded_hk'              => $up['hk'],
 			'associated'               => true,
+			'in_trash'                 => false,
 			'protected'                => true,
 			'course_title'             => 'Watercolour Trees',
 			'course_status'            => 'publish',
@@ -160,6 +161,7 @@ $inventory = array(
 			'uploaded_uk'              => $up['uk'],
 			'uploaded_hk'              => $up['hk'],
 			'associated'               => false,
+			'in_trash'                 => false,
 			'protected'                => false,
 			'course_title'             => '',
 			'course_status'            => '',
@@ -186,6 +188,7 @@ $inventory = array(
 			'uploaded_uk'              => $up['uk'],
 			'uploaded_hk'              => $up['hk'],
 			'associated'               => true,
+			'in_trash'                 => false,
 			'protected'                => true,
 			'course_title'             => 'Watercolour Trees',
 			'course_status'            => 'draft',
@@ -198,13 +201,44 @@ $inventory = array(
 			'estimated_purge_relative' => '',
 			'preview_url'              => '',
 		),
+		array(
+			'guid'                     => '88888888-8888-4888-8888-888888888888',
+			'title'                    => 'Trashed Course Lesson',
+			'status_key'               => 'ready',
+			'status_label'             => 'Ready',
+			'duration_formatted'       => '4:10',
+			'storage_formatted'        => '112.0 MB',
+			'resolution_label'         => '1080p · 1920×1080 · x264',
+			'format_label'             => 'HLS Stream',
+			'views'                    => 0,
+			'thumbnail_url'            => '',
+			'uploaded_uk'              => $up['uk'],
+			'uploaded_hk'              => $up['hk'],
+			'associated'               => false,
+			'in_trash'                 => true,
+			'protected'                => true,
+			'course_title'             => 'Archived Demo Course',
+			'course_status'            => 'trash',
+			'course_status_label'      => 'In Trash (protected until emptied)',
+			'placement_label'          => 'In Trash (protected until emptied) — Lesson: Old Demo',
+			'trash_note'               => 'In Trash (protected until emptied) — Lesson: Old Demo',
+			'estimated_purge_at'       => null,
+			'estimated_purge_uk'       => '',
+			'estimated_purge_hk'       => '',
+			'estimated_purge_relative' => '',
+			'preview_url'              => 'https://iframe.mediadelivery.net/embed/734616/88888888-8888-4888-8888-888888888888?autoplay=false&preload=false&token=signedtok789&expires=1800000000',
+		),
 	),
 );
 
 $html = CAS_Bunny_Dashboard::render_markup( $inventory, 'https://crystalau.com/wp-admin/admin.php?page=cas-content-hub', 'https://crystalau.com/wp-admin/admin.php?page=cas-bunny-dashboard&refresh=1&_wpnonce=abc', false );
 
 // Read-only security & Content Hub theme alignment assertions.
-assert_true( '1.3.1' === CAS_Bunny_Dashboard::ASSET_VERSION, 'Dashboard asset version must be bumped to 1.3.1' );
+assert_true( '1.3.2' === CAS_Bunny_Dashboard::ASSET_VERSION, 'Dashboard asset version must be bumped to 1.3.2' );
+assert_true( str_contains( $html, 'data-cas-rendered-at="' ), 'Dashboard root must include render timestamp attribute' );
+assert_true( str_contains( $html, 'id="cas-bd-spotlight-expiry"' ) && str_contains( $html, 'Refresh List' ), 'Spotlight modal must include hidden 1-hour expiry notice prompting Refresh List' );
+assert_true( str_contains( $html, 'In Trash (protected until emptied)' ), 'Trashed video row must clearly render In Trash (protected until emptied)' );
+assert_true( str_contains( $html, 'Protected while in WordPress Trash until emptied' ), 'Trashed video purge cell must explain Trash protection' );
 assert_true( str_contains( $html, 'wrap cas-content-ui cas-bd-wrap' ), 'Dashboard must use shared Content Hub .cas-content-ui wrapper' );
 assert_true( str_contains( $html, 'cas-editor-header cas-bd-header' ), 'Dashboard header must align with Content Hub .cas-editor-header' );
 assert_true( str_contains( $html, 'cas-bd-kpi cas-leather' ), 'KPI cards must use Content Hub .cas-leather stitched texture' );

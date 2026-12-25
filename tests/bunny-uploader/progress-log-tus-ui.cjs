@@ -255,6 +255,8 @@ async function mount(fetchImpl, options = {}) {
     chooseFile,
     flush,
     calls,
+    input,
+    watch: () => interval && interval(),
     tusInstances,
     copiedTexts,
     get execCopyCalls() { return execCopyCalls; },
@@ -613,14 +615,169 @@ const VIDEO_GUID = '12345678-1234-4123-8123-abcdef987654';
 
   // 7. Asset cache-busting versions & CSS classes
   {
-    assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.3\.0',true\);/);
-    assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.3\.0'\);/);
+    assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.3\.2',true\);/);
+    assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.3\.2'\);/);
     assert.match(pluginHeader, /Version:\s*1\.1\.2/);
     assert.match(css, /\.cas-bunny-progress\b/);
     assert.match(css, /\.cas-bunny-log-entries\b/);
   }
 
-  console.log('PASS: live progress bar, upload log, secret redaction, TUS error surfacing, and proactive signature refresh checks');
+  // 8. U3: Pre-flight validation rejects 0-byte files & non-video MIME/extensions without calling /uploads
+  {
+    const ui = await mount(async url => {
+      if (url.endsWith('/contexts')) return jsonReply(200, { id: 'a'.repeat(32), revision: 0, current: { has_video: false } });
+      if (url.endsWith('/uploads')) return jsonReply(200, { id: '1'.repeat(32), state: 'uploading', expires: 1766650000 });
+      if (url.endsWith('/authorisation')) return jsonReply(200, { endpoint: 'https://video.bunnycdn.com/tusupload', video: VIDEO_GUID, library: '99999', now: 1766590000, expires: 1766597200, signature: SIG_1 });
+      throw new Error('Unexpected fetch: ' + url);
+    });
+
+    // 0-byte video rejected before any API call
+    ui.chooseFile({ name: 'empty.mp4', size: 0, type: 'video/mp4' });
+    await ui.flush();
+    assert.equal(ui.calls.length, 0, 'U3: 0-byte file must not call /contexts or /uploads');
+    assert.match(ui.alertText(), /empty \(0 bytes\)/i);
+
+    // Non-video MIME rejected before any API call
+    ui.chooseFile({ name: 'photo.png', size: 5000, type: 'image/png' });
+    await ui.flush();
+    assert.equal(ui.calls.length, 0, 'U3: image/png file must not call /contexts or /uploads');
+    assert.match(ui.alertText(), /not appear to be a supported video file/i);
+
+    // Empty MIME with non-video extension rejected
+    ui.chooseFile({ name: 'notes.pdf', size: 5000, type: '' });
+    await ui.flush();
+    assert.equal(ui.calls.length, 0, 'U3: .pdf with empty MIME must be rejected');
+    assert.match(ui.alertText(), /not appear to be a supported video file/i);
+
+    // Empty MIME with valid video extension (.mov) accepted!
+    ui.chooseFile({ name: 'studio-clip.mov', size: 10240, type: '' });
+    await ui.flush();
+    assert.equal(ui.tusInstances.length, 1, 'U3: .mov with empty browser MIME should proceed to upload');
+  }
+
+  // 9. U4: Context switch aborts active upload and clears error, recoverable, and received
+  {
+    const CTX_A = '1'.repeat(32);
+    const CTX_B = '2'.repeat(32);
+    const ui = await mount(async url => {
+      if (url.endsWith('/contexts/' + CTX_A)) {
+        return jsonReply(200, { id: CTX_A, revision: 0, lesson: 10, current: { has_video: false }, pending: null, recoverable: { id: '3'.repeat(32), state: 'ready', duration: 30 } });
+      }
+      if (url.endsWith('/uploads')) return jsonReply(200, { id: '4'.repeat(32), state: 'uploading', expires: 1766650000 });
+      if (url.endsWith('/authorisation')) return jsonReply(200, { endpoint: 'https://video.bunnycdn.com/tusupload', video: VIDEO_GUID, library: '99999', now: 1766590000, expires: 1766597200, signature: SIG_1 });
+      if (url.endsWith('/contexts/' + CTX_B)) {
+        return jsonReply(200, { id: CTX_B, revision: 0, lesson: 11, current: { has_video: false }, pending: null, recoverable: null });
+      }
+      throw new Error('Unexpected fetch: ' + url);
+    }, { initialInput: CTX_A + ':0' });
+
+    ui.watch();
+    await ui.flush();
+    assert.ok(ui.button('Use this upload'), 'Context A shows recoverable');
+
+    // Start upload on Context A, then trigger a non-video error banner
+    ui.chooseFile({ name: 'ok.mp4', size: 4096, type: 'video/mp4' });
+    await ui.flush();
+    assert.equal(ui.tusInstances.length, 1);
+    const uploadA = ui.tusInstances[0];
+    assert.equal(uploadA.aborted, false);
+
+    // Simulate an error on Context A before switching to Context B
+    uploadA.options.onError(new Error('Network drop'));
+    ui.render();
+    assert.ok(ui.alertText().length > 0, 'Error banner present on Context A');
+
+    // Switch context ID to Context B without unmounting
+    ui.input.value = CTX_B + ':0';
+    ui.watch();
+    ui.render();
+    assert.equal(uploadA.aborted, true, 'U4: Context switch must abort active upload');
+    assert.equal(ui.alertText(), '', 'U4: Context switch must clear stale error immediately');
+    assert.equal(ui.button('Use this upload'), undefined, 'U4: Context switch must clear stale recoverable immediately');
+    await ui.flush();
+    assert.equal(ui.alertText(), '', 'U4: Error remains cleared after Context B loads');
+  }
+
+  // 10. U5: Stale closure in onSuccess when error banner was previously shown + receipt fails -> Check status must NOT stay disabled!
+  {
+    const baseSec = 1766590000;
+    const ui = await mount(async url => {
+      if (url.endsWith('/contexts')) return jsonReply(200, { id: 'a'.repeat(32), revision: 0, lesson: 20, current: { has_video: false } });
+      if (url.endsWith('/uploads')) return jsonReply(200, { id: '5'.repeat(32), state: 'uploading', expires: baseSec + 86400 });
+      if (url.endsWith('/authorisation')) return jsonReply(200, { endpoint: 'https://video.bunnycdn.com/tusupload', video: VIDEO_GUID, library: '99999', now: baseSec, expires: baseSec + 7200, signature: SIG_1 });
+      if (url.endsWith('/received')) return jsonReply(503, { message: 'Temporary receipt hiccup' });
+      if (url.endsWith('/uploads/' + '5'.repeat(32))) return jsonReply(200, { id: '5'.repeat(32), state: 'processing', progress: 25, received: 0 });
+      throw new Error('Unexpected fetch: ' + url);
+    }, { now: baseSec * 1000 });
+
+    // Trigger an error BEFORE starting upload so s.error is truthy inside start()'s closure!
+    ui.chooseFile({ name: 'bad.txt', size: 100, type: 'text/plain' });
+    await ui.flush();
+    assert.ok(ui.alertText().length > 0, 'Error banner present prior to upload start');
+
+    // Start valid upload -> onSuccess -> /received fails -> poll returns processing
+    ui.chooseFile({ name: 'good.mp4', size: 4096, type: 'video/mp4' });
+    await ui.flush();
+    ui.tusInstances[0].options.onSuccess();
+    await ui.flush();
+
+    const checkBtn = ui.button('Check status');
+    assert.ok(checkBtn, 'Check status button present');
+    assert.equal(checkBtn.props.disabled, false, 'U5: Check status must NOT be stuck disabled after receipt failure with prior error closure');
+  }
+
+  // 11. U6: Clock-skew immunity (using auth.now) & 1x TUS 401/403 retry with forced signature refresh
+  {
+    const serverBase = 1766590000;
+    // Client clock is 2 HOURS BEHIND the server!
+    const skewedClientBase = serverBase - 7200;
+    let authCalls = 0;
+    const ui = await mount(async url => {
+      if (url.endsWith('/contexts')) return jsonReply(200, { id: 'a'.repeat(32), revision: 0, current: { has_video: false } });
+      if (url.endsWith('/uploads')) return jsonReply(200, { id: '6'.repeat(32), state: 'uploading', expires: serverBase + 86400 });
+      if (url.endsWith('/authorisation')) {
+        authCalls++;
+        if (authCalls === 1) {
+          return jsonReply(200, { endpoint: 'https://video.bunnycdn.com/tusupload', video: VIDEO_GUID, library: '99999', now: serverBase, expires: serverBase + 7200, signature: SIG_1 });
+        }
+        return jsonReply(200, { endpoint: 'https://video.bunnycdn.com/tusupload', video: VIDEO_GUID, library: '99999', now: serverBase + 6400, expires: serverBase + 13600, signature: SIG_2 });
+      }
+      throw new Error('Unexpected fetch: ' + url);
+    }, { highlight: true, now: skewedClientBase * 1000 });
+
+    ui.chooseFile({ name: 'skew-test.mp4', size: 100 * 1024 * 1024, type: 'video/mp4' });
+    await ui.flush();
+    const tusInst = ui.tusInstances[0];
+    assert.equal(authCalls, 1);
+
+    // Advance real time by 6400s (server has 800s left < 15m, even though client clock is still behind serverBase!)
+    ui.setNow((skewedClientBase + 6400) * 1000);
+    const req1 = createReqSpy();
+    await tusInst.options.onBeforeRequest(req1);
+    assert.equal(authCalls, 2, 'U6: Clock-offset refresh triggers on time even when client clock is 2h behind server');
+    assert.equal(req1.getHeader('AuthorizationSignature'), SIG_2);
+
+    // Simulate laptop sleep: Bunny returns HTTP 401 on wake -> 1st retry allowed & forces signature refresh!
+    const retry1 = tusInst.options.onShouldRetry({
+      message: 'tus: unexpected response',
+      originalResponse: { getStatus: () => 401, getBody: () => 'Expired signature' },
+    }, 0, tusInst.options);
+    assert.equal(retry1, true, 'U6: First 401 after sleep must be retried once');
+
+    // On retry, onBeforeRequest forces /authorisation refresh even if remaining > 15m
+    const reqRetry = createReqSpy();
+    await tusInst.options.onBeforeRequest(reqRetry);
+    assert.equal(authCalls, 3, 'U6: Forced signature refresh invoked before retrying 401');
+
+    // Second consecutive 403 on the same chunk must NOT retry again!
+    const retry2 = tusInst.options.onShouldRetry({
+      message: 'tus: unexpected response',
+      originalResponse: { getStatus: () => 403, getBody: () => 'Still forbidden' },
+    }, 1, tusInst.options);
+    assert.equal(retry2, false, 'U6: Consecutive 401/403 must NOT retry more than once');
+  }
+
+  console.log('PASS: live progress bar, upload log, secret redaction, TUS error surfacing, proactive signature refresh, and U3/U4/U5/U6 hardening checks');
 })().catch(e => {
   console.error(e);
   process.exitCode = 1;

@@ -105,7 +105,7 @@ final class CAS_Bunny_Uploader {
   $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$name));unset(self::$locks[$name]);
  }
  static function unlock(){global $wpdb;foreach(self::$locks as $name=>$yes)$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$name));self::$locks=array();}
- static function raw($lesson){global $wpdb;$rows=$wpdb->get_col($wpdb->prepare("SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id=%d AND meta_key='_video' ORDER BY meta_id",$lesson));if(count($rows)>1)self::fail('duplicate','This lesson has duplicate video records. Ask the administrator to reconcile them.',409);if(!$rows)return array();$value=is_serialized($rows[0])?@unserialize($rows[0],array('allowed_classes'=>false,'max_depth'=>8)):$rows[0];if(!is_array($value)||!self::plain($value))self::fail('shape','This lesson has an unsupported video record. Ask the administrator to reconcile it.',409);return $value;}
+ static function raw($lesson){global $wpdb;$dest=function_exists('get_post_type')&&'courses'===get_post_type($lesson)?'course':'lesson';$rows=$wpdb->get_col($wpdb->prepare("SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id=%d AND meta_key='_video' ORDER BY meta_id",$lesson));if(count($rows)>1)self::fail('duplicate','This '.$dest.' has duplicate video records. Ask the administrator to reconcile them.',409);if(!$rows)return array();$value=is_serialized($rows[0])?@unserialize($rows[0],array('allowed_classes'=>false,'max_depth'=>8)):$rows[0];if(!is_array($value)||!self::plain($value))self::fail('shape','This '.$dest.' has an unsupported video record. Ask the administrator to reconcile it.',409);return $value;}
  static function plain($value,$depth=0){if($depth>8||is_object($value)||is_resource($value))return false;if(is_array($value))foreach($value as $child)if(!self::plain($child,$depth+1))return false;return true;}
  static function identity($video){
   if(!is_array($video))$video=array();$media=false;foreach(array('source_video_id','source_html5','source_external_url','source_youtube','source_vimeo','source_shortcode','source_embedded') as $key)if(!empty($video[$key]))$media=true;if(!$media)return hash('sha256','empty');$ref=self::reference($video);
@@ -140,7 +140,7 @@ final class CAS_Bunny_Uploader {
   if(null===$response)$response=wp_remote_request($url,$args);
   if(is_wp_error($response))self::fail('provider','Bunny could not be reached. Check this upload status before retrying.',503);
   $status=wp_remote_retrieve_response_code($response);$data=json_decode(wp_remote_retrieve_body($response),true);
-  if($status<200||$status>=300||!is_array($data))self::fail('provider','Bunny did not confirm the request. The existing lesson video is unchanged.',503);
+  if($status<200||$status>=300||!is_array($data))self::fail('provider','Bunny did not confirm the request. The existing video is unchanged.',503);
   return $data;
  }
  static function refresh($job){
@@ -225,23 +225,52 @@ final class CAS_Bunny_Uploader {
    self::fail('forbidden','Choosing an existing video is disabled. Upload a video directly for this destination.',403);
   }
   if('uploads'===$route){
-   $ctx=self::row($r['context']);self::authority($ctx);if('context'!==$ctx['kind']||'editing'!==$ctx['state']||(int)$ctx['expires']<time())self::fail('expired','Reopen the lesson before uploading.',409);
+   $ctx=self::row($r['context']);self::authority($ctx);$dest='course'===self::target($ctx)?'course':'lesson';if('context'!==$ctx['kind']||'editing'!==$ctx['state']||(int)$ctx['expires']<time())self::fail('expired','Reopen the '.$dest.' before uploading.',409);
    $request=$r['request'];if(!is_string($request)||!preg_match('/^[a-f0-9]{32}$/',$request))self::fail('request','Invalid upload request.');
-   $title=sanitize_text_field((string)$r['title']);if(!$title||strlen($title)>500)self::fail('title','Enter a lesson name before uploading.');
+   $title=sanitize_text_field((string)$r['title']);if(!$title||strlen($title)>500)self::fail('title','Enter a '.$dest.' name before uploading.');
    $key=hash('sha256',get_current_user_id().':'.$ctx['id'].':'.$request);$existing=$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::table().' WHERE request_key=%s',$key));if($existing)return self::view(self::row($existing));
-   self::lock((int)$ctx['course_id']);$count=(int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table()." WHERE kind='video' AND user_id=%d AND created>%d",get_current_user_id(),time()-DAY_IN_SECONDS));if($count>=20)self::fail('quota','The daily upload-job allowance has been reached. Ask the administrator.',429);
-   $active=(int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table()." WHERE kind='video' AND user_id=%d AND state IN ('creating','uploading','processing') AND expires>%d",get_current_user_id(),time()));if($active>=2)self::fail('active','Finish or cancel an existing upload first.',429);
+   self::lock((int)$ctx['course_id']);
+   $uid=get_current_user_id();$now=time();$since=$now-DAY_IN_SECONDS;
+   $raw_count=(int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table()." WHERE kind='video' AND user_id=%d AND created>%d",$uid,$since));
+   if($raw_count>=40)self::fail('quota','The daily upload-attempt safety limit (40) has been reached. Wait 24 hours or ask the administrator.',429);
+   $count=(int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table()." WHERE kind='video' AND user_id=%d AND state NOT IN ('failed','cancelled') AND created>%d",$uid,$since));
+   if($count>=20)self::fail('quota','The daily upload-job allowance (20 completed or in-progress uploads in 24 hours; failed and cancelled uploads do not count) has been reached. Ask the administrator.',429);
+   $active=(int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table()." WHERE kind='video' AND user_id=%d AND state IN ('creating','uploading','processing') AND expires>%d",$uid,$now));
+   if($active>=2){
+    $active_rows=$wpdb->get_results($wpdb->prepare('SELECT target,course_id,lesson_id,state,data FROM '.self::table()." WHERE kind='video' AND user_id=%d AND state IN ('creating','uploading','processing') AND expires>%d ORDER BY created DESC LIMIT 5",$uid,$now),ARRAY_A);
+    $labels=array();
+    foreach((array)$active_rows as $ar){
+     $t='course'===self::target($ar)?'course':'lesson';
+     $course_post=!empty($ar['course_id'])?get_post((int)$ar['course_id']):null;
+     $course_name=$course_post&&!empty($course_post->post_title)?trim((string)$course_post->post_title):'';
+     $lesson_post=!empty($ar['lesson_id'])?get_post((int)$ar['lesson_id']):null;
+     $lesson_name=$lesson_post&&!empty($lesson_post->post_title)?trim((string)$lesson_post->post_title):'';
+     $job_title=trim((string)(self::data($ar)['title']??''));
+     if('course'===$t){
+      $part=$course_name?($course_name.' (Course Highlights)'):($job_title?$job_title.' (Course Highlights)':'Course Highlights');
+     }else{
+      $lname=$lesson_name?:$job_title;
+      if($course_name&&$lname)$part=$course_name.' — '.$lname;
+      elseif($lname)$part=$lname;
+      elseif($course_name)$part=$course_name.' (new lesson)';
+      else $part='another lesson';
+     }
+     if(!in_array($part,$labels,true))$labels[]=$part;
+    }
+    $where=$labels?' Active uploads: '.implode('; ',$labels).'.':'';
+    self::fail('active','Finish or cancel an existing upload first (up to 2 active uploads allowed).'.$where,429);
+   }
    $job=self::insert('video',(int)$ctx['course_id'],(int)$ctx['lesson_id'],array('target'=>self::target($ctx),'context_id'=>$ctx['id'],'state'=>'creating','request_key'=>$key,'data'=>wp_json_encode(array('title'=>$title))));self::unlock();
    try{$v=self::http('POST','',array('title'=>$title.' ['.substr($job['id'],0,8).']'));if((isset($v['videoLibraryId'])&&(string)$v['videoLibraryId']!==(string)self::config()['library_id'])||!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i',$v['guid']??''))self::fail('provider','Bunny did not confirm a video ID.',503);self::update($job['id'],array('video_id'=>strtolower($v['guid'])));$wpdb->query($wpdb->prepare('UPDATE '.self::table()." SET state='uploading' WHERE id=%s AND state='creating'",$job['id']));}catch(Throwable $e){$wpdb->query($wpdb->prepare('UPDATE '.self::table()." SET state='unknown' WHERE id=%s AND state='creating'",$job['id']));throw $e;}
    return self::view(self::row($job['id']));
   }
-  $row=self::row($id);self::authority($row);if(str_starts_with($route,'contexts/')){
+  $row=self::row($id);self::authority($row);$dest='course'===self::target($row)?'course':'lesson';if(str_starts_with($route,'contexts/')){
    if('context'!==$row['kind'])self::fail('wrong_job','Invalid editor session.');
    if(str_ends_with($route,'/selection')){
-    if('editing'!==$row['state']||(int)$row['expires']<time())self::fail('saved','Reopen the lesson before choosing another video.',409);
+    if('editing'!==$row['state']||(int)$row['expires']<time())self::fail('saved','Reopen the '.$dest.' before choosing another video.',409);
     $selection=$r['selection'];if(!in_array($selection,array('keep','use','remove'),true))self::fail('selection','Invalid video choice.');$chosen='';
     if('use'===$selection){$job=self::row($r['video']);self::authority($job,true);if(!self::same_destination($row,$job))self::fail('destination','Only a video uploaded for this destination can be attached here.',403);if('course'===self::target($row)&&true!==$r->get_param('public_preview'))self::fail('public_preview','Confirm that this film is approved for the public course preview.',403);$job=self::refresh($job);if('ready'!==$job['state'])self::fail('not_ready','The video is not ready yet.',409);$chosen=$job['id'];}
-    self::lock((int)$row['course_id']);$row=self::row($id);if('editing'!==$row['state']||(int)$row['expires']<time())self::fail('saved','Reopen the lesson.',409);
+    self::lock((int)$row['course_id']);$row=self::row($id);if('editing'!==$row['state']||(int)$row['expires']<time())self::fail('saved','Reopen the '.$dest.'.',409);
     $data=self::data($row);$data['public_ack']='course'===self::target($row)&&'use'===$selection?$chosen:'';
     // Record which transfers already existed, so a later replacement is unambiguous
     // even when both records share a second-granularity timestamp.
@@ -252,11 +281,11 @@ final class CAS_Bunny_Uploader {
    }return self::view($row);
   }
   if('video'!==$row['kind'])self::fail('wrong_job','Invalid upload job.');
-  if(str_ends_with($route,'/cancel')){self::lock((int)$row['course_id']);$ctx=self::row($row['context_id']);if(!$ctx||'editing'!==$ctx['state'])self::fail('saved','This video may already be saved. Reopen the lesson to check.',409);$changed=$wpdb->query($wpdb->prepare('UPDATE '.self::table()." SET state='cancelled' WHERE id=%s AND state IN ('creating','uploading','processing','failed','unknown')",$id));if(1!==$changed)self::fail('complete','The upload is complete or already cancelled. Keep or remove its lesson selection instead.',409);if($ctx['selected_id']===$id)self::update($ctx['id'],array('selected_id'=>'','selection'=>'keep','revision'=>(int)$ctx['revision']+1));return self::view(self::row($id));}
+  if(str_ends_with($route,'/cancel')){self::lock((int)$row['course_id']);$ctx=self::row($row['context_id']);if(!$ctx||'editing'!==$ctx['state'])self::fail('saved','This video may already be saved. Reopen the '.$dest.' to check.',409);$changed=$wpdb->query($wpdb->prepare('UPDATE '.self::table()." SET state='cancelled' WHERE id=%s AND state IN ('creating','uploading','processing','failed','unknown')",$id));if(1!==$changed)self::fail('complete','The upload is complete or already cancelled. Keep or remove its '.$dest.' selection instead.',409);if($ctx['selected_id']===$id)self::update($ctx['id'],array('selected_id'=>'','selection'=>'keep','revision'=>(int)$ctx['revision']+1));return self::view(self::row($id));}
   if(str_ends_with($route,'/authorisation')){
-   $ctx=self::row($row['context_id']);$next=$r['context']?self::row($r['context']):null;if($next){self::authority($next);if('context'!==$next['kind']||'editing'!==$next['state']||(int)$next['course_id']!==(int)$row['course_id']||self::target($next)!==self::target($row)||((int)$row['lesson_id'] && (int)$next['lesson_id']!==(int)$row['lesson_id']))self::fail('context','Resume this upload in its original lesson.',409);self::update($row['id'],array('context_id'=>$next['id']));$ctx=$next;}if(!$ctx||'editing'!==$ctx['state']||(int)$ctx['expires']<time()||!in_array($row['state'],array('uploading','processing'),true)||(int)$row['expires']<time()||!$row['video_id'])self::fail('expired','This upload cannot be resumed. Check its status.',409);
-   $cfg=self::config();$expires=min((int)$row['expires'],time()+2*HOUR_IN_SECONDS);$endpoint='https://video.bunnycdn.com/tusupload';if('local'===wp_get_environment_type())$endpoint=apply_filters('cas_bunny_test_upload_endpoint',$endpoint,$row);
-   return array('endpoint'=>$endpoint,'video'=>$row['video_id'],'library'=>(string)$cfg['library_id'],'expires'=>$expires,'signature'=>hash('sha256',$cfg['library_id'].$cfg['library_key'].$expires.$row['video_id']));
+   $ctx=self::row($row['context_id']);$next=$r['context']?self::row($r['context']):null;if($next){self::authority($next);if('context'!==$next['kind']||'editing'!==$next['state']||(int)$next['course_id']!==(int)$row['course_id']||self::target($next)!==self::target($row)||((int)$row['lesson_id'] && (int)$next['lesson_id']!==(int)$row['lesson_id']))self::fail('context','Resume this upload in its original '.$dest.'.',409);self::update($row['id'],array('context_id'=>$next['id']));$ctx=$next;}if(!$ctx||'editing'!==$ctx['state']||(int)$ctx['expires']<time()||!in_array($row['state'],array('uploading','processing'),true)||(int)$row['expires']<time()||!$row['video_id'])self::fail('expired','This upload cannot be resumed. Check its status.',409);
+   $cfg=self::config();$now=time();$expires=min((int)$row['expires'],$now+2*HOUR_IN_SECONDS);$endpoint='https://video.bunnycdn.com/tusupload';if('local'===wp_get_environment_type())$endpoint=apply_filters('cas_bunny_test_upload_endpoint',$endpoint,$row);
+   return array('endpoint'=>$endpoint,'video'=>$row['video_id'],'library'=>(string)$cfg['library_id'],'now'=>$now,'expires'=>$expires,'signature'=>hash('sha256',$cfg['library_id'].$cfg['library_key'].$expires.$row['video_id']));
   }
   if(str_ends_with($route,'/received')){
    // Bunny answered the whole transfer. Record that once, so a departure message is
@@ -274,8 +303,8 @@ final class CAS_Bunny_Uploader {
   if(!self::course($course))return;
   if(!self::enabled()){echo '<p class="notice notice-info">Lesson video uploads are awaiting private server configuration and provider verification. Existing videos are unchanged.</p>';return;}
   wp_enqueue_script('cas-bunny-tus',plugins_url('vendor/tus.min.js',__FILE__),array(),'4.3.1',true);
-  wp_enqueue_script('cas-bunny-editor',plugins_url('assets/editor.js',__FILE__),array('cas-bunny-tus','wp-element','tutor-course-builder'),'1.3.0',true);
-  wp_enqueue_style('cas-bunny-editor',plugins_url('assets/editor.css',__FILE__),array(),'1.3.0');
+  wp_enqueue_script('cas-bunny-editor',plugins_url('assets/editor.js',__FILE__),array('cas-bunny-tus','wp-element','tutor-course-builder'),'1.3.2',true);
+  wp_enqueue_style('cas-bunny-editor',plugins_url('assets/editor.css',__FILE__),array(),'1.3.2');
   wp_localize_script('cas-bunny-editor','casBunnyEditor',array('course'=>$course,'user'=>get_current_user_id(),'root'=>rest_url('cas-video/v1/'),'nonce'=>wp_create_nonce('wp_rest'),'coverHelp'=>'Choose a public image to show before the highlights video plays. This does not change the film or the Course Card Cover. Save the course to apply it. Recommended 16:9 (width:height), e.g. 1920 × 1080 px (width × height). The cover crops to the player frame. This is a recommendation, not an upload requirement.'));
  }
  static function visibility($data){
@@ -407,14 +436,15 @@ final class CAS_Bunny_Uploader {
  static function guard_meta($check,$id,$key,$value=null,$previous=null){
   if('_video'!==$key||!in_array(get_post_type($id),array('lesson','courses'),true)||!self::enabled())return $check;
   try{
-   $type=get_post_type($id);$course='courses'===$type?(int)$id:self::lesson_course((int)$id);if(!$course)self::fail('graph','The lesson has no valid owning course.',403);
-   if(self::$tx){if(self::connection()!==self::$tx['connection'])self::fail('uncertain','The database connection changed. Check the lesson before retrying.',503);if($course!==self::$tx['course']||('course'===self::$tx['target']?'courses'!==$type||self::$tx['object']!==(int)$id:'lesson'!==$type||(self::$tx['lesson']&&(int)$id!==self::$tx['lesson'])))self::fail('target','The save targeted a different video destination.',409);self::$tx['object']=(int)$id;if('lesson'===self::$tx['target'])self::$tx['lesson']=(int)$id;self::$tx['touched'][]=(int)$id;}
-   else{if(!((defined('WP_CLI')&&WP_CLI)||(current_user_can('manage_options')&&current_user_can('edit_post',$id))))self::fail('context','Use the native lesson editor to change its video.',403);self::lock($course);}
+   $type=get_post_type($id);$dest='courses'===$type?'course':'lesson';$course='courses'===$type?(int)$id:self::lesson_course((int)$id);if(!$course)self::fail('graph','The lesson has no valid owning course.',403);
+   if(self::$tx){if(self::connection()!==self::$tx['connection'])self::fail('uncertain','The database connection changed. Check the '.$dest.' before retrying.',503);if($course!==self::$tx['course']||('course'===self::$tx['target']?'courses'!==$type||self::$tx['object']!==(int)$id:'lesson'!==$type||(self::$tx['lesson']&&(int)$id!==self::$tx['lesson'])))self::fail('target','The save targeted a different video destination.',409);self::$tx['object']=(int)$id;if('lesson'===self::$tx['target'])self::$tx['lesson']=(int)$id;self::$tx['touched'][]=(int)$id;}
+   else{if(!((defined('WP_CLI')&&WP_CLI)||(current_user_can('manage_options')&&current_user_can('edit_post',$id))))self::fail('context','Use the native '.$dest.' editor to change its video.',403);self::lock($course);}
   }catch(Throwable $e){self::rollback();$d=json_decode($e->getMessage(),true);wp_die(esc_html($d[1]??'The video write was refused.'),'',array('response'=>(int)($d[2]??403)));}return $check;
  }
  static function preserve_author($data,$postarr,$raw,$update){if(self::$tx && $update && in_array($data['post_type']??'',array('lesson','courses'),true) && !empty($postarr['ID'])){$post=get_post((int)$postarr['ID']);if($post)$data['post_author']=$post->post_author;}return $data;}
  static function save_finish($id){
   if(!self::$tx)return;
+  $dest='course'===(self::$tx['target']??'lesson')?'course':'lesson';
   try{global $wpdb;$tx=self::$tx;$id=(int)$id;
    if('lesson'===$tx['target']&&!$tx['lesson']&&self::lesson_course($id)===$tx['course']){self::$tx['lesson']=$id;self::$tx['object']=$id;self::$tx['touched'][]=$id;$tx=self::$tx;}if($tx['object']!==$id||('lesson'===$tx['target']?self::lesson_course($id)!==$tx['course']:$id!==$tx['course'])||self::identity(self::raw($id))!==$tx['expected'])self::fail('readback','The saved video could not be verified.',503);
    if('course'===$tx['target']){
@@ -428,11 +458,11 @@ final class CAS_Bunny_Uploader {
     if($withCover!==$video)update_post_meta($id,'_video',wp_slash($withCover));
     if(self::raw($id)!==$withCover)self::fail('cover_readback','The saved Highlights cover could not be verified.',503);
    }
-   if(self::connection()!==$tx['connection'])self::fail('uncertain','The database connection changed. Check the saved lesson before retrying.',503);if($tx['context']){$saved=array('initial_lesson'=>$tx['initial_lesson'],'payload'=>$tx['payload'],'saved_identity'=>$tx['expected']);$prior=self::data(self::row($tx['context']));if('course'===$tx['target'])$saved['saved_cover']=$tx['cover'];if(array_key_exists('scope_ids',$prior))$saved['scope_ids']=$prior['scope_ids'];self::update($tx['context'],array('state'=>'saved','lesson_id'=>'lesson'===$tx['target']?$id:0,'data'=>wp_json_encode($saved)));}
+   if(self::connection()!==$tx['connection'])self::fail('uncertain','The database connection changed. Check the saved '.$dest.' before retrying.',503);if($tx['context']){$saved=array('initial_lesson'=>$tx['initial_lesson'],'payload'=>$tx['payload'],'saved_identity'=>$tx['expected']);$prior=self::data(self::row($tx['context']));if('course'===$tx['target'])$saved['saved_cover']=$tx['cover'];if(array_key_exists('scope_ids',$prior))$saved['scope_ids']=$prior['scope_ids'];self::update($tx['context'],array('state'=>'saved','lesson_id'=>'lesson'===$tx['target']?$id:0,'data'=>wp_json_encode($saved)));}
    if('lesson'===$tx['target'])$wpdb->query($wpdb->prepare('UPDATE '.self::table()." SET lesson_id=%d WHERE context_id=%s AND kind='video' AND lesson_id=0 AND target='lesson'",$id,$tx['context']??''));
    if($tx['selected']){$job=self::row($tx['selected']);if(!$job||'ready'!==$job['state'])self::fail('cancelled','The chosen video changed before the save completed.',409);if('lesson'===$tx['target']&&!(int)$job['lesson_id'])self::update($job['id'],array('lesson_id'=>$id));}
-   if(self::connection()!==$tx['connection'])self::fail('uncertain','The database connection changed. Check the saved lesson before retrying.',503);if(false===$wpdb->query('COMMIT'))self::fail('commit','The save could not be confirmed.',503);self::$tx=null;self::unlock();
-  }catch(Throwable $e){self::rollback();$d=json_decode($e->getMessage(),true);wp_send_json(array('status_code'=>503,'message'=>$d[1]??'The lesson save failed and was rolled back.'),503);}
+   if(self::connection()!==$tx['connection'])self::fail('uncertain','The database connection changed. Check the saved '.$dest.' before retrying.',503);if(false===$wpdb->query('COMMIT'))self::fail('commit','The save could not be confirmed.',503);self::$tx=null;self::unlock();
+  }catch(Throwable $e){self::rollback();$d=json_decode($e->getMessage(),true);wp_send_json(array('status_code'=>503,'message'=>$d[1]??'The '.$dest.' save failed and was rolled back.'),503);}
  }
  static function connection(){global $wpdb;try{return $wpdb->dbh instanceof mysqli?(int)mysqli_thread_id($wpdb->dbh):0;}catch(Throwable $e){return 0;}}
  static function rollback(){if(self::$tx){global $wpdb;$uncertain=self::connection()!==self::$tx['connection'];$wpdb->query('ROLLBACK');if($uncertain&&self::$tx['context'])$wpdb->update(self::table(),array('state'=>'uncertain'),array('id'=>self::$tx['context']));foreach(self::$tx['touched'] as $id)if($id){clean_post_cache($id);wp_cache_delete($id,'post_meta');}self::$tx=null;}self::unlock();}
@@ -440,7 +470,7 @@ final class CAS_Bunny_Uploader {
  static function import_references($approved,$target='lesson'){
   if(!current_user_can('manage_options'))self::fail('forbidden','Administrator import required.',403);
   global $wpdb;$cfg=self::config();$created=array();if(!in_array($target,array('lesson','course'),true))self::fail('target','Invalid catalogue destination.');
-  foreach($approved as $item){$object=(int)($item['lesson']??$item['course']??0);$lesson='lesson'===$target?$object:0;$raw=self::raw($object);if(!hash_equals((string)($item['fingerprint']??''),hash('sha256',wp_json_encode($raw))))self::fail('preimage','The approved lesson video changed before catalogue import.',409);$ref=self::reference($raw);$course='course'===$target&&'courses'===get_post_type($object)?$object:self::lesson_course($lesson);if(!$ref||!$course||(string)$ref['library']!==(string)($cfg['library_id']??''))self::fail('library','The approved reference is outside this configured library.',409);
+  foreach($approved as $item){$object=(int)($item['lesson']??$item['course']??0);$lesson='lesson'===$target?$object:0;$raw=self::raw($object);if(!hash_equals((string)($item['fingerprint']??''),hash('sha256',wp_json_encode($raw))))self::fail('preimage','The approved '.$target.' video changed before catalogue import.',409);$ref=self::reference($raw);$course='course'===$target&&'courses'===get_post_type($object)?$object:self::lesson_course($lesson);if(!$ref||!$course||(string)$ref['library']!==(string)($cfg['library_id']??''))self::fail('library','The approved reference is outside this configured library.',409);
    $old=$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::table()." WHERE video_id=%s AND course_id=%d AND kind='catalog' AND target=%s",$ref['video'],$course,$target));if($old){$created[]=$old;continue;}
    $runtime=$raw['runtime']??array();$duration=(int)($runtime['hours']??0)*3600+(int)($runtime['minutes']??0)*60+(int)($runtime['seconds']??0);
    $row=self::insert('catalog',$course,$lesson,array('target'=>$target,'state'=>'ready','video_id'=>$ref['video'],'data'=>wp_json_encode(array('duration'=>$duration,'title'=>get_the_title($object)))));$created[]=$row['id'];

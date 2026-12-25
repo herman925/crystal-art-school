@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) || exit;
 final class CAS_Bunny_Dashboard {
 	const PAGE_SLUG      = 'cas-bunny-dashboard';
 	const REFRESH_ACTION = 'cas_bunny_dashboard_refresh';
-	const ASSET_VERSION  = '1.3.1';
+	const ASSET_VERSION  = '1.3.2';
 
 	/**
 	 * Register admin menu, allowlist filter, and assets.
@@ -181,7 +181,7 @@ final class CAS_Bunny_Dashboard {
 
 		ob_start();
 		?>
-		<div class="wrap cas-content-ui cas-bd-wrap" data-cas-bunny-dashboard="readonly">
+		<div class="wrap cas-content-ui cas-bd-wrap" data-cas-bunny-dashboard="readonly" data-cas-rendered-at="<?php echo $esc_attr( (string) time() ); ?>">
 			<header class="cas-editor-header cas-bd-header">
 				<div class="cas-bd-header-main">
 					<a class="cas-bd-back" href="<?php echo $esc_url( $hub_url ); ?>">&larr; Back to Content Hub</a>
@@ -435,6 +435,8 @@ final class CAS_Bunny_Dashboard {
 												<span class="cas-bd-pill cas-bd-pill--purge"><?php echo $esc_html( $v['estimated_purge_relative'] ); ?></span>
 												<div class="cas-bd-tz-line"><span class="cas-bd-tz-tag">UK</span> <?php echo $esc_html( $v['estimated_purge_uk'] ); ?></div>
 												<div class="cas-bd-tz-line"><span class="cas-bd-tz-tag">HK</span> <?php echo $esc_html( $v['estimated_purge_hk'] ); ?></div>
+											<?php elseif ( ! empty( $v['in_trash'] ) ) : ?>
+												<span class="cas-bd-inuse-dash" title="Protected while in WordPress Trash until emptied">—</span>
 											<?php else : ?>
 												<span class="cas-bd-inuse-dash" title="Protected while linked on the site">—</span>
 											<?php endif; ?>
@@ -478,6 +480,9 @@ final class CAS_Bunny_Dashboard {
 							<h2 id="cas-bd-spotlight-title">Video preview</h2>
 						</div>
 						<button type="button" class="cas-bd-modal-close" data-cas-modal-close aria-label="Close preview">&times;</button>
+					</div>
+					<div class="cas-bd-modal-expiry" id="cas-bd-spotlight-expiry" role="alert" hidden style="padding:12px 22px;background:#5e2408;color:#fff8e5;border-bottom:1px solid rgba(208,168,119,0.35);font-size:13.5px;line-height:1.5;">
+						Preview links expire after 1 hour. This page has been open for over 55 minutes — click <a class="cas-bd-modal-refresh-link" href="<?php echo $esc_url( $refresh_url ); ?>" style="color:#ffdca8;text-decoration:underline;font-weight:600;">Refresh List</a> for a fresh signed preview URL.
 					</div>
 					<div class="cas-bd-modal-player" id="cas-bd-spotlight-player">
 						<div class="cas-bd-modal-loading" id="cas-bd-spotlight-loading" hidden>Loading signed Bunny player…</div>

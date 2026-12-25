@@ -331,17 +331,17 @@ const ctxOk = () => jsonReply(200, { id: 'a'.repeat(32), revision: 0, current: {
     assert.doesNotMatch(ui.allText(), /Unexpected token|SyntaxError|JSON/i);
   }
 
-  // 9. Asset cache-busting version in includes.php bumped to 1.3.0 while plugin header remains 1.1.2
+  // 9. Asset cache-busting version in includes.php bumped to 1.3.2 while plugin header remains 1.1.2
   {
     const includes = fs.readFileSync('wp-content/plugins/cas-bunny-uploader/includes.php', 'utf8');
     const pluginHeader = fs.readFileSync('wp-content/plugins/cas-bunny-uploader/cas-bunny-uploader.php', 'utf8');
     const m = includes.match(/wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'(\d+\.\d+\.\d+)',true\);/);
     assert.ok(m, 'cas-bunny-editor script enqueue must declare a semver cache-bust version');
-    assert.equal(m[1], '1.3.0');
+    assert.equal(m[1], '1.3.2');
     assert.match(pluginHeader, /Version:\s*1\.1\.2/);
   }
 
-  console.log('PASS: expired session/nonce UI regression checks (403/401, non-JSON, all upload-only api paths, cache-bust 1.3.0)');
+  console.log('PASS: expired session/nonce UI regression checks (403/401, non-JSON, all upload-only api paths, cache-bust 1.3.2)');
 })().catch(e => {
   console.error(e);
   process.exitCode = 1;
