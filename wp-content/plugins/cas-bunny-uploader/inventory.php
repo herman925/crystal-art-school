@@ -241,9 +241,11 @@ final class CAS_Bunny_Inventory {
 	 * Scan all WordPress references (courses, lessons, free videos, post content, Elementor,
 	 * options, and active/pending upload jobs) for Bunny GUIDs.
 	 *
-	 * Active statuses (publish, draft, pending, private, future, auto-draft) protect videos.
-	 * Posts in 'trash' (or lessons whose parent topic/course is in 'trash') are NOT protected,
-	 * and are returned separately as informational trash notes.
+	 * Active statuses (publish, draft, pending, private, future, auto-draft) AND posts in
+	 * 'trash' (or lessons whose parent topic/course is in 'trash') protect videos until the
+	 * WordPress Trash is permanently emptied, preventing premature deletion during the 30-day
+	 * WP Trash recovery window. Trashed references are returned separately so the dashboard
+	 * can label them clearly as In Trash (protected until emptied).
 	 *
 	 * Fails closed on any database error.
 	 *
@@ -392,12 +394,11 @@ final class CAS_Bunny_Inventory {
 			}
 		}
 
-		// 3. Scan post_content for any embedded Bunny GUIDs (active posts, non-revision).
+		// 3. Scan post_content for any embedded Bunny GUIDs (non-revision; trashed posts tracked separately and protected).
 		$content_rows = $wpdb->get_results(
 			"SELECT ID, post_type, post_status, post_title, post_content
 			 FROM {$wpdb->posts}
 			 WHERE post_type <> 'revision'
-			   AND post_status <> 'trash'
 			   AND post_content LIKE '%-%-%-%-%'"
 		);
 		$err = $check_db();
@@ -422,19 +423,22 @@ final class CAS_Bunny_Inventory {
 			);
 			foreach ( $guids as $guid ) {
 				if ( empty( $known_guids ) || isset( $known_guids[ $guid ] ) ) {
-					$add_ref( $active, $guid, $ref );
+					if ( 'trash' === $row->post_status ) {
+						$add_ref( $trash, $guid, $ref );
+					} else {
+						$add_ref( $active, $guid, $ref );
+					}
 				}
 			}
 		}
 
-		// 4. Scan _elementor_data for any embedded Bunny GUIDs (active posts, non-revision).
+		// 4. Scan _elementor_data for any embedded Bunny GUIDs (non-revision; trashed posts tracked separately and protected).
 		$elementor_rows = $wpdb->get_results(
 			"SELECT p.ID, p.post_type, p.post_status, p.post_title, pm.meta_value
 			 FROM {$wpdb->postmeta} pm
 			 INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
 			 WHERE pm.meta_key = '_elementor_data'
 			   AND p.post_type <> 'revision'
-			   AND p.post_status <> 'trash'
 			   AND pm.meta_value LIKE '%-%-%-%-%'"
 		);
 		$err = $check_db();
@@ -459,7 +463,11 @@ final class CAS_Bunny_Inventory {
 			);
 			foreach ( $guids as $guid ) {
 				if ( empty( $known_guids ) || isset( $known_guids[ $guid ] ) ) {
-					$add_ref( $active, $guid, $ref );
+					if ( 'trash' === $row->post_status ) {
+						$add_ref( $trash, $guid, $ref );
+					} else {
+						$add_ref( $active, $guid, $ref );
+					}
 				}
 			}
 		}
@@ -805,7 +813,7 @@ final class CAS_Bunny_Inventory {
 		$progress = max( 0, min( 100, (int) ( $item['encodeProgress'] ?? 0 ) ) );
 		$length   = max( 0, (int) ( $item['length'] ?? 0 ) );
 
-		if ( 4 === $code && $length > 0 ) {
+		if ( 4 === $code && $length > 0 && ! empty( $item['availableResolutions'] ) && ! empty( $item['outputCodecs'] ) ) {
 			return array(
 				'key'   => 'ready',
 				'label' => 'Ready',
@@ -849,6 +857,8 @@ final class CAS_Bunny_Inventory {
 				return 'Scheduled';
 			case 'auto-draft':
 				return 'Draft';
+			case 'trash':
+				return 'In Trash (protected until emptied)';
 			default:
 				return ucfirst( (string) $status );
 		}
@@ -935,6 +945,7 @@ final class CAS_Bunny_Inventory {
 			$trash_refs  = $refs['trash'][ $guid ] ?? array();
 
 			$associated = ! empty( $active_refs );
+			$in_trash   = ! $associated && ! empty( $trash_refs );
 			$active_job = false;
 			foreach ( $active_refs as $ref ) {
 				if ( ! empty( $ref['active_job'] ) ) {
@@ -942,7 +953,7 @@ final class CAS_Bunny_Inventory {
 					break;
 				}
 			}
-			$protected = $associated || $active_job;
+			$protected = $associated || $active_job || ! empty( $trash_refs );
 
 			$status_info = self::classify_status( $item );
 			if ( 'ready' !== $status_info['key'] ) {
@@ -1036,7 +1047,25 @@ final class CAS_Bunny_Inventory {
 			}
 
 			$trash_note = '';
-			if ( ! $protected && ! empty( $trash_refs ) ) {
+			if ( $in_trash ) {
+				$first_trash         = $trash_refs[0];
+				$course_title        = ! empty( $first_trash['course_title'] ) ? $first_trash['course_title'] : '';
+				$course_status       = 'trash';
+				$course_status_label = 'In Trash (protected until emptied)';
+				$trash_labels        = array();
+				foreach ( $trash_refs as $tref ) {
+					if ( ! empty( $tref['placement_label'] ) && ! in_array( $tref['placement_label'], $trash_labels, true ) ) {
+						$trash_labels[] = $tref['placement_label'];
+					}
+				}
+				if ( ! empty( $trash_labels ) ) {
+					$placement_labels[] = 'In Trash (protected until emptied) — ' . implode( '; ', $trash_labels );
+					$trash_note         = 'In Trash (protected until emptied) — ' . $trash_labels[0];
+				} else {
+					$placement_labels[] = 'In Trash (protected until emptied)';
+					$trash_note         = 'In Trash (protected until emptied)';
+				}
+			} elseif ( ! $protected && ! empty( $trash_refs ) ) {
 				$first_trash = $trash_refs[0];
 				$trash_note  = 'In Trash (' . ( $first_trash['placement_label'] ?: $first_trash['course_title'] ) . ')';
 			}
@@ -1069,6 +1098,7 @@ final class CAS_Bunny_Inventory {
 				'uploaded_uk'              => $uploaded_tz['uk'],
 				'uploaded_hk'              => $uploaded_tz['hk'],
 				'associated'               => $associated,
+				'in_trash'                 => $in_trash,
 				'protected'                => $protected,
 				'active_job'               => $active_job,
 				'course_title'             => $course_title,
@@ -1160,6 +1190,79 @@ final class CAS_Bunny_Inventory {
 	}
 
 	/**
+	 * Acquire an atomic database lock via MySQL GET_LOCK() to serialize purge sweeps,
+	 * with a safe transient fallback for SQLite/non-MySQL unit-test environments.
+	 *
+	 * @param int $now Current Unix timestamp.
+	 * @return array|WP_Error Lock descriptor on success, or WP_Error when busy/unavailable.
+	 */
+	private static function acquire_purge_lock( $now ) {
+		global $wpdb;
+
+		if ( is_object( $wpdb ) && method_exists( $wpdb, 'get_var' ) && method_exists( $wpdb, 'prepare' ) ) {
+			$db_name   = defined( 'DB_NAME' ) ? (string) DB_NAME : '';
+			$prefix    = (string) ( $wpdb->prefix ?? '' );
+			$lock_name = 'cas-bunny-purge-' . sha1( $db_name . ':' . $prefix );
+			$got       = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $lock_name ) );
+
+			if ( is_numeric( $got ) ) {
+				if ( 1 === (int) $got ) {
+					return array(
+						'type' => 'mysql',
+						'name' => $lock_name,
+					);
+				}
+				return new WP_Error( 'cas_bunny_purge_locked', 'Another Bunny purge sweep is already running.' );
+			}
+
+			// Fail closed on real MySQL DB errors; only fall back to transient on non-MySQL (e.g. SQLite) engines.
+			$is_mysqli = isset( $wpdb->dbh ) && $wpdb->dbh instanceof mysqli;
+			if ( $is_mysqli ) {
+				return new WP_Error( 'cas_bunny_db_error', 'Failed to acquire database purge lock.' );
+			}
+			if ( ! empty( $wpdb->last_error ) ) {
+				$err_lower = strtolower( (string) $wpdb->last_error );
+				if ( ! str_contains( $err_lower, 'no such function' ) && ! str_contains( $err_lower, 'get_lock' ) ) {
+					return new WP_Error( 'cas_bunny_db_error', 'Database connection failed while acquiring purge lock.' );
+				}
+				$wpdb->last_error = '';
+			}
+		}
+
+		if ( function_exists( 'get_transient' ) && get_transient( self::TRANSIENT_LOCK ) ) {
+			return new WP_Error( 'cas_bunny_purge_locked', 'Another Bunny purge sweep is already running.' );
+		}
+		if ( function_exists( 'set_transient' ) ) {
+			set_transient( self::TRANSIENT_LOCK, $now, 10 * MINUTE_IN_SECONDS );
+		}
+		return array(
+			'type' => 'transient',
+			'name' => self::TRANSIENT_LOCK,
+		);
+	}
+
+	/**
+	 * Release a lock acquired by acquire_purge_lock().
+	 *
+	 * @param array|null $lock Lock descriptor.
+	 */
+	private static function release_purge_lock( $lock ) {
+		if ( ! is_array( $lock ) || empty( $lock['type'] ) ) {
+			return;
+		}
+		if ( 'mysql' === $lock['type'] ) {
+			global $wpdb;
+			if ( is_object( $wpdb ) && method_exists( $wpdb, 'get_var' ) && method_exists( $wpdb, 'prepare' ) && ! empty( $lock['name'] ) ) {
+				$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock['name'] ) );
+			}
+			return;
+		}
+		if ( 'transient' === $lock['type'] && function_exists( 'delete_transient' ) ) {
+			delete_transient( self::TRANSIENT_LOCK );
+		}
+	}
+
+	/**
 	 * Execute the fail-closed 7-day unused video purge sweep.
 	 *
 	 * @param bool     $dry_run When true, computes eligible candidates without deleting anything on Bunny.
@@ -1170,11 +1273,9 @@ final class CAS_Bunny_Inventory {
 		$now  = null !== $now ? (int) $now : time();
 		$mode = $dry_run ? 'dry_run' : 'live';
 
-		if ( function_exists( 'get_transient' ) && get_transient( self::TRANSIENT_LOCK ) ) {
-			return new WP_Error( 'cas_bunny_purge_locked', 'Another Bunny purge sweep is already running.' );
-		}
-		if ( function_exists( 'set_transient' ) ) {
-			set_transient( self::TRANSIENT_LOCK, $now, 10 * MINUTE_IN_SECONDS );
+		$lock = self::acquire_purge_lock( $now );
+		if ( is_wp_error( $lock ) ) {
+			return $lock;
 		}
 
 		try {
@@ -1210,6 +1311,7 @@ final class CAS_Bunny_Inventory {
 			foreach ( $inventory['videos'] as $video ) {
 				if (
 					empty( $video['associated'] )
+					&& empty( $video['in_trash'] )
 					&& empty( $video['protected'] )
 					&& empty( $video['active_job'] )
 					&& ! empty( $video['unassociated_since'] )
@@ -1231,6 +1333,7 @@ final class CAS_Bunny_Inventory {
 			$batch       = array_slice( $eligible, 0, self::PURGE_MAX_PER_RUN );
 			$skipped_cap = max( 0, count( $eligible ) - count( $batch ) );
 			$purged      = array();
+			$skipped_ref = array();
 			$errors      = array();
 
 			if ( $dry_run ) {
@@ -1265,7 +1368,23 @@ final class CAS_Bunny_Inventory {
 
 			foreach ( $batch as $video ) {
 				$guid = $video['guid'];
-				$res  = self::delete_remote_video( $guid );
+
+				// Pre-delete live DB re-check: abort deletion if a concurrent save/upload/trash
+				// reference appeared after the initial inventory snapshot (or if DB read fails).
+				$live_refs = self::collect_wp_references( array( $guid => true ), $now );
+				if ( is_wp_error( $live_refs ) ) {
+					$errors[] = $guid . ':' . $live_refs->get_error_code();
+					self::audit( 'bunny_purge_error', 'guid=' . $guid . ' code=' . $live_refs->get_error_code() );
+					break;
+				}
+				if ( ! empty( $live_refs['active'][ $guid ] ) || ! empty( $live_refs['trash'][ $guid ] ) ) {
+					$skipped_ref[] = $guid;
+					unset( $tracked[ $guid ] );
+					self::audit( 'bunny_purge_skipped_referenced', 'guid=' . $guid );
+					continue;
+				}
+
+				$res = self::delete_remote_video( $guid );
 				if ( is_wp_error( $res ) ) {
 					$errors[] = $guid . ':' . $res->get_error_code();
 					self::audit( 'bunny_purge_error', 'guid=' . $guid . ' code=' . $res->get_error_code() );
@@ -1279,33 +1398,32 @@ final class CAS_Bunny_Inventory {
 				}
 			}
 
-			if ( ! empty( $purged ) ) {
+			if ( ! empty( $purged ) || ! empty( $skipped_ref ) ) {
 				update_option( self::OPTION_UNASSOCIATED, $tracked, false );
 				self::clear_cache();
 			}
 
 			$summary = array(
-				'timestamp'   => $now,
-				'mode'        => 'live',
-				'status'      => empty( $errors ) ? 'ok' : 'partial',
-				'scanned'     => count( $inventory['videos'] ),
-				'eligible'    => count( $eligible ),
-				'purged'      => count( $purged ),
-				'purged_ids'  => $purged,
-				'skipped_cap' => $skipped_cap,
-				'errors'      => $errors,
+				'timestamp'          => $now,
+				'mode'               => 'live',
+				'status'             => empty( $errors ) ? 'ok' : 'partial',
+				'scanned'            => count( $inventory['videos'] ),
+				'eligible'           => count( $eligible ),
+				'purged'             => count( $purged ),
+				'purged_ids'         => $purged,
+				'skipped_referenced' => count( $skipped_ref ),
+				'skipped_cap'        => $skipped_cap,
+				'errors'             => $errors,
 			);
 			update_option( self::OPTION_LAST_RUN, $summary, false );
 			self::audit(
 				'bunny_purge_sweep',
-				'scanned=' . $summary['scanned'] . ' eligible=' . $summary['eligible'] . ' purged=' . $summary['purged'] . ' skipped_cap=' . $skipped_cap . ' errors=' . count( $errors )
+				'scanned=' . $summary['scanned'] . ' eligible=' . $summary['eligible'] . ' purged=' . $summary['purged'] . ' skipped_ref=' . count( $skipped_ref ) . ' skipped_cap=' . $skipped_cap . ' errors=' . count( $errors )
 			);
 
 			return $summary;
 		} finally {
-			if ( function_exists( 'delete_transient' ) ) {
-				delete_transient( self::TRANSIENT_LOCK );
-			}
+			self::release_purge_lock( $lock );
 		}
 	}
 }

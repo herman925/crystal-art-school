@@ -9,6 +9,7 @@
  */
 
 define( 'ABSPATH', __DIR__ . '/' );
+define( 'DB_NAME', 'unit_test' );
 define( 'ARRAY_A', 'ARRAY_A' );
 define( 'OBJECT', 'OBJECT' );
 define( 'MINUTE_IN_SECONDS', 60 );
@@ -91,6 +92,11 @@ function current_user_can( $cap, ...$args ) {
 function get_post( $id ) {
 	return $GLOBALS['test_posts'][ (int) $id ] ?? null;
 }
+function get_post_type( $id ) {
+	$p = get_post( $id );
+	return $p ? $p->post_type : false;
+}
+function sanitize_text_field( $s ) { return trim( (string) $s ); }
 function absint( $v ) { return abs( (int) $v ); }
 function cas_audit_log( $event, $detail = '' ) {
 	$GLOBALS['test_audit'][] = array( 'event' => $event, 'detail' => $detail );
@@ -126,6 +132,14 @@ class Fake_WPDB {
 	public $ctx_rows       = array();
 	public $jobs_by_id     = array();
 	public $lesson_courses = array();
+	public $lock_return    = 1;
+	public $lock_error     = '';
+	public $lock_log       = array();
+	public $on_get_results = null;
+	public $count_video_all = 0;
+	public $count_video_valid = 0;
+	public $count_video_active = 0;
+	public $active_video_rows = array();
 
 	public function esc_like( $s ) { return addcslashes( $s, '_%\\' ); }
 	public function prepare( $query, ...$args ) {
@@ -139,7 +153,21 @@ class Fake_WPDB {
 	public function get_var( $sql ) {
 		if ( $this->fail_db ) { $this->last_error = 'Simulated DB failure'; return null; }
 		if ( str_contains( $sql, 'SHOW TABLES LIKE' ) ) { return 'cas_cas_video_jobs'; }
-		if ( str_contains( $sql, 'GET_LOCK' ) || str_contains( $sql, 'RELEASE_LOCK' ) ) { return 1; }
+		if ( str_contains( $sql, 'GET_LOCK' ) ) {
+			$this->lock_log[] = $sql;
+			if ( '' !== $this->lock_error ) { $this->last_error = $this->lock_error; }
+			return $this->lock_return;
+		}
+		if ( str_contains( $sql, 'RELEASE_LOCK' ) ) {
+			$this->lock_log[] = $sql;
+			return 1;
+		}
+		if ( str_contains( $sql, 'SELECT id FROM' ) && str_contains( $sql, 'request_key=' ) ) { return null; }
+		if ( str_contains( $sql, 'SELECT COUNT(*)' ) ) {
+			if ( str_contains( $sql, "state IN ('creating','uploading','processing')" ) ) { return $this->count_video_active; }
+			if ( str_contains( $sql, "state NOT IN ('failed','cancelled')" ) ) { return $this->count_video_valid; }
+			return $this->count_video_all;
+		}
 		if ( preg_match( '/WHERE l\.ID=(\d+)/', $sql, $m ) ) { return $this->lesson_courses[ (int) $m[1] ] ?? 0; }
 		return null;
 	}
@@ -150,7 +178,11 @@ class Fake_WPDB {
 		return null;
 	}
 	public function get_results( $sql, $output = OBJECT ) {
+		if ( is_callable( $this->on_get_results ) ) {
+			( $this->on_get_results )( $sql );
+		}
 		if ( $this->fail_db ) { $this->last_error = 'Simulated DB failure'; return null; }
+		if ( str_contains( $sql, 'SELECT target,course_id,lesson_id,state,data FROM' ) ) { return $this->active_video_rows; }
 		if ( str_contains( $sql, "pm.meta_key = '_video'" ) ) { return $this->video_rows; }
 		if ( str_contains( $sql, "pm.meta_key = '_cas_free_video_url'" ) ) { return $this->free_rows; }
 		if ( str_contains( $sql, 'post_content LIKE' ) ) { return $this->content_rows; }
@@ -161,13 +193,22 @@ class Fake_WPDB {
 		return array();
 	}
 	public function get_col( $sql ) { return array(); }
+	public function insert( $table, $data ) {
+		$this->jobs_by_id[ $data['id'] ] = array_merge( array( 'revision' => 0, 'selection' => 'keep', 'selected_id' => '', 'video_id' => '', 'context_id' => '' ), $data );
+		return 1;
+	}
 	public function update( $table, $data, $where ) {
 		if ( isset( $where['id'], $this->jobs_by_id[ $where['id'] ] ) ) {
 			$this->jobs_by_id[ $where['id'] ] = array_merge( $this->jobs_by_id[ $where['id'] ], $data );
 		}
 		return 1;
 	}
-	public function query( $sql ) { return 1; }
+	public function query( $sql ) {
+		if ( preg_match( "/SET state='(uploading|unknown)' WHERE id='([a-f0-9]{32})'/", $sql, $m ) && isset( $this->jobs_by_id[ $m[2] ] ) ) {
+			$this->jobs_by_id[ $m[2] ]['state'] = $m[1];
+		}
+		return 1;
+	}
 }
 
 $GLOBALS['test_filters']    = array();
@@ -356,28 +397,30 @@ $GLOBALS['test_options'][ CAS_Bunny_Inventory::OPTION_UNASSOCIATED ] = array(
 	$g_orphan_new => $t0 - ( 3 * DAY_IN_SECONDS ),
 );
 
-// 2a. Build inventory across 2 pages & verify classification.
+// 2a. Build inventory across 2 pages & verify classification (M5: trashed items are protected until emptied).
 $inv = CAS_Bunny_Inventory::build_inventory( array( 'bypass_cache' => true, 'now' => $t0 ) );
 assert_true( ! is_wp_error( $inv ), 'Inventory build must succeed across 2 pages' );
 assert_true( 11 === $inv['summary']['total_count'], 'Must fetch all 11 videos across 2 pages' );
-assert_true( 8 === $inv['summary']['in_use_count'], '8 videos must be protected/in use' );
-assert_true( 3 === $inv['summary']['unassociated_count'], '3 videos (trashed, orphan_new, orphan_old) must be unassociated' );
+assert_true( 9 === $inv['summary']['in_use_count'], '9 videos (including trashed course lesson) must be protected/in use' );
+assert_true( 2 === $inv['summary']['unassociated_count'], '2 videos (orphan_new, orphan_old) must be unassociated' );
 assert_true( 1 === $inv['summary']['processing_failed_count'], '1 video is processing' );
 
 $by_guid = array();
 foreach ( $inv['videos'] as $v ) { $by_guid[ $v['guid'] ] = $v; }
 
-foreach ( array( $g_lesson_pub, $g_lesson_dft, $g_highlights, $g_free_video, $g_post_embed, $g_elementor, $g_option, $g_active_job ) as $protected_guid ) {
+foreach ( array( $g_lesson_pub, $g_lesson_dft, $g_highlights, $g_free_video, $g_post_embed, $g_elementor, $g_option, $g_active_job, $g_trashed ) as $protected_guid ) {
 	assert_true( $by_guid[ $protected_guid ]['protected'], "Video {$protected_guid} must be protected" );
 	assert_true( null === $by_guid[ $protected_guid ]['estimated_purge_at'], "Protected video {$protected_guid} must have null estimated_purge_at" );
 	assert_true( '' === $by_guid[ $protected_guid ]['estimated_purge_uk'], "Protected video {$protected_guid} must have empty estimated_purge_uk" );
 }
 
-// Verify trashed-course lesson is unassociated, gets full 7-day grace from first observation ($t0), and carries trash note.
-assert_true( ! $by_guid[ $g_trashed ]['protected'], 'Trashed course lesson video must be unassociated' );
-assert_true( $t0 === $by_guid[ $g_trashed ]['unassociated_since'], 'Newly observed unassociated video gets unassociated_since = now' );
-assert_true( ( $t0 + 7 * DAY_IN_SECONDS ) === $by_guid[ $g_trashed ]['estimated_purge_at'], 'Grace window must be exact 7 days from first observation' );
-assert_true( str_contains( $by_guid[ $g_trashed ]['trash_note'], 'In Trash' ), 'Trash note must be populated' );
+// Verify trashed-course lesson is protected while in WP Trash (M5), labeled clearly, and NOT on the 7-day purge clock.
+assert_true( ! empty( $by_guid[ $g_trashed ]['in_trash'] ), 'Trashed course lesson video must be flagged in_trash=true' );
+assert_true( null === $by_guid[ $g_trashed ]['unassociated_since'], 'Trashed video must not start 7-day unassociated clock' );
+assert_true( 'trash' === $by_guid[ $g_trashed ]['course_status'], 'Trashed video carries course_status=trash' );
+assert_true( 'In Trash (protected until emptied)' === $by_guid[ $g_trashed ]['course_status_label'], 'Trashed video labeled In Trash (protected until emptied)' );
+assert_true( str_contains( $by_guid[ $g_trashed ]['placement_label'], 'In Trash (protected until emptied)' ), 'Placement label clearly indicates trash protection' );
+assert_true( str_contains( $by_guid[ $g_trashed ]['trash_note'], 'In Trash (protected until emptied)' ), 'Trash note indicates protection until emptied' );
 
 // Verify UK & HK timezone formatting (both winter GMT and summer BST).
 $winter = CAS_Bunny_Inventory::format_uk_hk( strtotime( '2026-12-24 13:28:00 UTC' ) );
@@ -401,8 +444,11 @@ assert_true( 1 === $live['purged'] && array( $g_orphan_old ) === $live['purged_i
 assert_true( array( $g_orphan_old ) === $deleted_guids, 'Exactly 1 DELETE sent to Bunny API' );
 $tracker_after = get_option( CAS_Bunny_Inventory::OPTION_UNASSOCIATED );
 assert_true( ! isset( $tracker_after[ $g_orphan_old ] ), 'Purged video removed from tracker' );
-assert_true( isset( $tracker_after[ $g_orphan_new ], $tracker_after[ $g_trashed ] ), 'Under-7-day videos retained in tracker' );
+assert_true( isset( $tracker_after[ $g_orphan_new ] ) && ! isset( $tracker_after[ $g_trashed ] ), 'Under-7-day orphan retained; trashed video protected and not in unassociated tracker' );
 assert_true( in_array( 'bunny_video_purged', array_column( $GLOBALS['test_audit'], 'event' ), true ), 'Audit log recorded bunny_video_purged' );
+// Even 30 days later, the video still in WP Trash must NOT be eligible for purge!
+$dry_30d = cas_bunny_run_purge( true, $t0 + ( 30 * DAY_IN_SECONDS ) );
+assert_true( ! is_wp_error( $dry_30d ) && ! in_array( $g_trashed, $dry_30d['candidates'], true ), 'Trashed course lesson must NEVER be purged while still in WP Trash' );
 
 // 2d. Re-associating $g_orphan_new clears its unassociated_since entry.
 $wpdb->content_rows[] = (object) array( 'ID' => 801, 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Relinked', 'post_content' => $g_orphan_new );
@@ -480,4 +526,163 @@ assert_true( 'Lesson: Intro Sketching' === $dedup_map[ $g_saved_with_job ]['plac
 assert_true( 'Staged in editor: Pencil Hatching' === $dedup_map[ $g_unsaved_staged ]['placement_label'], 'Unsaved staged+ready video must show single Staged in editor label (got: ' . $dedup_map[ $g_unsaved_staged ]['placement_label'] . ')' );
 assert_true( '' === $dedup_map[ $g_saved_with_job ]['thumbnail_url'], 'Unsigned b-cdn.net thumbnail_url must be cleared in inventory output' );
 
-echo "PASS: server-side Choose existing denial + Bunny inventory classifier & fail-closed 7-day auto-purge\n";
+// =========================================================================
+// PART 3: Wave 1+2 Hardening Regressions (M5 lock + pre-delete re-check, L2 ready alignment, U6/U7/U8)
+// =========================================================================
+
+// 3a. L2: classify_status() aligns with includes.php:130 (requires status=4, length>0, availableResolutions, outputCodecs).
+assert_true( 'processing' === CAS_Bunny_Inventory::classify_status( array( 'status' => 4, 'length' => 120, 'availableResolutions' => '', 'outputCodecs' => 'x264' ) )['key'], 'L2: status=4 without availableResolutions must remain processing' );
+assert_true( 'processing' === CAS_Bunny_Inventory::classify_status( array( 'status' => 4, 'length' => 120, 'availableResolutions' => '720p', 'outputCodecs' => '' ) )['key'], 'L2: status=4 without outputCodecs must remain processing' );
+assert_true( 'ready' === CAS_Bunny_Inventory::classify_status( array( 'status' => 4, 'length' => 120, 'availableResolutions' => '720p', 'outputCodecs' => 'x264' ) )['key'], 'L2: status=4 with length + resolutions + codecs is ready' );
+
+// 3b. M5: MySQL GET_LOCK() / RELEASE_LOCK() serialization & SQLite transient fallback.
+$wpdb->lock_log    = array();
+$wpdb->lock_return = 0; // Simulate another sweep holding the MySQL lock.
+$locked_res        = cas_bunny_run_purge( false, $t0 );
+assert_true( is_wp_error( $locked_res ) && 'cas_bunny_purge_locked' === $locked_res->get_error_code(), 'M5: GET_LOCK returning 0 must abort with cas_bunny_purge_locked' );
+assert_true( ! empty( $wpdb->lock_log ) && str_contains( $wpdb->lock_log[0], 'GET_LOCK' ) && str_contains( $wpdb->lock_log[0], 'cas-bunny-purge-' ), 'M5: Must acquire MySQL cas-bunny-purge-* lock' );
+$wpdb->lock_return = 1;
+$wpdb->lock_log    = array();
+$ok_lock_res       = cas_bunny_run_purge( true, $t0 );
+assert_true( ! is_wp_error( $ok_lock_res ), 'M5: GET_LOCK returning 1 allows sweep to proceed' );
+assert_true( count( $wpdb->lock_log ) >= 2 && str_contains( $wpdb->lock_log[0], 'GET_LOCK' ) && str_contains( $wpdb->lock_log[1], 'RELEASE_LOCK' ), 'M5: Must call RELEASE_LOCK in finally' );
+
+// SQLite / non-MySQL fallback when GET_LOCK returns null with "no such function".
+$wpdb->lock_return = null;
+$wpdb->lock_error  = 'no such function: GET_LOCK';
+$sqlite_res        = cas_bunny_run_purge( true, $t0 );
+assert_true( ! is_wp_error( $sqlite_res ), 'M5: SQLite GET_LOCK fallback must succeed via transient lock' );
+assert_true( false === get_transient( CAS_Bunny_Inventory::TRANSIENT_LOCK ), 'M5: SQLite transient lock must be released after sweep' );
+$wpdb->lock_return = 1;
+$wpdb->lock_error  = '';
+$wpdb->last_error  = '';
+
+// 3c. M5: Pre-delete DB re-check stops deletion when a concurrent save attaches the video mid-sweep!
+$g_race = '40000000-0000-4000-8000-000000000001';
+$g_gone = '40000000-0000-4000-8000-000000000002';
+$all_mock_pages = array(
+	1 => array(
+		$make_video( $g_race, 'Concurrently Saved Video' ),
+		$make_video( $g_gone, 'Truly Orphaned Video' ),
+	),
+);
+$wpdb->video_rows = $wpdb->free_rows = $wpdb->content_rows = $wpdb->elementor_rows = $wpdb->option_rows = $wpdb->job_rows = $wpdb->ctx_rows = array();
+$GLOBALS['test_options'][ CAS_Bunny_Inventory::OPTION_UNASSOCIATED ] = array(
+	$g_race => $t0 - ( 9 * DAY_IN_SECONDS ),
+	$g_gone => $t0 - ( 8 * DAY_IN_SECONDS ),
+);
+$deleted_guids = array();
+$video_scans   = 0;
+$wpdb->on_get_results = static function ( $sql ) use ( &$video_scans, $wpdb, $g_race ) {
+	if ( str_contains( $sql, "pm.meta_key = '_video'" ) ) {
+		$video_scans++;
+		// On the 2nd scan (the pre-delete re-check for $g_race), simulate a concurrent lesson save!
+		if ( 2 === $video_scans ) {
+			$wpdb->video_rows[] = (object) array(
+				'ID' => 999, 'post_type' => 'lesson', 'post_status' => 'publish', 'post_title' => 'Just Saved Lesson',
+				'meta_value' => 'https://iframe.mediadelivery.net/embed/734616/' . $g_race,
+				'topic_id' => 998, 'topic_status' => 'publish', 'course_id' => 34, 'course_status' => 'publish', 'course_title' => 'Clouds Course',
+			);
+		}
+	}
+};
+$race_res = cas_bunny_run_purge( false, $t0 );
+$wpdb->on_get_results = null;
+assert_true( ! is_wp_error( $race_res ), 'M5: Race-protected purge must succeed' );
+assert_true( array( $g_gone ) === $deleted_guids, 'M5: Pre-delete DB re-check must skip concurrently saved video and only delete truly orphaned video' );
+assert_true( 1 === (int) ( $race_res['skipped_referenced'] ?? 0 ), 'M5: Summary reports 1 skipped_referenced video' );
+assert_true( ! isset( get_option( CAS_Bunny_Inventory::OPTION_UNASSOCIATED )[ $g_race ] ), 'M5: Concurrently saved video removed from unassociated tracker' );
+assert_true( in_array( 'bunny_purge_skipped_referenced', array_column( $GLOBALS['test_audit'], 'event' ), true ), 'M5: Audit log records bunny_purge_skipped_referenced' );
+
+// 3d. U6: /authorisation returns server timestamp `now`.
+$ctx_auth = array( 'id' => str_repeat( 'c', 32 ), 'kind' => 'context', 'target' => 'course', 'user_id' => 10, 'course_id' => 34, 'lesson_id' => 0, 'state' => 'editing', 'revision' => 0, 'expires' => time() + 3600, 'data' => '{}' );
+$job_auth = array( 'id' => str_repeat( 'd', 32 ), 'kind' => 'video', 'target' => 'course', 'user_id' => 10, 'course_id' => 34, 'lesson_id' => 0, 'context_id' => $ctx_auth['id'], 'state' => 'uploading', 'video_id' => '66666666-6666-4666-8666-666666666666', 'expires' => time() + 86400, 'data' => '{}' );
+$wpdb->jobs_by_id = array( $ctx_auth['id'] => $ctx_auth, $job_auth['id'] => $job_auth );
+$auth_res = CAS_Bunny_Uploader::api( 'uploads/(?P<id>[a-f0-9]{32})/authorisation', array( 'course' => 34, 'id' => $job_auth['id'], 'context' => $ctx_auth['id'] ) );
+assert_true( isset( $auth_res['now'] ) && is_int( $auth_res['now'] ) && abs( $auth_res['now'] - time() ) <= 5, 'U6: /authorisation must return server timestamp now' );
+assert_true( $auth_res['expires'] <= $auth_res['now'] + ( 2 * HOUR_IN_SECONDS ), 'U6: expires bounded relative to server now' );
+
+// 3e. U7: Active-job 429 names active course/lesson titles; failed/cancelled excluded from 20-daily quota; 40 raw safety cap enforced.
+$GLOBALS['test_posts'][34]  = (object) array( 'ID' => 34, 'post_type' => 'courses', 'post_status' => 'publish', 'post_author' => 10, 'post_title' => 'Watercolour Trees' );
+$GLOBALS['test_posts'][101] = (object) array( 'ID' => 101, 'post_type' => 'lesson', 'post_status' => 'publish', 'post_author' => 10, 'post_title' => 'Brush Strokes' );
+$wpdb->count_video_all    = 2;
+$wpdb->count_video_valid  = 2;
+$wpdb->count_video_active = 2;
+$wpdb->active_video_rows  = array(
+	array( 'target' => 'lesson', 'course_id' => 34, 'lesson_id' => 101, 'state' => 'uploading', 'data' => json_encode( array( 'title' => 'Brush Strokes' ) ) ),
+	array( 'target' => 'course', 'course_id' => 34, 'lesson_id' => 0, 'state' => 'processing', 'data' => json_encode( array( 'title' => 'Course Trailer' ) ) ),
+);
+$active_msg = '';
+try {
+	CAS_Bunny_Uploader::api( 'uploads', array( 'course' => 34, 'id' => '', 'context' => $ctx_auth['id'], 'title' => 'New Clip', 'request' => str_repeat( '1', 32 ) ) );
+} catch ( RuntimeException $e ) {
+	$d = json_decode( $e->getMessage(), true );
+	assert_true( 'active' === $d[0] && 429 === (int) $d[2], 'U7: 2 active jobs must return 429 active' );
+	$active_msg = (string) $d[1];
+}
+assert_true( str_contains( $active_msg, 'Watercolour Trees — Brush Strokes' ) && str_contains( $active_msg, 'Watercolour Trees (Course Highlights)' ), 'U7: 429 active message must list active course/lesson titles (got: ' . $active_msg . ')' );
+
+// 20 failed/cancelled jobs (raw=20, valid=0, active=0) -> allowed!
+$wpdb->count_video_all    = 20;
+$wpdb->count_video_valid  = 0;
+$wpdb->count_video_active = 0;
+add_filter( 'cas_bunny_provider_response', static function ( $prev, $method ) {
+	if ( 'POST' === $method ) {
+		return array( 'response' => array( 'code' => 200 ), 'body' => json_encode( array( 'guid' => '77777777-7777-4777-8777-777777777771', 'videoLibraryId' => 734616 ) ) );
+	}
+	return $prev;
+}, 10, 2 );
+$created_after_failed = CAS_Bunny_Uploader::api( 'uploads', array( 'course' => 34, 'id' => '', 'context' => $ctx_auth['id'], 'title' => 'Retry Clip', 'request' => str_repeat( '2', 32 ) ) );
+assert_true( 'uploading' === $created_after_failed['state'], 'U7: 20 failed/cancelled jobs must not exhaust 20-per-day valid quota' );
+
+// 20 valid jobs -> 429 quota.
+$wpdb->count_video_all   = 20;
+$wpdb->count_video_valid = 20;
+$valid_quota_blocked     = false;
+try {
+	CAS_Bunny_Uploader::api( 'uploads', array( 'course' => 34, 'id' => '', 'context' => $ctx_auth['id'], 'title' => 'Over 20', 'request' => str_repeat( '3', 32 ) ) );
+} catch ( RuntimeException $e ) {
+	$d = json_decode( $e->getMessage(), true );
+	$valid_quota_blocked = ( 'quota' === $d[0] && 429 === (int) $d[2] );
+}
+assert_true( $valid_quota_blocked, 'U7: 20 completed/in-progress jobs must return 429 quota' );
+
+// 40 raw jobs (even if all failed/cancelled) -> 429 raw safety cap.
+$wpdb->count_video_all   = 40;
+$wpdb->count_video_valid = 0;
+$raw_quota_blocked       = false;
+try {
+	CAS_Bunny_Uploader::api( 'uploads', array( 'course' => 34, 'id' => '', 'context' => $ctx_auth['id'], 'title' => 'Over 40 Raw', 'request' => str_repeat( '4', 32 ) ) );
+} catch ( RuntimeException $e ) {
+	$d = json_decode( $e->getMessage(), true );
+	$raw_quota_blocked = ( 'quota' === $d[0] && 429 === (int) $d[2] && str_contains( (string) $d[1], '40' ) );
+}
+assert_true( $raw_quota_blocked, 'U7: 40 raw creation attempts must hit 429 safety cap' );
+
+// 3f. U8: courseMode error wording says "course" (not "lesson").
+$wpdb->count_video_all = $wpdb->count_video_valid = $wpdb->count_video_active = 0;
+try {
+	CAS_Bunny_Uploader::api( 'uploads', array( 'course' => 34, 'id' => '', 'context' => $ctx_auth['id'], 'title' => '', 'request' => str_repeat( '5', 32 ) ) );
+	assert_true( false, 'Empty course title must fail' );
+} catch ( RuntimeException $e ) {
+	$d = json_decode( $e->getMessage(), true );
+	assert_true( 'Enter a course name before uploading.' === $d[1], 'U8: course upload missing title must say course (got: ' . $d[1] . ')' );
+}
+$ctx_expired_course = array_merge( $ctx_auth, array( 'id' => str_repeat( 'e', 32 ), 'expires' => time() - 10 ) );
+$wpdb->jobs_by_id[ $ctx_expired_course['id'] ] = $ctx_expired_course;
+try {
+	CAS_Bunny_Uploader::api( 'uploads', array( 'course' => 34, 'id' => '', 'context' => $ctx_expired_course['id'], 'title' => 'Hi', 'request' => str_repeat( '6', 32 ) ) );
+	assert_true( false, 'Expired course context must fail' );
+} catch ( RuntimeException $e ) {
+	$d = json_decode( $e->getMessage(), true );
+	assert_true( 'Reopen the course before uploading.' === $d[1], 'U8: expired course context must say course (got: ' . $d[1] . ')' );
+}
+try {
+	CAS_Bunny_Uploader::api( 'contexts/(?P<id>[a-f0-9]{32})/selection', array( 'course' => 34, 'id' => $ctx_expired_course['id'], 'selection' => 'keep' ) );
+	assert_true( false, 'Expired course selection must fail' );
+} catch ( RuntimeException $e ) {
+	$d = json_decode( $e->getMessage(), true );
+	assert_true( 'Reopen the course before choosing another video.' === $d[1], 'U8: expired course selection must say course (got: ' . $d[1] . ')' );
+}
+
+echo "PASS: server-side Choose existing denial + Bunny inventory classifier, M5/L2/U6/U7/U8 hardening & fail-closed 7-day auto-purge\n";

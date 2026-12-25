@@ -43,22 +43,31 @@ class FakeEl {
     const evt = Object.assign({ target: this, stopPropagation() {} }, payload);
     for (const fn of this.listeners[ev] || []) fn(evt);
   }
-  focus() { this.focused = true; }
+  focus() { this.focused = true; if (this._doc) this._doc.activeElement = this; }
+  select() {}
   contains(node) { return node === this || this.children.some(c => c.contains && c.contains(node)); }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   querySelectorAll(sel) {
     const out = [];
-    const match = (el) => {
-      if (sel === '#cas-bd-tbody tr.cas-bd-row') return el.tagName === 'TR' && el.classList.contains('cas-bd-row');
-      if (sel.startsWith('#')) return el.attrs.id === sel.slice(1);
-      if (sel.startsWith('.')) return el.classList.contains(sel.slice(1));
-      if (sel === 'iframe') return el.tagName === 'IFRAME';
-      const attrEq = sel.match(/^\[([a-z0-9-]+)="([^"]*)"\]$/i);
+    const matchOne = (el, part) => {
+      part = part.trim();
+      if (part === '#cas-bd-tbody tr.cas-bd-row') return el.tagName === 'TR' && el.classList.contains('cas-bd-row');
+      if (part.startsWith('#')) return el.attrs.id === part.slice(1);
+      if (part.startsWith('.')) return el.classList.contains(part.slice(1));
+      if (part === 'iframe') return el.tagName === 'IFRAME';
+      if (part === 'button') return el.tagName === 'BUTTON';
+      if (part === 'a[href]') return el.tagName === 'A' && el.getAttribute('href') !== null;
+      if (part === 'input') return el.tagName === 'INPUT';
+      if (part === 'select') return el.tagName === 'SELECT';
+      if (part === 'textarea') return el.tagName === 'TEXTAREA';
+      const attrEq = part.match(/^\[([a-z0-9-]+)="([^"]*)"\]$/i);
       if (attrEq) return el.getAttribute(attrEq[1]) === attrEq[2];
-      const attrAny = sel.match(/^\[([a-z0-9-]+)\]$/i);
+      const attrAny = part.match(/^\[([a-z0-9-]+)\]$/i);
       if (attrAny) return el.getAttribute(attrAny[1]) !== null;
       return false;
     };
+    const parts = sel.split(',');
+    const match = (el) => parts.some(p => matchOne(el, p));
     const walk = (n) => {
       for (const c of n.children) {
         if (match(c)) out.push(c);
@@ -70,38 +79,65 @@ class FakeEl {
   }
 }
 
-function buildDom(initialStore = {}) {
+function buildDom(initialStore = {}, options = {}) {
   const store = new Map(Object.entries(initialStore));
-  const root = new FakeEl('div', { 'data-cas-bunny-dashboard': 'readonly' });
+  let fakeNow = options.now || 1766656800000;
+  let execCopies = [];
+  let bodyChildren = [];
+  const docListeners = {};
+  const doc = {
+    readyState: 'complete',
+    activeElement: null,
+    body: {
+      appendChild(el) { bodyChildren.push(el); },
+      removeChild(el) { bodyChildren = bodyChildren.filter(x => x !== el); },
+    },
+    querySelector: (sel) => (sel === '[data-cas-bunny-dashboard="readonly"]' ? root : root.querySelector(sel)),
+    createElement: (tag) => { const el = new FakeEl(tag); el._doc = doc; return el; },
+    execCommand: (cmd) => {
+      if (cmd === 'copy' && bodyChildren.length) {
+        execCopies.push(bodyChildren[bodyChildren.length - 1].value);
+        return true;
+      }
+      return false;
+    },
+    addEventListener: (ev, fn) => { (docListeners[ev] = docListeners[ev] || []).push(fn); },
+    dispatchDoc: (ev, payload) => { for (const fn of docListeners[ev] || []) fn(payload); },
+  };
+  const mk = (tag, attrs = {}) => { const el = new FakeEl(tag, attrs); el._doc = doc; return el; };
+  const root = mk('div', { 'data-cas-bunny-dashboard': 'readonly' });
 
-  const tabAll = new FakeEl('button', { 'data-cas-filter': 'all', class: 'cas-bd-tab is-active' });
-  const tabInUse = new FakeEl('button', { 'data-cas-filter': 'in_use', class: 'cas-bd-tab' });
-  const tabUnassoc = new FakeEl('button', { 'data-cas-filter': 'unassociated', class: 'cas-bd-tab' });
-  const tabProc = new FakeEl('button', { 'data-cas-filter': 'processing_failed', class: 'cas-bd-tab' });
-  const search = new FakeEl('input', { id: 'cas-bd-search' });
-  const emptyFilter = new FakeEl('p', { id: 'cas-bd-empty-filter', hidden: true });
+  const tabAll = mk('button', { 'data-cas-filter': 'all', class: 'cas-bd-tab is-active' });
+  const tabInUse = mk('button', { 'data-cas-filter': 'in_use', class: 'cas-bd-tab' });
+  const tabUnassoc = mk('button', { 'data-cas-filter': 'unassociated', class: 'cas-bd-tab' });
+  const tabProc = mk('button', { 'data-cas-filter': 'processing_failed', class: 'cas-bd-tab' });
+  const search = mk('input', { id: 'cas-bd-search' });
+  const emptyFilter = mk('p', { id: 'cas-bd-empty-filter', hidden: true });
 
-  const colToggleBtn = new FakeEl('button', { id: 'cas-bd-col-toggle' });
-  const colPopover = new FakeEl('div', { id: 'cas-bd-col-popover', hidden: true });
+  const colToggleBtn = mk('button', { id: 'cas-bd-col-toggle' });
+  const colPopover = mk('div', { id: 'cas-bd-col-popover', hidden: true });
   const colCbs = {};
   for (const col of ['status', 'duration', 'storage', 'resolution', 'format', 'guid', 'views']) {
-    const cb = new FakeEl('input', { 'data-cas-col-toggle': col, checked: col === 'status' || col === 'duration' });
+    const cb = mk('input', { 'data-cas-col-toggle': col, checked: col === 'status' || col === 'duration' });
     colCbs[col] = cb;
     colPopover.appendChild(cb);
   }
 
   const colCells = {};
   for (const col of ['status', 'duration', 'storage', 'resolution', 'format', 'guid', 'views']) {
-    const cell = new FakeEl('td', { 'data-cas-col': col, hidden: !(col === 'status' || col === 'duration') });
+    const cell = mk('td', { 'data-cas-col': col, hidden: !(col === 'status' || col === 'duration') });
     colCells[col] = cell;
     root.appendChild(cell);
   }
 
-  const row1 = new FakeEl('tr', { class: 'cas-bd-row', 'data-cas-in-use': '1', 'data-cas-status': 'ready', 'data-cas-search': 'intro sketching trees 50a79b27' });
-  const row2 = new FakeEl('tr', { class: 'cas-bd-row', 'data-cas-in-use': '0', 'data-cas-status': 'ready', 'data-cas-search': 'unused orphan 9846596e' });
-  const row3 = new FakeEl('tr', { class: 'cas-bd-row', 'data-cas-in-use': '1', 'data-cas-status': 'processing', 'data-cas-search': 'encoding clip 77777777' });
+  const copyBtn = mk('button', { 'data-copy-guid': '50a79b27-a32b-4a0f-9d53-81bbc065c7c3' });
+  copyBtn.textContent = 'Copy';
 
-  const previewAssoc = new FakeEl('button', {
+  const row1 = mk('tr', { class: 'cas-bd-row', 'data-cas-in-use': '1', 'data-cas-status': 'ready', 'data-cas-search': 'intro sketching trees 50a79b27' });
+  const row2 = mk('tr', { class: 'cas-bd-row', 'data-cas-in-use': '0', 'data-cas-status': 'ready', 'data-cas-search': 'unused orphan 9846596e' });
+  const row3 = mk('tr', { class: 'cas-bd-row', 'data-cas-in-use': '1', 'data-cas-status': 'processing', 'data-cas-search': 'encoding clip 77777777' });
+
+  const previewAssoc = mk('button', {
     'data-cas-preview-trigger': '',
     'data-preview-url': 'https://iframe.mediadelivery.net/embed/734616/50a79b27?token=tok1',
     'data-title': 'Intro Sketching',
@@ -118,7 +154,7 @@ function buildDom(initialStore = {}) {
     'data-purge-hk': '',
     'data-purge-rel': '',
   });
-  const previewUnassoc = new FakeEl('button', {
+  const previewUnassoc = mk('button', {
     'data-cas-preview-trigger': '',
     'data-preview-url': 'https://iframe.mediadelivery.net/embed/734616/9846596e?token=tok2',
     'data-title': 'Unused Orphan',
@@ -136,52 +172,58 @@ function buildDom(initialStore = {}) {
     'data-purge-rel': 'in 6 days',
   });
 
-  const modal = new FakeEl('div', { id: 'cas-bd-spotlight', hidden: true });
-  const modalTitle = new FakeEl('h2', { id: 'cas-bd-spotlight-title' });
-  const modalPlayer = new FakeEl('div', { id: 'cas-bd-spotlight-player' });
-  const modalLoading = new FakeEl('div', { id: 'cas-bd-spotlight-loading', hidden: true });
+  const modal = mk('div', { id: 'cas-bd-spotlight', hidden: true });
+  const modalTitle = mk('h2', { id: 'cas-bd-spotlight-title' });
+  const modalCloseBtn = mk('button', { class: 'cas-bd-modal-close', 'data-cas-modal-close': '' });
+  const modalExpiry = mk('div', { id: 'cas-bd-spotlight-expiry', hidden: true });
+  const modalRefreshLink = mk('a', { class: 'cas-bd-modal-refresh-link', href: '#refresh' });
+  modalExpiry.appendChild(modalRefreshLink);
+  const modalPlayer = mk('div', { id: 'cas-bd-spotlight-player' });
+  const modalLoading = mk('div', { id: 'cas-bd-spotlight-loading', hidden: true });
   modalPlayer.appendChild(modalLoading);
-  const modalCloseBtn = new FakeEl('button', { class: 'cas-bd-modal-close', 'data-cas-modal-close': '' });
-  const modalBackdrop = new FakeEl('div', { class: 'cas-bd-modal-backdrop', 'data-cas-modal-close': '' });
+  const modalBackdrop = mk('div', { class: 'cas-bd-modal-backdrop', 'data-cas-modal-close': '' });
   const metaEls = {};
   for (const key of ['course', 'placement', 'status', 'duration', 'storage', 'resolution', 'format', 'uploaded', 'purge']) {
-    metaEls[key] = new FakeEl('dd', { 'data-meta': key });
+    metaEls[key] = mk('dd', { 'data-meta': key });
     modal.appendChild(metaEls[key]);
   }
-  const purgeRow = new FakeEl('div', { 'data-meta-purge-row': '', hidden: true });
+  const purgeRow = mk('div', { 'data-meta-purge-row': '', hidden: true });
   modal.appendChild(purgeRow);
   modal.appendChild(modalTitle);
-  modal.appendChild(modalPlayer);
   modal.appendChild(modalCloseBtn);
+  modal.appendChild(modalExpiry);
+  modal.appendChild(modalPlayer);
   modal.appendChild(modalBackdrop);
 
-  for (const n of [tabAll, tabInUse, tabUnassoc, tabProc, search, emptyFilter, colToggleBtn, colPopover, row1, row2, row3, previewAssoc, previewUnassoc, modal]) {
+  for (const n of [tabAll, tabInUse, tabUnassoc, tabProc, search, emptyFilter, colToggleBtn, colPopover, copyBtn, row1, row2, row3, previewAssoc, previewUnassoc, modal]) {
     root.appendChild(n);
   }
 
-  const docListeners = {};
-  const doc = {
-    readyState: 'complete',
-    querySelector: (sel) => (sel === '[data-cas-bunny-dashboard="readonly"]' ? root : root.querySelector(sel)),
-    createElement: (tag) => new FakeEl(tag),
-    addEventListener: (ev, fn) => { (docListeners[ev] = docListeners[ev] || []).push(fn); },
-    dispatchDoc: (ev, payload) => { for (const fn of docListeners[ev] || []) fn(payload); },
-  };
+  class FakeDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [fakeNow])); }
+    static now() { return fakeNow; }
+  }
+
   const win = {
     localStorage: {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
       setItem: (k, v) => store.set(k, String(v)),
     },
   };
+  const nav = {};
+  if (options.clipboardReject) {
+    nav.clipboard = { writeText: () => Promise.reject(new Error('Clipboard denied')) };
+  }
 
-  vm.runInNewContext(source, { document: doc, window: win, navigator: {}, setTimeout, console });
+  vm.runInNewContext(source, { document: doc, window: win, navigator: nav, Date: FakeDate, setTimeout, console });
 
   return {
     tabAll, tabInUse, tabUnassoc, tabProc, search, emptyFilter,
-    colToggleBtn, colPopover, colCbs, colCells,
+    colToggleBtn, colPopover, colCbs, colCells, copyBtn,
     row1, row2, row3, previewAssoc, previewUnassoc,
-    modal, modalTitle, modalPlayer, modalLoading, modalCloseBtn, modalBackdrop, metaEls, purgeRow,
-    doc, store,
+    modal, modalTitle, modalPlayer, modalLoading, modalExpiry, modalRefreshLink, modalCloseBtn, modalBackdrop, metaEls, purgeRow,
+    doc, store, execCopies,
+    setNow(ms) { fakeNow = ms; },
   };
 }
 
@@ -293,4 +335,51 @@ function buildDom(initialStore = {}) {
   assert.equal(ui.modalPlayer.querySelectorAll('iframe').length, 0);
 }
 
-console.log('PASS: Bunny Video Dashboard UI (filters, search, column chooser persistence, Spotlight preview modal)');
+// 4. L3: Spotlight 1-hour expiry warning (>55 min), Tab/Shift+Tab focus trap, focus restoration, and clipboard fallback
+(async () => {
+  const baseMs = 1766656800000;
+  const ui = buildDom({}, { now: baseMs, clipboardReject: true });
+
+  // Clipboard rejection falls back to textarea + execCommand('copy')
+  ui.copyBtn.dispatch('click');
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(ui.execCopies, ['50a79b27-a32b-4a0f-9d53-81bbc065c7c3'], 'L3: Rejected navigator.clipboard.writeText falls back to textarea/execCommand copy');
+  assert.equal(ui.copyBtn.textContent, 'Copied', 'L3: Fallback copy shows Copied feedback');
+
+  // Within 55 minutes: expiry notice stays hidden
+  ui.setNow(baseMs + 50 * 60 * 1000);
+  ui.previewAssoc.dispatch('click');
+  assert.equal(ui.modal.hidden, false);
+  assert.equal(ui.modalExpiry.hidden, true, 'L3: Expiry warning hidden within 55 minutes');
+  assert.equal(ui.doc.activeElement, ui.modalCloseBtn, 'Focus moves to close button on open');
+  ui.modalCloseBtn.dispatch('click');
+  assert.equal(ui.doc.activeElement, ui.previewAssoc, 'L3: Focus restored to trigger button on close');
+
+  // After >55 minutes: expiry warning shown & Tab / Shift+Tab wraps between close button and refresh link
+  ui.setNow(baseMs + 56 * 60 * 1000);
+  ui.previewAssoc.dispatch('click');
+  assert.equal(ui.modalExpiry.hidden, false, 'L3: Expiry warning shown when Spotlight opens >55 min after render');
+
+  // Shift+Tab from first focusable (modalCloseBtn) wraps to last (modalRefreshLink)
+  let prevented1 = false;
+  ui.doc.dispatchDoc('keydown', { key: 'Tab', shiftKey: true, preventDefault() { prevented1 = true; } });
+  assert.equal(prevented1, true, 'L3: Shift+Tab from first focusable prevents default');
+  assert.equal(ui.doc.activeElement, ui.modalRefreshLink, 'L3: Shift+Tab wraps to last focusable element inside Spotlight');
+
+  // Tab from last focusable (modalRefreshLink) wraps to first (modalCloseBtn)
+  let prevented2 = false;
+  ui.doc.dispatchDoc('keydown', { key: 'Tab', shiftKey: false, preventDefault() { prevented2 = true; } });
+  assert.equal(prevented2, true, 'L3: Tab from last focusable prevents default');
+  assert.equal(ui.doc.activeElement, ui.modalCloseBtn, 'L3: Tab wraps to first focusable element inside Spotlight');
+
+  // Close resets expiry banner and restores focus to trigger
+  ui.doc.dispatchDoc('keydown', { key: 'Escape' });
+  assert.equal(ui.modal.hidden, true);
+  assert.equal(ui.modalExpiry.hidden, true);
+  assert.equal(ui.doc.activeElement, ui.previewAssoc, 'L3: Escape restores focus to trigger button');
+
+  console.log('PASS: Bunny Video Dashboard UI (filters, search, column chooser persistence, Spotlight preview modal, L3 expiry/clipboard/focus-trap)');
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

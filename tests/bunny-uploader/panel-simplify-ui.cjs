@@ -126,13 +126,14 @@ async function mount(fetchImpl, options = {}) {
   }
 
   render();
-  if (options.highlight) {
+  if (options.highlight && options.autoApprove !== false) {
     all(tree).find(x => x.type === 'input' && x.props.type === 'checkbox').props.onChange({ target: { checked: true } });
     render();
   }
 
   return {
     render,
+    all: () => all(tree),
     button,
     statusText,
     chooseFile,
@@ -160,8 +161,8 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
   assert.doesNotMatch(source, /library\?/, 'editor.js must never call the /library endpoint');
   assert.match(css, /\.cas-bunny-uploader button\.cas-bunny-btn-primary\b/);
   assert.doesNotMatch(css, /\.cas-bunny-library\b/);
-  assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.3\.0',true\);/);
-  assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.3\.0'\);/);
+  assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.3\.2',true\);/);
+  assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.3\.2'\);/);
   assert.match(pluginHeader, /Version:\s*1\.1\.2/);
 
   // 2. Idle lesson: Upload video is primary, Choose existing is gone, Resume upload is hidden;
@@ -353,7 +354,73 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
     assert.ok(storedUi.button('Resume upload'), 'unbound new lesson with stored browser transfer shows Resume upload');
   }
 
-  console.log('PASS: upload-only video panel controls (no Choose existing, direct upload, contextual Resume, Clear/Cancel change, Update hints)');
+  // 8. U2: Brand-new unsaved lesson (lesson_id === 0) omits "you can leave this page" and guides user to keep lesson open until Save
+  {
+    const ui = await mount(async url => {
+      if (url.endsWith('/contexts')) return jsonReply(200, { id: CTX_1, revision: 0, lesson: 0, current: { has_video: false } });
+      if (url.endsWith('/uploads')) return jsonReply(200, { id: JOB_1, state: 'uploading', expires: NOW_SEC + 3600 });
+      if (url.endsWith('/authorisation')) {
+        return jsonReply(200, { endpoint: 'https://video.bunnycdn.com/tusupload', video: '12345678-1234-4123-8123-abcdef987654', library: '1', now: NOW_SEC, expires: NOW_SEC + 3600, signature: SIG });
+      }
+      if (url.endsWith('/received')) return jsonReply(200, { id: JOB_1, state: 'processing', received: NOW_SEC });
+      if (url.endsWith('/uploads/' + JOB_1)) return jsonReply(200, { id: JOB_1, state: 'processing', progress: 30, received: NOW_SEC });
+      throw new Error('Unexpected fetch: ' + url);
+    });
+
+    ui.chooseFile(false);
+    await ui.flush();
+    ui.tusInstances[0].options.onSuccess();
+    await ui.flush();
+
+    const msg = ui.statusText();
+    assert.doesNotMatch(msg, /you can leave this page/i, 'U2: New unsaved lesson must NOT tell user they can leave');
+    assert.match(msg, /Keep this lesson open until processing finishes, then click Save \(new lessons cannot be reopened until saved once\)\./, 'U2: New unsaved lesson shows clear keep-open guidance');
+  }
+
+  // 9. U8: Course Highlights leaving() says "course" (not "lesson"), and "Use this upload" is disabled with inline hint until checkbox is ticked
+  {
+    // 9a. courseMode leaving() wording
+    const uiCourseLeave = await mount(async url => {
+      if (url.endsWith('/contexts')) return jsonReply(200, { id: CTX_1, revision: 0, lesson: 0, current: { has_video: false } });
+      if (url.endsWith('/uploads')) return jsonReply(200, { id: JOB_1, state: 'uploading', expires: NOW_SEC + 3600 });
+      if (url.endsWith('/authorisation')) {
+        return jsonReply(200, { endpoint: 'https://video.bunnycdn.com/tusupload', video: '12345678-1234-4123-8123-abcdef987654', library: '1', now: NOW_SEC, expires: NOW_SEC + 3600, signature: SIG });
+      }
+      if (url.endsWith('/received')) return jsonReply(200, { id: JOB_1, state: 'processing', received: NOW_SEC });
+      if (url.endsWith('/uploads/' + JOB_1)) return jsonReply(200, { id: JOB_1, state: 'processing', progress: 20, received: NOW_SEC });
+      throw new Error('Unexpected fetch: ' + url);
+    }, { highlight: true });
+
+    uiCourseLeave.chooseFile(false);
+    await uiCourseLeave.flush();
+    uiCourseLeave.tusInstances[0].options.onSuccess();
+    await uiCourseLeave.flush();
+    assert.match(uiCourseLeave.statusText(), /Reopen this course and choose/, 'U8: courseMode leaving() must say Reopen this course');
+    assert.doesNotMatch(uiCourseLeave.statusText(), /Reopen this lesson/, 'U8: courseMode leaving() must NOT say Reopen this lesson');
+
+    // 9b. courseMode recoverable disables "Use this upload" until public preview checkbox is checked
+    const uiUnchecked = await mount(async url => {
+      if (url.endsWith('/contexts/' + CTX_1)) {
+        return jsonReply(200, { id: CTX_1, revision: 0, current: { has_video: false }, pending: null, recoverable: { id: JOB_1, state: 'ready', duration: 45 } });
+      }
+      throw new Error('Unexpected fetch: ' + url);
+    }, { highlight: true, autoApprove: false, initialInput: CTX_1 + ':0' });
+
+    uiUnchecked.watch();
+    await uiUnchecked.flush();
+    const useBtnBefore = uiUnchecked.button('Use this upload');
+    assert.ok(useBtnBefore, 'Use this upload button rendered');
+    assert.equal(useBtnBefore.props.disabled, true, 'U8: Use this upload disabled when courseMode checkbox is unchecked');
+    const hintNode = uiUnchecked.all().find(x => x.props && x.props.className === 'cas-bunny-public-hint');
+    assert.ok(hintNode, 'U8: Inline hint shown when Use this upload is disabled by unchecked public approval');
+
+    // Tick the public preview checkbox -> Use this upload becomes enabled and hint disappears
+    uiUnchecked.all().find(x => x.type === 'input' && x.props.type === 'checkbox').props.onChange({ target: { checked: true } });
+    uiUnchecked.render();
+    assert.equal(uiUnchecked.button('Use this upload').props.disabled, false, 'U8: Use this upload enabled once public approval checkbox is ticked');
+  }
+
+  console.log('PASS: upload-only video panel controls + U2/U8 hardening (no Choose existing, direct upload, contextual Resume, Clear/Cancel change, Update hints)');
 })().catch(e => {
   console.error(e);
   process.exitCode = 1;

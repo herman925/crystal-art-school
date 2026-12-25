@@ -32,8 +32,11 @@ async function check(reply){replies.push(reply);find(tree,n=>n.type==='button'&&
  await check({body:{id:'job',state:'processing',progress:42}});assert.match(status(),/Processing.*42%.*Check status again later/);
  await check({body:{id:'job',state:'processing',progress:0}});assert.doesNotMatch(status(),/0%/);
  await check({body:{id:'job',state:'unknown',progress:0}});assert.match(status(),/could not be confirmed.*Check again/);
- await check({body:{id:'job',state:'failed',progress:0}});assert.match(status(),/processing failed.*administrator/);
- assert.deepEqual(calls.map(x=>x[1]),Array(calls.length).fill('GET'));assert.equal(stored.size,1);
+ await check({body:{id:'job',state:'failed',progress:0}});assert.match(status(),/processing failed.*MP4 \(H\.264\/AAC\).*administrator/);
+ assert.deepEqual(calls.map(x=>x[1]),Array(calls.length).fill('GET'));assert.equal(stored.size,0,'U3: failed job clears stale localStorage pending entry');
+ stored.set('cas-bunny-pending:1:2:3', JSON.stringify({id:'job',name:'private.mp4',size:12,modified:1}));
+ await check({body:{id:'job',state:'cancelled',progress:0}});assert.equal(stored.size,0,'U3: cancelled job clears stale localStorage pending entry');
+ stored.set('cas-bunny-pending:1:2:3', JSON.stringify({id:'job',name:'private.mp4',size:12,modified:1}));
  replies.push({body:{id:'job',state:'ready',progress:100}},{body:{revision:1}});
  // The native bridge needs a real input setter; model its normal behaviour.
  context.HTMLInputElement=function(){};Object.defineProperty(context.HTMLInputElement.prototype,'value',{set(v){this.valueSet=v;}});input.dispatchEvent=()=>{};context.Event=function(){};
