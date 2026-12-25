@@ -218,3 +218,75 @@ function cas_checkout_guard_incomplete_order() {
 	exit;
 }
 add_action( 'tutor_action_tutor_pay_incomplete_order', 'cas_checkout_guard_incomplete_order', 1 );
+
+/* -------------------------------------------------------------------------
+ * Canonical cart and checkout page URLs
+ * ---------------------------------------------------------------------- */
+
+/**
+ * Page IDs configured in Tutor for the native cart and checkout pages.
+ *
+ * @return int[]
+ */
+function cas_checkout_tutor_page_ids() {
+	$page_ids = array();
+
+	if ( function_exists( 'cas_account_page_ids' ) ) {
+		$ids = cas_account_page_ids();
+		if ( ! empty( $ids['cart'] ) ) {
+			$page_ids[] = (int) $ids['cart'];
+		}
+		if ( ! empty( $ids['checkout'] ) ) {
+			$page_ids[] = (int) $ids['checkout'];
+		}
+	}
+
+	if ( ! $page_ids ) {
+		if ( class_exists( '\\Tutor\\Ecommerce\\CartController' ) && method_exists( '\\Tutor\\Ecommerce\\CartController', 'get_page_id' ) ) {
+			$page_ids[] = (int) \Tutor\Ecommerce\CartController::get_page_id();
+		}
+		if ( class_exists( '\\Tutor\\Ecommerce\\CheckoutController' ) && method_exists( '\\Tutor\\Ecommerce\\CheckoutController', 'get_page_id' ) ) {
+			$page_ids[] = (int) \Tutor\Ecommerce\CheckoutController::get_page_id();
+		}
+	}
+
+	return array_values( array_filter( array_unique( $page_ids ) ) );
+}
+
+/**
+ * Resolve Tutor's cart and checkout page permalinks cleanly when Tutor calls
+ * `get_post_permalink()` on built-in `page` posts.
+ *
+ * Tutor's `CartController::get_page_url()` and `CheckoutController::get_page_url()`
+ * call `get_post_permalink( self::get_page_id() )` instead of `get_permalink()`.
+ * Because built-in `page` posts have no custom post type permastruct, WordPress
+ * falls back to `/?post_type=page&p=<id>` before running `post_type_link`.
+ * Filtering `post_type_link` for Tutor's published cart and checkout pages fixes
+ * `/checkout/` redirects, `casCartDrawer.cartUrl`, and header/checkout basket links
+ * without patching Tutor vendor files.
+ *
+ * @param string  $post_link Link built by `get_post_permalink()`.
+ * @param WP_Post $post      Post object passed to `get_post_permalink()`.
+ * @param bool    $leavename Whether to keep the page name placeholder.
+ * @param bool    $sample    Whether this is a sample permalink.
+ * @return string
+ */
+function cas_checkout_fix_tutor_page_permalink( $post_link, $post, $leavename = false, $sample = false ) {
+	if ( ! is_object( $post ) || ! isset( $post->ID, $post->post_type ) || 'page' !== $post->post_type ) {
+		return $post_link;
+	}
+
+	if ( isset( $post->post_status ) && 'publish' !== $post->post_status && ! $sample ) {
+		return $post_link;
+	}
+
+	$page_id = (int) $post->ID;
+	if ( $page_id <= 0 || ! in_array( $page_id, cas_checkout_tutor_page_ids(), true ) ) {
+		return $post_link;
+	}
+
+	$canonical = function_exists( 'get_page_link' ) ? get_page_link( $post, $leavename, $sample ) : '';
+
+	return is_string( $canonical ) && '' !== $canonical ? $canonical : $post_link;
+}
+add_filter( 'post_type_link', 'cas_checkout_fix_tutor_page_permalink', 10, 4 );

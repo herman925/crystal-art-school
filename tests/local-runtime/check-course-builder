@@ -11,6 +11,7 @@ case "${1:-fast}" in
     php tests/test_bunny_inventory_purge.php
     php tests/test_bunny_dashboard.php
     php tests/test_image_help.php
+    php tests/test_cart_page_url.php
     node tests/test_builder_sale_zero.js
     node --check wp-content/themes/hello-elementor-child/js/cas-course-duration.js
     node --check wp-content/themes/hello-elementor-child/js/cas-image-help.js
