@@ -532,8 +532,11 @@ function cas_trial_photo_default() {
  * exist on this site. The field is here and empty, for her words.
  */
 function cas_render_free_trial() {
-	$photo = get_theme_mod( 'cas_trial_photo', cas_trial_photo_default() );
-	$photo = $photo ? $photo : cas_trial_photo_default();
+	$default_photo = cas_trial_photo_default();
+	$photo         = get_theme_mod( 'cas_trial_photo', $default_photo );
+	if ( ! $photo || ( function_exists( 'cas_content_is_missing_local_upload' ) && cas_content_is_missing_local_upload( $photo ) ) ) {
+		$photo = $default_photo;
+	}
 	$text  = trim( (string) get_theme_mod( 'cas_trial_text', '' ) );
 	$free  = cas_first_preview_lesson_url();
 

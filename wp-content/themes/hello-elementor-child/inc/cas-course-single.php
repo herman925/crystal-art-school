@@ -14,6 +14,43 @@
 defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/cas-course-frames.php';
 
+/** True when a course embeds a Bunny Stream highlights video whose signed URL has a finite TTL. */
+function cas_course_has_signed_highlight( $course_id ) {
+	$video = get_post_meta( (int) $course_id, '_video', true );
+	return is_array( $video )
+		&& 'embedded' === ( $video['source'] ?? '' )
+		&& ! empty( $video['source_embedded'] )
+		&& false !== stripos( (string) $video['source_embedded'], 'mediadelivery.net' );
+}
+
+/** Bound caching on single course pages that embed signed Course Highlights Bunny URLs. */
+function cas_course_single_cache_headers() {
+	if ( ! is_singular( 'courses' ) ) {
+		return;
+	}
+	$course_id = get_queried_object_id();
+	if ( ! $course_id || ! cas_course_has_signed_highlight( $course_id ) ) {
+		return;
+	}
+	if ( is_user_logged_in() ) {
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+		do_action( 'litespeed_control_set_nocache', 'Logged-in course page with signed highlights' );
+		nocache_headers();
+		if ( ! headers_sent() ) {
+			header( 'Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0', true );
+			header( 'Vary: Cookie', false );
+		}
+		return;
+	}
+	do_action( 'litespeed_control_set_ttl', 300, 'Course signed highlight video URL' );
+	if ( ! headers_sent() ) {
+		header( 'Cache-Control: public, max-age=300', true );
+	}
+}
+add_action( 'template_redirect', 'cas_course_single_cache_headers', -10 );
+
 /** Public and intact, including inherited attachment status and paid-file protection. */
 function cas_course_highlights_public_image( $id ) {
 	if ( $id <= 0 || 'attachment' !== get_post_type( $id ) || ! wp_attachment_is_image( $id )
@@ -215,6 +252,37 @@ function cas_save_home_course_source( $id, $params, $ids ) {
 	if ( null !== $source ) { update_post_meta( $id, '_cas_home_course_source', $source ); }
 }
 
+/** True only when an attachment ID points to an existing, non-trashed public image. */
+function cas_course_photo_valid_id( $id ) {
+	$id = (int) $id;
+	return $id > 0
+		&& wp_attachment_is_image( $id )
+		&& 'trash' !== get_post_status( $id )
+		&& ! ( function_exists( 'cas_private_is' ) && cas_private_is( $id ) );
+}
+
+/** Help text for each course photograph slot, including the aspect-ratio tip for Homepage — Custom Image. */
+function cas_course_image_field_help_text( $key ) {
+	$base = '_cas_home_course_image' === $key
+		? 'Used only when Lower Image Source is Custom. Upload your own public image or choose from the Media Library. Removing the custom image and saving returns to Gallery Photo 1. Gallery choices do not use this image.'
+		: ( '_cas_course_photo_large' === $key
+		? 'The first photograph shown in the gallery. All five thumbnails can be clicked to change the large image; they do not rotate automatically. Upload original photographs; thumbnails are generated for you. The Course Card Cover is separate. Save with Update.'
+		: 'Clicking this photograph\'s thumbnail displays it as the large gallery image. Upload an original photograph, not a small thumbnail. Save with Update.' );
+	return $base . ( function_exists( 'cas_image_help_text' ) ? ' ' . cas_image_help_text( '_cas_home_course_image' === $key ? 'course-home' : 'course-gallery' ) : '' );
+}
+
+/** Remove deleted attachment IDs from all six course photo and homepage override slots. */
+function cas_course_cleanup_deleted_photo( $attachment_id ) {
+	$id = (int) $attachment_id;
+	if ( $id <= 0 || ! function_exists( 'delete_metadata' ) ) {
+		return;
+	}
+	foreach ( array_keys( cas_course_image_fields() ) as $key ) {
+		delete_metadata( 'post', 0, $key, $id, true );
+	}
+}
+add_action( 'delete_attachment', 'cas_course_cleanup_deleted_photo', 10, 1 );
+
 /** Native Tutor fields share the gallery slots and optional homepage override with the classic editor. */
 add_action( 'tutor_course_builder_footer', function () {
 	$id = isset( $_GET['course_id'] ) && is_scalar( $_GET['course_id'] ) ? absint( $_GET['course_id'] ) : 0;
@@ -225,16 +293,13 @@ add_action( 'tutor_course_builder_footer', function () {
 	foreach ( cas_home_course_image_sources() as $value => $label ) { $options[] = array( 'value' => $value, 'label' => $label ); }
 	$fields[] = array( 'name' => '_cas_home_course_source', 'type' => 'select', 'label' => 'Homepage — Lower Image Source', 'options' => $options, 'defaultValue' => cas_home_course_image_source( $id ), 'helpText' => 'Choose one of this course’s five gallery slots, or Custom to upload/select a separate image below. A gallery choice follows later replacements of that slot. The top homepage image always uses Course Card Cover. Save with Update.' );
 	foreach ( cas_course_image_fields() as $key => $label ) {
-		$attachment = (int) get_post_meta( $id, $key, true );
+		$raw_attachment = (int) get_post_meta( $id, $key, true );
+		$attachment = cas_course_photo_valid_id( $raw_attachment ) ? $raw_attachment : 0;
 		$fields[] = array(
 			'name' => $key, 'type' => 'image', 'label' => '_cas_home_course_image' === $key ? $label : 'Course Page — ' . $label,
 			'defaultValue' => array( 'id' => $attachment, 'url' => $attachment ? (string) wp_get_attachment_image_url( $attachment, 'large' ) : '' ),
 			'buttonText' => 'Choose or Upload Picture',
-			'helpText' => '_cas_home_course_image' === $key
-				? 'Used only when Lower Image Source is Custom. Upload your own public image or choose from the Media Library. Removing the custom image and saving returns to Gallery Photo 1. Gallery choices do not use this image.'
-				: ( '_cas_course_photo_large' === $key
-				? 'The first photograph shown in the gallery. All five thumbnails can be clicked to change the large image; they do not rotate automatically. Upload original photographs; thumbnails are generated for you. The Course Card Cover is separate. Save with Update.'
-				: 'Clicking this photograph\'s thumbnail displays it as the large gallery image. Upload an original photograph, not a small thumbnail. Save with Update.' ) . ( function_exists( 'cas_image_help_text' ) ? ' ' . cas_image_help_text( '_cas_home_course_image' === $key ? 'course-home' : 'course-gallery' ) : '' ),
+			'helpText' => cas_course_image_field_help_text( $key ),
 		);
 	}
 	$fields[] = array( 'name' => CAS_COURSE_FRAMES_FORM, 'type' => 'text', 'defaultValue' => cas_course_frames_form_value( $id ) );
@@ -284,7 +349,8 @@ add_filter( 'tutor_course_details_response', function ( $data ) {
 	$data['_cas_course_tag'] = cas_course_media_label( (int) $data['ID'] );
 	$data['_cas_home_course_source'] = cas_home_course_image_source( (int) $data['ID'] );
 	foreach ( cas_course_image_fields() as $key => $label ) {
-		$id = (int) get_post_meta( (int) $data['ID'], $key, true );
+		$raw_id = (int) get_post_meta( (int) $data['ID'], $key, true );
+		$id = cas_course_photo_valid_id( $raw_id ) ? $raw_id : 0;
 		$data[ $key ] = array( 'id' => $id, 'url' => $id ? (string) wp_get_attachment_image_url( $id, 'large' ) : '' );
 	}
 	$data[ CAS_COURSE_FRAMES_FORM ] = cas_course_frames_form_value( (int) $data['ID'] );
@@ -369,9 +435,7 @@ add_action(
 					'single'            => true,
 					'show_in_rest'      => false,
 					'sanitize_callback' => 'absint',
-					'auth_callback'     => function () {
-						return current_user_can( 'edit_posts' );
-					},
+					'auth_callback'     => $auth,
 				]
 			);
 		}
@@ -423,6 +487,51 @@ function cas_course_photos( $course_id ) {
 	return $ids;
 }
 
+/** True when the current visitor may see and download a course attachment on the single-course page. */
+function cas_course_attachment_visible( $attachment ) {
+	$id = is_object( $attachment ) ? (int) ( $attachment->id ?? 0 ) : ( is_array( $attachment ) ? (int) ( $attachment['id'] ?? 0 ) : (int) $attachment );
+	if ( $id <= 0 ) {
+		return false;
+	}
+	if ( function_exists( 'cas_private_is' ) && cas_private_is( $id ) ) {
+		return function_exists( 'cas_private_can_download' ) && cas_private_can_download( $id );
+	}
+	return true;
+}
+
+/** Scope Tutor's template-side _tutor_attachments read to the already-authorized attachment IDs. */
+function cas_course_attachments_scope( $course_id = null, $attachments = null ) {
+	static $scope  = array( 'course_id' => 0, 'ids' => array() );
+	static $hooked = false;
+	if ( null === $course_id ) {
+		return $scope;
+	}
+	$ids = array();
+	foreach ( (array) $attachments as $att ) {
+		$id = is_object( $att ) ? (int) ( $att->id ?? 0 ) : ( is_array( $att ) ? (int) ( $att['id'] ?? 0 ) : (int) $att );
+		if ( $id > 0 ) {
+			$ids[] = $id;
+		}
+	}
+	$scope = array( 'course_id' => (int) $course_id, 'ids' => $ids );
+	if ( $scope['course_id'] > 0 && ! $hooked ) {
+		$hooked = true;
+		add_filter( 'get_post_metadata', 'cas_course_filter_scoped_attachments_meta', 99, 3 );
+	}
+	return $scope;
+}
+
+function cas_course_filter_scoped_attachments_meta( $value, $object_id, $meta_key ) {
+	if ( '_tutor_attachments' !== $meta_key || null !== $value ) {
+		return $value;
+	}
+	$scope = cas_course_attachments_scope();
+	if ( $scope['course_id'] > 0 && (int) $object_id === $scope['course_id'] ) {
+		return array( $scope['ids'] );
+	}
+	return $value;
+}
+
 /**
  * Render Tutor's course attachment shelf without creating course content.
  *
@@ -443,6 +552,10 @@ function cas_render_course_attachments( $course_id ) {
 	}
 
 	$attachments = $utils->get_attachments( $course_id );
+	if ( is_array( $attachments ) ) {
+		$attachments = array_values( array_filter( $attachments, 'cas_course_attachment_visible' ) );
+	}
+	cas_course_attachments_scope( ( is_array( $attachments ) && $attachments ) ? (int) $course_id : 0, is_array( $attachments ) ? $attachments : array() );
 
 	// get_attachments() returns an empty array for a course with none, and Tutor's template then
 	// prints its own empty state ("No Attachment Found" and a stock picture). Nothing to show means
@@ -453,6 +566,7 @@ function cas_render_course_attachments( $course_id ) {
 
 	ob_start();
 	tutor_load_template( 'global.attachments' );
+	cas_course_attachments_scope( 0, array() );
 
 	return (string) ob_get_clean();
 }
@@ -727,7 +841,7 @@ function cas_render_course_single() {
 			</section>
 		<?php endif; ?>
 
-		<?php if ( $attachments_markup ) : ?>
+		<?php if ( $materials || $attachments_markup ) : ?>
 			<section id="materials" class="section">
 				<div class="section-head reveal-one">
 					<div class="eyebrow">Included</div>
@@ -901,7 +1015,8 @@ function cas_render_course_photos_meta_box( $post ) {
 	</p>
 	<?php
 	foreach ( cas_course_image_fields() as $key => $label ) :
-		$att = (int) get_post_meta( $post->ID, $key, true );
+		$raw_att = (int) get_post_meta( $post->ID, $key, true );
+		$att = cas_course_photo_valid_id( $raw_att ) ? $raw_att : 0;
 		$src = $att ? wp_get_attachment_image_url( $att, 'medium' ) : '';
 		?>
 		<div class="cas-photo-slot" data-field="<?php echo esc_attr( $key ); ?>" style="margin:0 0 14px">
@@ -977,6 +1092,14 @@ add_action(
 			[ 'jquery' ],
 			filemtime( $dir . '/js/cas-course-photos-admin.js' ),
 			true
+		);
+		wp_localize_script(
+			'cas-course-photos-admin',
+			'casCoursePhotosAdmin',
+			[
+				'mediaNonce'   => ( current_user_can( 'manage_cas_content' ) && current_user_can( 'upload_files' ) ) ? wp_create_nonce( 'cas_hero_media' ) : '',
+				'privateQuery' => defined( 'CAS_PRIVATE_QUERY_VAR' ) ? CAS_PRIVATE_QUERY_VAR : 'cas_private_file',
+			]
 		);
 	}
 );

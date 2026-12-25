@@ -202,5 +202,42 @@ const legacy = (id, type, label) => `<div class="elementor-control-${id} element
   panel.dispatchEvent(new window.Event('pointerdown',{bubbles:true}));
   assert.equal(note.hidden,true);
   await settle(window);
-  console.log('PASS: DOM reconciliation, Tutor toolbar recreation, Elementor lazy/refresh/switch, and accessible help interaction');
+
+  // Verify Blog block-editor inline image help covers core/image, core/gallery, and core/cover (M3).
+  const blockFilters = [];
+  const {window: editorWin} = new JSDOM(`<body class="wp-admin"></body>`, {runScripts:'outside-only'});
+  editorWin.casEditorImageHelp = {featured:'Featured guidance', media:'Blog inline guidance'};
+  editorWin.wp = {
+    element: {
+      Fragment: Symbol('Fragment'),
+      createElement(type, props, ...children) {
+        return {type, props: props || {}, children};
+      }
+    },
+    hooks: {
+      addFilter(hook, ns, fn) { if (hook === 'editor.BlockEdit') blockFilters.push(fn); }
+    }
+  };
+  editorWin.eval(source);
+  assert.equal(blockFilters.length, 1);
+  const Wrapped = blockFilters[0](() => null);
+  function renderTip(name, isSelected) {
+    const out = Wrapped({name, isSelected});
+    const tipEl = out.children[1];
+    if (!tipEl) return null;
+    const host = editorWin.document.createElement('div');
+    editorWin.document.body.append(host);
+    const rendered = tipEl.type(tipEl.props);
+    rendered.props.ref(host);
+    return host.querySelector('.cas-image-help');
+  }
+  for (const name of ['core/image', 'core/gallery', 'core/cover']) {
+    const renderedTip = renderTip(name, true);
+    assert.ok(renderedTip, `${name} must render ! help when selected`);
+    assert.equal(renderedTip.querySelector('.cas-image-help-note').textContent, 'Blog inline guidance');
+    assert.equal(renderTip(name, false), null, `${name} must not render ! help when unselected`);
+  }
+  assert.equal(renderTip('core/paragraph', true), null, 'non-image block must not render ! help');
+
+  console.log('PASS: DOM reconciliation, Tutor toolbar recreation, Elementor lazy/refresh/switch, Blog core/cover help, and accessible help interaction');
 })().catch(e => {console.error(e); process.exitCode=1;});

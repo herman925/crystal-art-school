@@ -148,8 +148,8 @@ add_action( 'init', 'cas_register_free_video_post_type' );
  * WP-CLI and for an importer loading her films in bulk.
  */
 function cas_register_free_video_meta() {
-	$can_edit = function () {
-		return current_user_can( 'edit_posts' );
+	$can_edit = function ( $allowed, $meta_key, $object_id ) {
+		return current_user_can( 'edit_post', $object_id );
 	};
 
 	register_post_meta(

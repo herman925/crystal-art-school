@@ -252,20 +252,51 @@
 	}
 
 	if ( choose && addField && picks && window.wp && wp.media ) {
+		if ( window.jQuery ) {
+			window.jQuery( document ).on( 'heartbeat-send', function ( event, data ) {
+				if ( window.casAboutPhotos && casAboutPhotos.mediaNonce && data && typeof data === 'object' ) {
+					data.cas_hero_media_refresh = 1;
+				}
+			} );
+			window.jQuery( document ).on( 'heartbeat-tick', function ( event, data ) {
+				if ( ! data || typeof data.cas_hero_media_nonce !== 'string' || ! data.cas_hero_media_nonce ) {
+					return;
+				}
+				if ( window.casAboutPhotos ) {
+					casAboutPhotos.mediaNonce = data.cas_hero_media_nonce;
+				}
+				var state = frame && frame.state && frame.state();
+				var lib = state && state.get && state.get( 'library' );
+				if ( lib && lib.props && typeof lib.props.set === 'function' ) {
+					lib.props.set( 'cas_hero_media', data.cas_hero_media_nonce );
+				}
+			} );
+		}
 		choose.addEventListener( 'click', function () {
 			if ( ! frame ) {
+				var library = { type: 'image' };
+				if ( window.casAboutPhotos && casAboutPhotos.mediaNonce ) {
+					library.cas_hero_media = casAboutPhotos.mediaNonce;
+				}
 				frame = wp.media( {
 					title: 'Choose photographs for this strip',
-					library: { type: 'image' },
+					library: library,
 					button: { text: 'Add these photographs' },
 					multiple: 'add'
 				} );
 				frame.on( 'select', function () {
 					var selection = frame.state().get( 'selection' );
 					var alreadyListed = false;
+					var privateQuery = ( window.casAboutPhotos && casAboutPhotos.privateQuery ) || 'cas_private_file';
 					selection.each( function ( attachment ) {
 						var data = attachment.toJSON();
 						if ( ! data || data.type !== 'image' || typeof data.url !== 'string' || ! data.url ) { return; }
+						try {
+							var parsed = new URL( data.url, window.location.href );
+							if ( parsed.searchParams.has( privateQuery ) ) { return; }
+						} catch ( error ) {
+							return;
+						}
 						var id = Number( data.id );
 						if ( ! Number.isSafeInteger( id ) || id < 1 ) { return; }
 						if ( form.querySelector( '[data-attachment="' + id + '"]' ) ) { alreadyListed = true; return; }

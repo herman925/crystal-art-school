@@ -60,6 +60,10 @@ function cas_content_hero_image_allowed( $url ) {
 }
 
 function cas_content_image_slot( $key, $name, $value, $field, $can_media ) {
+	$missing_local = '' !== $value && cas_content_is_missing_local_upload( $value );
+	if ( $missing_local ) {
+		$value = '';
+	}
 	$fallback = ! empty( $field['restore'] ) && cas_content_hero_image_allowed( $field['default'] ) ? $field['default'] : '';
 	$preview = '' === $value ? $fallback : $value;
 	$allowed = cas_content_hero_image_allowed( $preview );
@@ -81,7 +85,11 @@ function cas_content_image_slot( $key, $name, $value, $field, $can_media ) {
 	} elseif ( ! empty( $field['description'] ) ) {
 		echo '<p class="description cas-image-recommendation">' . esc_html( $field['description'] ) . '</p>';
 	}
-	echo '<p class="description cas-hero-media-error" role="alert"' . ( $allowed ? ' hidden' : '' ) . '>Choose a known public original image from Media; private files and unresolved local uploads are not allowed.</p></div>';
+	echo '<p class="description cas-hero-media-error" role="alert"' . ( $allowed ? ' hidden' : '' ) . '>Choose a known public original image from Media; private files and unresolved local uploads are not allowed.</p>';
+	if ( $missing_local ) {
+		echo '<p class="description cas-hero-media-missing">The previously selected Media Library image was deleted. Saving will clear this slot back to the default or empty state unless you choose a new image.</p>';
+	}
+	echo '</div>';
 }
 
 function cas_content_hero_enqueue() {
@@ -118,6 +126,37 @@ function cas_content_hero_media_query( $query ) {
 	return $query;
 }
 add_filter( 'ajax_query_attachments_args', 'cas_content_hero_media_query', 20 );
+
+/** True when a stored URL points inside the local uploads folder whose attachment no longer exists. */
+function cas_content_is_missing_local_upload( $url ) {
+	if ( ! is_string( $url ) || '' === trim( $url ) ) {
+		return false;
+	}
+	$query = wp_parse_url( $url, PHP_URL_QUERY );
+	if ( is_string( $query ) ) {
+		wp_parse_str( $query, $args );
+		if ( defined( 'CAS_PRIVATE_QUERY_VAR' ) && array_key_exists( CAS_PRIVATE_QUERY_VAR, $args ) ) {
+			return false;
+		}
+	}
+	$lookup = preg_replace( '/[?#].*$/', '', $url );
+	if ( ! cas_content_hero_local_upload( $lookup ) ) {
+		return false;
+	}
+	return 0 === (int) attachment_url_to_postid( $lookup );
+}
+
+/** Refresh the public media-picker nonce on WordPress Heartbeat ticks so long-open Hub pages stay usable. */
+function cas_content_hero_heartbeat_refresh( $response, $data ) {
+	if ( ! is_array( $response ) || ! is_array( $data ) || empty( $data['cas_hero_media_refresh'] ) ) {
+		return $response;
+	}
+	if ( current_user_can( CAS_CONTENT_CAP ) && current_user_can( 'upload_files' ) ) {
+		$response['cas_hero_media_nonce'] = wp_create_nonce( 'cas_hero_media' );
+	}
+	return $response;
+}
+add_filter( 'heartbeat_received', 'cas_content_hero_heartbeat_refresh', 10, 2 );
 
 const CAS_CONTENT_VIDEO_UPLOAD_ERROR = 'Please upload videos via Lesson video or Course Highlights (Bunny Stream) rather than Media Library or Exercise Files.';
 

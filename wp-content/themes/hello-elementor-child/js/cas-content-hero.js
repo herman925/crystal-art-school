@@ -1,6 +1,28 @@
 ( function ( $ ) {
 	'use strict';
 
+	var openFrames = [];
+
+	$( document ).on( 'heartbeat-send', function ( event, data ) {
+		if ( casHeroMedia.allowed && data && typeof data === 'object' ) {
+			data.cas_hero_media_refresh = 1;
+		}
+	} );
+
+	$( document ).on( 'heartbeat-tick', function ( event, data ) {
+		if ( ! data || typeof data.cas_hero_media_nonce !== 'string' || ! data.cas_hero_media_nonce ) {
+			return;
+		}
+		casHeroMedia.nonce = data.cas_hero_media_nonce;
+		openFrames.forEach( function ( frame ) {
+			var state = frame && frame.state && frame.state();
+			var library = state && state.get && state.get( 'library' );
+			if ( library && library.props && typeof library.props.set === 'function' ) {
+				library.props.set( 'cas_hero_media', casHeroMedia.nonce );
+			}
+		} );
+	} );
+
 	$( document ).on( 'click', '.cas-hero-image-choose', function () {
 		var slot = $( this ).closest( '.cas-hero-image-slot' );
 		var frame = slot.data( 'casHeroFrame' );
@@ -14,6 +36,7 @@
 				button: { text: 'Use this image' },
 				multiple: false
 			} );
+			openFrames.push( frame );
 			// The nonce-filtered native query does not observe uploads; recheck completed images on the server.
 			if ( wp.Uploader && wp.Uploader.queue ) {
 				wp.Uploader.queue.on( 'change:uploading', function ( attachment ) {

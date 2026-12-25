@@ -120,18 +120,94 @@ function cas_lesson_is_ours() {
 	return $ours;
 }
 
-/** The author view may contain unpublished content and signed video addresses; never shared-cache it. */
-add_action( 'template_redirect', function () {
-	if ( ! is_singular( 'lesson' ) || isset( $_GET['subpage'] ) || ! cas_lesson_author_course( get_queried_object_id() ) ) {
+/** Every singular lesson response may contain paid content or signed Bunny video URLs; never cache it. */
+function cas_lesson_send_nocache_headers() {
+	if ( ! is_singular( 'lesson' ) ) {
 		return;
 	}
-	if ( ! defined( 'DONOTCACHEPAGE' ) ) { define( 'DONOTCACHEPAGE', true ); }
+	if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+		define( 'DONOTCACHEPAGE', true );
+	}
+	do_action( 'litespeed_control_set_nocache', 'Lesson signed video URLs' );
 	nocache_headers();
 	if ( ! headers_sent() ) {
 		header( 'Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0', true );
 		header( 'Vary: Cookie', false );
 	}
-}, -10 );
+}
+add_action( 'template_redirect', 'cas_lesson_send_nocache_headers', -10 );
+
+/**
+ * Authorization gate for signing Bunny _video tokens on lesson records.
+ *
+ * Keeps protected inc/cas-video-token.php untouched while ensuring unauthorized callers
+ * reading _video metadata on a paid lesson never receive a signed Bunny URL.
+ */
+function cas_lesson_can_sign_video( $lesson_id ) {
+	$lesson_id = (int) $lesson_id;
+	if ( $lesson_id <= 0 || 'lesson' !== get_post_type( $lesson_id ) ) {
+		return true;
+	}
+	if ( current_user_can( 'manage_options' ) ) {
+		return true;
+	}
+	if ( (bool) get_post_meta( $lesson_id, '_is_preview', true ) ) {
+		return true;
+	}
+	if ( cas_lesson_author_course( $lesson_id ) || current_user_can( 'edit_post', $lesson_id ) ) {
+		return true;
+	}
+	$course_id = cas_lesson_course_id( $lesson_id );
+	if ( $course_id > 0 ) {
+		if ( class_exists( '\TUTOR\Course_List' ) && \TUTOR\Course_List::is_public( $course_id ) ) {
+			return true;
+		}
+		if ( is_user_logged_in() && class_exists( '\Tutor\Models\EnrollmentModel' ) && \Tutor\Models\EnrollmentModel::is_enrolled( $course_id ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Intercept unauthorized _video metadata reads on lessons before cas-video-token.php (priority 10)
+ * signs embedded mediadelivery.net URLs, returning the raw unsigned meta values instead.
+ */
+function cas_lesson_gate_video_token_meta( $value, $object_id, $meta_key, $single ) {
+	static $busy = false;
+	if ( $busy || '_video' !== $meta_key || null !== $value || 'lesson' !== get_post_type( (int) $object_id ) ) {
+		return $value;
+	}
+	$busy = true;
+	try {
+		$allowed = cas_lesson_can_sign_video( (int) $object_id );
+	} finally {
+		$busy = false;
+	}
+	if ( $allowed ) {
+		return $value;
+	}
+	if ( function_exists( 'wp_cache_get' ) ) {
+		$meta_cache = wp_cache_get( (int) $object_id, 'post_meta' );
+		if ( ! is_array( $meta_cache ) && function_exists( 'update_meta_cache' ) ) {
+			$all        = update_meta_cache( 'post', array( (int) $object_id ) );
+			$meta_cache = is_array( $all ) && isset( $all[ (int) $object_id ] ) ? $all[ (int) $object_id ] : null;
+		}
+		if ( is_array( $meta_cache ) && isset( $meta_cache['_video'] ) && is_array( $meta_cache['_video'] ) ) {
+			return array_map( 'maybe_unserialize', $meta_cache['_video'] );
+		}
+		return $value;
+	}
+	global $wpdb;
+	if ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_col' ) && method_exists( $wpdb, 'prepare' ) ) {
+		$rows = (array) $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = '_video'", (int) $object_id ) );
+		if ( $rows ) {
+			return array_map( 'maybe_unserialize', $rows );
+		}
+	}
+	return $value;
+}
+add_filter( 'get_post_metadata', 'cas_lesson_gate_video_token_meta', 9, 4 );
 
 /**
  * Tutor swaps the learning-area template in through `template_include`, so the theme file
@@ -283,7 +359,7 @@ function cas_lesson_film( $lesson_id ) {
 		if ( preg_match( '~\bsrc\s*=\s*(["\'])(.*?)\1~i', (string) $video['source_embedded'], $m ) ) {
 			$src = html_entity_decode( $m[2], ENT_QUOTES, 'UTF-8' );
 
-			if ( function_exists( 'cas_video_sign_url' ) ) {
+			if ( function_exists( 'cas_video_sign_url' ) && ( 'lesson' !== get_post_type( $lesson_id ) || cas_lesson_can_sign_video( $lesson_id ) ) ) {
 				$src = cas_video_sign_url( $src );
 			}
 

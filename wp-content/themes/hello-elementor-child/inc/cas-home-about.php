@@ -47,7 +47,11 @@ function cas_home_about_default_image() {
 function cas_home_about_image_url() {
 	$set = get_theme_mod( 'cas_home_about_image' );
 
-	return $set ? $set : cas_home_about_default_image();
+	if ( ! $set || ( function_exists( 'cas_content_is_missing_local_upload' ) && cas_content_is_missing_local_upload( $set ) ) ) {
+		return cas_home_about_default_image();
+	}
+
+	return $set;
 }
 
 /**

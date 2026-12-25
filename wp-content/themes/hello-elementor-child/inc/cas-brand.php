@@ -44,9 +44,14 @@ function cas_brand_image( $key ) {
 		return '';
 	}
 
-	$set = get_theme_mod( $key );
+	$fallback = get_stylesheet_directory_uri() . $assets[ $key ]['fallback'];
+	$set      = get_theme_mod( $key );
 
-	return $set ? $set : get_stylesheet_directory_uri() . $assets[ $key ]['fallback'];
+	if ( ! $set || ( function_exists( 'cas_content_is_missing_local_upload' ) && cas_content_is_missing_local_upload( $set ) ) ) {
+		return $fallback;
+	}
+
+	return $set;
 }
 
 add_action(
