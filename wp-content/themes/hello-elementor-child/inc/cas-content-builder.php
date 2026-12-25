@@ -68,6 +68,7 @@ function cas_builder_render() {
 	if ( ! is_callable( array( $course, 'load_course_builder_view' ) ) ) {
 		wp_die( 'The native course builder is unavailable. Please contact Herman.', '', array( 'response' => 503 ) );
 	}
+	wp_enqueue_script( 'heartbeat' );
 	$course->load_course_builder_view();
 	echo '<p class="cas-builder-price-help">';
 	echo '<a href="' . esc_url( admin_url( 'admin.php?page=' . CAS_PRICE_PAGE_SLUG ) ) . '">' . esc_html__( 'Course prices', 'hello-elementor-child' ) . '</a> — ';
@@ -91,8 +92,54 @@ add_action( 'admin_notices', function () {
 	echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Add course', 'hello-elementor-child' ) . '</button> ';
 	echo esc_html__( 'Create a draft in the normal Tutor builder, edit its content and pricing, then save or publish when ready.', 'hello-elementor-child' ) . '</p>';
 	echo '<p role="status" class="cas-builder-feedback"></p></form>';
-	wp_enqueue_script( 'cas-content-builder', get_stylesheet_directory_uri() . '/js/cas-content-builder.js', array(), '2', true );
+	wp_enqueue_script( 'heartbeat' );
+	wp_enqueue_script( 'cas-content-builder', get_stylesheet_directory_uri() . '/js/cas-content-builder.js', array(), '3', true );
 }, 30 );
+
+/** Refresh wp-admin editor nonces over Heartbeat while the user session remains valid. */
+function cas_builder_heartbeat_received( $response, $data ) {
+	if ( ! is_array( $response ) || ! is_array( $data ) || ! is_user_logged_in() ) {
+		return $response;
+	}
+	if ( ! current_user_can( 'manage_cas_content' ) && ! current_user_can( 'manage_options' ) ) {
+		return $response;
+	}
+	$nonces = array();
+	if ( function_exists( 'tutor' ) ) {
+		$nonces['tutor_nonce']     = wp_create_nonce( tutor()->nonce_action );
+		$nonces['tutor_nonce_key'] = tutor()->nonce;
+	}
+	$nonces['medium_add_nonce'] = wp_create_nonce( 'cas_medium_add' );
+
+	$course_id = isset( $data['cas_course_id'] ) && is_scalar( $data['cas_course_id'] ) ? absint( $data['cas_course_id'] ) : 0;
+	if ( $course_id > 0 ) {
+		if ( function_exists( 'cas_can_view_builder_duration' ) && cas_can_view_builder_duration( $course_id ) ) {
+			$nonces['duration_nonce'] = wp_create_nonce( 'cas_course_video_times_' . $course_id );
+		}
+		if ( function_exists( 'cas_builder_sale_may_edit' ) && cas_builder_sale_may_edit( $course_id )
+			&& function_exists( 'cas_builder_sale_version' ) && function_exists( 'cas_price_current' )
+			&& isset( $data['cas_sale_price_hash'] ) && is_string( $data['cas_sale_price_hash'] ) ) {
+			$current_price = cas_price_current( $course_id );
+			$current_hash  = hash( 'sha256', wp_json_encode( $current_price ) );
+			if ( hash_equals( $current_hash, $data['cas_sale_price_hash'] ) ) {
+				$nonces['sale_version'] = cas_builder_sale_version( $course_id, $current_price );
+			}
+		}
+	}
+
+	$admin_page = isset( $data['cas_admin_page'] ) && is_string( $data['cas_admin_page'] ) ? sanitize_key( $data['cas_admin_page'] ) : '';
+	if ( 'cas-enrol' === $admin_page && current_user_can( 'manage_cas_content' ) ) {
+		$nonces['enrol_confirm_nonce'] = wp_create_nonce( 'cas_enrol_confirm' );
+	}
+	if ( 'cas-coupons' === $admin_page && current_user_can( 'manage_cas_content' ) ) {
+		$coupon_id = isset( $data['cas_coupon_id'] ) && is_scalar( $data['cas_coupon_id'] ) ? absint( $data['cas_coupon_id'] ) : 0;
+		$nonces['coupons_save_nonce'] = wp_create_nonce( 'cas_coupons_save_' . $coupon_id );
+	}
+
+	$response['cas_auth_nonces'] = $nonces;
+	return $response;
+}
+add_filter( 'heartbeat_received', 'cas_builder_heartbeat_received', 10, 2 );
 
 /** Track fresh IDs within this creation request; an old ID passed to the Tutor action is never fresh. */
 function cas_builder_fresh_course( $id, $record = false ) {
@@ -124,8 +171,11 @@ add_action( 'admin_init', function () {
 		return;
 	}
 	if ( ! cas_builder_is_editor() || 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' )
-		|| $action !== ( $_POST['action'] ?? '' ) || ! cas_builder_nonce_valid() ) {
+		|| $action !== ( $_POST['action'] ?? '' ) ) {
 		wp_send_json_error( array( 'message' => 'Not allowed.' ), 403 );
+	}
+	if ( ! cas_builder_nonce_valid() ) {
+		wp_send_json_error( array( 'message' => 'Your session or security check expired. Copy any unsaved changes, reload this page, and try again.', 'code' => 'nonce_expired' ), 403 );
 	}
 	$raw_id = $_POST['course_id'] ?? $_POST['ID'] ?? 0;
 	$id = is_scalar( $raw_id ) ? absint( $raw_id ) : 0;
@@ -446,8 +496,11 @@ add_action( 'admin_init', function () {
 		return;
 	}
 	if ( ! cas_builder_is_editor() || 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' )
-		|| $action !== ( $_POST['action'] ?? '' ) || ! cas_builder_nonce_valid() ) {
+		|| $action !== ( $_POST['action'] ?? '' ) ) {
 		wp_send_json_error( array( 'message' => 'Not allowed.' ), 403 );
+	}
+	if ( ! cas_builder_nonce_valid() ) {
+		wp_send_json_error( array( 'message' => 'Your session or security check expired. Copy any unsaved changes, reload this page, and try again.', 'code' => 'nonce_expired' ), 403 );
 	}
 	$topic = isset( $_POST['topic_id'] ) && is_scalar( $_POST['topic_id'] ) ? absint( $_POST['topic_id'] ) : 0;
 	$lesson = isset( $_POST['lesson_id'] ) && is_scalar( $_POST['lesson_id'] ) ? absint( $_POST['lesson_id'] ) : 0;

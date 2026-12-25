@@ -15,6 +15,23 @@
 
   const STOCK_HIDE = 'cas-medium-stock-add-hidden';
   const STOCK_HINT = 'cas-medium-stock-add-hint';
+  const SESSION_EXPIRED = 'Your session or security check expired. Copy any unsaved changes, reload this page, and try again.';
+
+  if (typeof window !== 'undefined' && window.jQuery) {
+    window.jQuery(document).on('heartbeat-tick.cas-medium-add', function (_event, data) {
+      const nonces = data && data.cas_auth_nonces;
+      if (nonces && typeof nonces.medium_add_nonce === 'string' && nonces.medium_add_nonce) {
+        root.dataset.nonce = nonces.medium_add_nonce;
+      }
+    });
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && typeof window !== 'undefined' && window.wp && window.wp.heartbeat && typeof window.wp.heartbeat.connectNow === 'function') {
+        window.wp.heartbeat.connectNow();
+      }
+    });
+  }
 
   function say(message, ok) {
     status.textContent = message;
@@ -135,7 +152,29 @@
       body: body.toString()
     })
       .then(function (response) {
-        return response.json().catch(function () { return { success: false, data: {} }; });
+        const status = typeof response.status === 'number' ? response.status : 200;
+        const authFailure = status === 400 || status === 401 || status === 403;
+        if (typeof response.text === 'function') {
+          return response.text().then(function (raw) {
+            const trimmed = (raw || '').trim();
+            if (authFailure && (trimmed === '0' || trimmed === '-1' || trimmed === '')) {
+              return { success: false, data: { message: SESSION_EXPIRED } };
+            }
+            try {
+              const parsed = JSON.parse(raw);
+              if (parsed && typeof parsed === 'object') return parsed;
+            } catch (_) {}
+            if (authFailure) {
+              return { success: false, data: { message: SESSION_EXPIRED } };
+            }
+            return { success: false, data: {} };
+          });
+        }
+        return response.json().catch(function () {
+          return authFailure
+            ? { success: false, data: { message: SESSION_EXPIRED } }
+            : { success: false, data: {} };
+        });
       })
       .then(function (payload) {
         const data = payload && payload.data ? payload.data : {};

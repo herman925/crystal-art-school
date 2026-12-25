@@ -34,9 +34,12 @@ final class CAS_Builder_Sale {
 
 	static function start() {
 		$id = isset( $_POST['course_id'] ) && is_scalar( $_POST['course_id'] ) ? absint( $_POST['course_id'] ) : 0;
-		if ( ! cas_builder_sale_may_edit( $id ) || ! cas_builder_nonce_valid()
-			|| 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+		if ( ! cas_builder_sale_may_edit( $id ) || 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
 			if ( isset( $_POST['_cas_builder_sale'] ) ) { self::error( 'You cannot change this course price.', 403 ); }
+			return;
+		}
+		if ( ! cas_builder_nonce_valid() ) {
+			if ( isset( $_POST['_cas_builder_sale'] ) ) { self::error( 'Your session or security check expired. Copy any unsaved changes, reload this page, and try again.', 403 ); }
 			return;
 		}
 		if ( ! is_array( $_POST['pricing'] ?? null ) ) { return; }
@@ -179,5 +182,8 @@ add_action( 'tutor_course_builder_footer', static function () {
 	if ( ! $id || ! cas_builder_sale_may_edit( $id ) ) { return; }
 	wp_enqueue_script( 'cas-builder-sale', get_stylesheet_directory_uri() . '/js/cas-builder-sale.js', array( 'wp-element', 'tutor-course-builder' ), filemtime( get_stylesheet_directory() . '/js/cas-builder-sale.js' ), true );
 	wp_enqueue_style( 'cas-builder-sale', get_stylesheet_directory_uri() . '/css/cas-builder-sale.css', array(), filemtime( get_stylesheet_directory() . '/css/cas-builder-sale.css' ) );
-	wp_localize_script( 'cas-builder-sale', 'casBuilderSale', array( 'value' => cas_builder_sale_value( $id ) ) );
+	wp_localize_script( 'cas-builder-sale', 'casBuilderSale', array(
+		'value'     => cas_builder_sale_value( $id ),
+		'priceHash' => hash( 'sha256', wp_json_encode( cas_price_current( $id ) ) ),
+	) );
 } );

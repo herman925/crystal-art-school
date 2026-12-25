@@ -119,9 +119,10 @@ function cas_render_header() {
 						<?php echo cas_header_icon( 'cart' ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
 						<span class="cart-badge" aria-hidden="true" hidden style="display:none;"></span>
 					</a>
+					<?php $cas_show_signup_cta = function_exists( 'cas_account_public_signup_cta_visible' ) ? cas_account_public_signup_cta_visible() : cas_account_registration_available(); ?>
 					<?php if ( ! is_user_logged_in() ) : ?>
 						<a class="btn ghost" href="<?php echo esc_url( function_exists( 'cas_account_login_url' ) ? cas_account_login_url() : wp_login_url() ); ?>">Log in</a>
-						<?php if ( cas_account_registration_available() ) : ?>
+						<?php if ( $cas_show_signup_cta ) : ?>
 							<a class="btn primary" href="<?php echo esc_url( ( function_exists( 'cas_account_signup_url' ) ? cas_account_signup_url() : '' ) ?: wp_registration_url() ); ?>">Sign up</a>
 						<?php endif; ?>
 					<?php else : ?>
@@ -145,7 +146,7 @@ function cas_render_header() {
 				<a href="<?php echo esc_url( wp_logout_url( home_url( '/' ) ) ); ?>">Log out</a>
 			<?php else : ?>
 				<a href="<?php echo esc_url( function_exists( 'cas_account_login_url' ) ? cas_account_login_url() : wp_login_url() ); ?>">Log in</a>
-				<?php if ( cas_account_registration_available() ) : ?>
+				<?php if ( $cas_show_signup_cta ) : ?>
 					<a href="<?php echo esc_url( cas_account_signup_url() ); ?>">Create an account</a>
 				<?php endif; ?>
 			<?php endif; ?>

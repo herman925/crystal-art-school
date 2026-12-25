@@ -15,9 +15,9 @@ function cas_enrol_guard() {
 
 function cas_enrol_check_nonce( $action ) {
 	if ( ! isset( $_POST['_wpnonce'] ) || ! is_string( $_POST['_wpnonce'] ) ) {
-		wp_die( esc_html__( 'That request is not allowed.', 'hello-elementor-child' ), '', array( 'response' => 400 ) );
+		return false;
 	}
-	check_admin_referer( $action );
+	return (bool) wp_verify_nonce( wp_unslash( $_POST['_wpnonce'] ), $action );
 }
 
 function cas_enrol_form_text( $key ) {
@@ -60,13 +60,13 @@ function cas_enrol_student_by_id( $student_id ) {
 }
 
 /** Resolve a login/email without loading a WP_User object for an arbitrary target account. */
-function cas_enrol_student( $identity ) {
+function cas_enrol_student_lookup( $identity ) {
 	if ( ! is_string( $identity ) ) {
-		return false;
+		return array( 'student' => false, 'reason' => 'empty' );
 	}
 	$identity = trim( sanitize_text_field( wp_unslash( $identity ) ) );
 	if ( '' === $identity ) {
-		return false;
+		return array( 'student' => false, 'reason' => 'empty' );
 	}
 
 	global $wpdb;
@@ -75,7 +75,18 @@ function cas_enrol_student( $identity ) {
 	} else {
 		$student_id = $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM {$wpdb->users} WHERE user_login = %s LIMIT 1", $identity ) );
 	}
-	return $student_id ? cas_enrol_student_by_id( $student_id ) : false;
+	if ( ! $student_id ) {
+		return array( 'student' => false, 'reason' => 'missing' );
+	}
+	$student = cas_enrol_student_by_id( $student_id );
+	if ( ! $student ) {
+		return array( 'student' => false, 'reason' => 'staff' );
+	}
+	return array( 'student' => $student, 'reason' => 'ok' );
+}
+
+function cas_enrol_student( $identity ) {
+	return cas_enrol_student_lookup( $identity )['student'];
 }
 
 /** A positive, published Tutor course only. */
@@ -246,6 +257,9 @@ function cas_enrol_courses() {
 /** Run both POST stages on page load so refusals retain their HTTP status. */
 function cas_enrol_on_load() {
 	cas_enrol_guard();
+	if ( function_exists( 'wp_enqueue_script' ) ) {
+		wp_enqueue_script( 'heartbeat' );
+	}
 	$GLOBALS['cas_enrol_state'] = array( 'confirm' => null, 'notice' => null, 'error' => null, 'form' => null );
 
 	if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
@@ -258,19 +272,47 @@ function cas_enrol_on_load() {
 	}
 
 	if ( 'confirm' === $action ) {
-		cas_enrol_check_nonce( 'cas_enrol_confirm' );
-		$operation = sanitize_key( cas_enrol_form_text( 'operation' ) );
-		$course_id = cas_enrol_form_id( 'course_id' );
-		$student   = cas_enrol_student( cas_enrol_form_text( 'student' ) );
-		$course    = cas_enrol_course( $course_id );
+		$raw_student = cas_enrol_form_text( 'student' );
+		$course_id   = cas_enrol_form_id( 'course_id' );
+		$operation   = sanitize_key( cas_enrol_form_text( 'operation' ) );
+		$form_values = array(
+			'student'   => $raw_student,
+			'course_id' => $course_id,
+			'operation' => $operation,
+		);
+		if ( ! cas_enrol_check_nonce( 'cas_enrol_confirm' ) ) {
+			$GLOBALS['cas_enrol_state']['error'] = 'Your session or security check expired. Review the form below and submit again.';
+			$GLOBALS['cas_enrol_state']['form']  = $form_values;
+			return;
+		}
+		$lookup  = cas_enrol_student_lookup( $raw_student );
+		$student = $lookup['student'];
+		$course  = cas_enrol_course( $course_id );
 
-		if ( ! in_array( $operation, array( 'enrol', 'unenrol' ), true ) || ! $student || ! $course ) {
-			$GLOBALS['cas_enrol_state']['error'] = 'Choose a real student and a published course.';
-			$GLOBALS['cas_enrol_state']['form'] = array(
-				'student'   => cas_enrol_form_text( 'student' ),
-				'course_id' => cas_enrol_form_id( 'course_id' ),
-				'operation' => sanitize_key( cas_enrol_form_text( 'operation' ) ),
-			);
+		if ( ! in_array( $operation, array( 'enrol', 'unenrol' ), true ) ) {
+			$GLOBALS['cas_enrol_state']['error'] = 'Choose whether to add or remove course access.';
+			$GLOBALS['cas_enrol_state']['form']  = $form_values;
+			return;
+		}
+		if ( ! $student ) {
+			if ( 'staff' === $lookup['reason'] ) {
+				$GLOBALS['cas_enrol_state']['error'] = 'That account is a staff or non-student account and cannot be managed here.';
+			} elseif ( 'empty' === $lookup['reason'] ) {
+				$GLOBALS['cas_enrol_state']['error'] = 'Enter a student login or email address.';
+			} else {
+				$GLOBALS['cas_enrol_state']['error'] = 'No student account matched that login or email. Check the spelling and try again.';
+			}
+			$GLOBALS['cas_enrol_state']['form'] = $form_values;
+			return;
+		}
+		if ( ! $course ) {
+			$raw_course = $course_id ? get_post( $course_id ) : null;
+			if ( $raw_course && 'courses' === $raw_course->post_type && 'publish' !== $raw_course->post_status ) {
+				$GLOBALS['cas_enrol_state']['error'] = 'That course is not published. Publish the course before changing student access.';
+			} else {
+				$GLOBALS['cas_enrol_state']['error'] = 'Choose a published course.';
+			}
+			$GLOBALS['cas_enrol_state']['form'] = $form_values;
 			return;
 		}
 
@@ -304,7 +346,16 @@ function cas_enrol_on_load() {
 	if ( ! $student_id || ! $course_id || ! in_array( $operation, array( 'enrol', 'unenrol' ), true ) ) {
 		wp_die( esc_html__( 'That request is not allowed.', 'hello-elementor-child' ), '', array( 'response' => 400 ) );
 	}
-	cas_enrol_check_nonce( 'cas_enrol_apply_' . $student_id . '_' . $course_id . '_' . $operation );
+	if ( ! cas_enrol_check_nonce( 'cas_enrol_apply_' . $student_id . '_' . $course_id . '_' . $operation ) ) {
+		$student_row = cas_enrol_student_by_id( $student_id );
+		$GLOBALS['cas_enrol_state']['error'] = 'Your session or security check expired. Review the form below and submit again.';
+		$GLOBALS['cas_enrol_state']['form']  = array(
+			'student'   => $student_row ? (string) $student_row->user_email : '',
+			'course_id' => $course_id,
+			'operation' => $operation,
+		);
+		return;
+	}
 
 	$student = cas_enrol_student_by_id( $student_id );
 	$course  = cas_enrol_course( $course_id );
@@ -329,7 +380,9 @@ function cas_enrol_on_load() {
 	}
 
 	$GLOBALS['cas_enrol_state']['notice'] = array(
-		'text' => 'enrol' === $operation ? 'Course access added.' : 'Course access removed.',
+		'text' => 'enrol' === $operation
+			? 'Course access added. No email is sent to the student automatically.'
+			: 'Course access removed. No email is sent to the student automatically.',
 	);
 }
 
@@ -369,7 +422,8 @@ function cas_enrol_render_confirm( $data ) {
 	} else {
 		echo '<p><strong>This gives the student access to this course. It does not create or change any order or payment.</strong></p>';
 	}
-	echo '<p>If this is not the right student or course, go back without confirming. If a change is wrong, ask Herman; do not try to fix it by changing an order.</p>';
+	echo '<p>No email is sent to the student automatically.</p>';
+	echo '<p>If this is not the right student or course, choose Cancel to return without making any change. If a change is wrong, ask Herman; do not try to fix it by changing an order.</p>';
 	echo '<form method="post">';
 	wp_nonce_field( 'cas_enrol_apply_' . $data['student_id'] . '_' . $data['course_id'] . '_' . $operation );
 	echo '<input type="hidden" name="cas_enrol_action" value="apply" />';
@@ -378,6 +432,7 @@ function cas_enrol_render_confirm( $data ) {
 	echo '<input type="hidden" name="operation" value="' . esc_attr( $operation ) . '" />';
 	echo '<input type="hidden" name="expected_signature" value="' . esc_attr( $data['enrolment_signature'] ) . '" />';
 	submit_button( $remove ? 'Confirm remove access' : 'Confirm give access', 'primary', 'submit', false );
+	echo ' <a class="button" href="' . esc_url( add_query_arg( 'page', CAS_ENROL_PAGE, admin_url( 'admin.php' ) ) ) . '">Cancel</a>';
 	echo '</form>';
 }
 
@@ -398,6 +453,30 @@ function cas_enrol_render() {
 	} else {
 		cas_enrol_render_form( $state['form'] ?? array() );
 	}
+	?>
+	<script>
+	(function(){
+		if (window.jQuery) {
+			window.jQuery(document)
+				.on('heartbeat-send.cas-enrol', function(_e, data) {
+					if (data && typeof data === 'object') { data.cas_admin_page = 'cas-enrol'; }
+				})
+				.on('heartbeat-tick.cas-enrol', function(_e, data) {
+					var nonces = data && data.cas_auth_nonces;
+					if (!nonces || typeof nonces.enrol_confirm_nonce !== 'string') return;
+					var action = document.querySelector('input[name="cas_enrol_action"][value="confirm"]');
+					var nonce = action && action.form && action.form.querySelector('input[name="_wpnonce"]');
+					if (nonce) nonce.value = nonces.enrol_confirm_nonce;
+				});
+		}
+		document.addEventListener('visibilitychange', function() {
+			if (document.visibilityState === 'visible' && window.wp && window.wp.heartbeat && typeof window.wp.heartbeat.connectNow === 'function') {
+				window.wp.heartbeat.connectNow();
+			}
+		});
+	})();
+	</script>
+	<?php
 	echo '</div>';
 }
 

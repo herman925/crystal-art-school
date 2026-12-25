@@ -3,6 +3,7 @@
 import http.cookiejar
 import os
 from pathlib import Path
+import re
 import ssl
 import unittest
 import urllib.error
@@ -25,13 +26,28 @@ def fetch(op, path, data=None):
     except urllib.error.HTTPError as r:
         return r.code, r.read(), r.headers
 
+def extract_csrf(body):
+    match = re.search(rb'name="csrf_token"\s+value="([a-f0-9]+)"', body)
+    if not match:
+        raise AssertionError('Missing CSRF token in form')
+    return match.group(1).decode('ascii')
+
 def login(name):
     op = client()
-    fetch(op, '/login.php')
-    data = urllib.parse.urlencode({'username':name, 'password':f'Local-{name.title()}-Guide-2026', 'next':'/'}).encode()
+    _, body, _ = fetch(op, '/login.php')
+    csrf = extract_csrf(body)
+    data = urllib.parse.urlencode({'username':name, 'password':f'Local-{name.title()}-Guide-2026', 'next':'/', 'csrf_token': csrf}).encode()
     status, _, _ = fetch(op, '/login.php', data)
     if status != 302: raise AssertionError('Synthetic guide login failed')
     return op
+
+def logout(op):
+    status, body, _ = fetch(op, '/logout.php')
+    if status != 200:
+        raise AssertionError(f'Expected GET /logout.php confirmation form, got {status}')
+    csrf = extract_csrf(body)
+    data = urllib.parse.urlencode({'csrf_token': csrf}).encode()
+    return fetch(op, '/logout.php', data)
 
 class GuideAccess(unittest.TestCase):
     @classmethod
@@ -99,11 +115,19 @@ class GuideAccess(unittest.TestCase):
     def test_logout_revokes_pages_and_assets_and_switching_reader(self):
         op = login('herman')
         self.assertEqual(fetch(op, '/admin/handover')[0], 200)
-        status, _, _ = fetch(op, '/logout.php')
+        # GET /logout.php must not destroy the session (CSRF protection).
+        self.assertEqual(fetch(op, '/logout.php')[0], 200)
+        self.assertEqual(fetch(op, '/admin/handover')[0], 200)
+        # POST /logout.php without CSRF must be refused.
+        self.assertEqual(fetch(op, '/logout.php', urllib.parse.urlencode({'csrf_token': 'bad'}).encode())[0], 403)
+        self.assertEqual(fetch(op, '/admin/handover')[0], 200)
+        status, _, _ = logout(op)
         self.assertEqual(status, 302)
         self.assertEqual(fetch(op, '/admin/handover')[0], 302)
         self.assertEqual(fetch(op, self.admin_asset)[0], 302)
-        data = urllib.parse.urlencode({'username':'crystal','password':'Local-Crystal-Guide-2026','next':'/'}).encode()
+        _, login_body, _ = fetch(op, '/login.php')
+        csrf = extract_csrf(login_body)
+        data = urllib.parse.urlencode({'username':'crystal','password':'Local-Crystal-Guide-2026','next':'/','csrf_token':csrf}).encode()
         self.assertEqual(fetch(op, '/login.php', data)[0], 302)
         self.assertEqual(fetch(op, '/admin/handover')[0], 403)
         self.assertEqual(fetch(op, self.admin_asset)[0], 404)
@@ -120,10 +144,12 @@ class GuideAccess(unittest.TestCase):
 
     def test_wrong_account_password_and_external_next_are_refused(self):
         op = client()
-        wrong = urllib.parse.urlencode({'username':'herman','password':'Local-Crystal-Guide-2026','next':'/admin/'}).encode()
+        _, body, _ = fetch(op, '/login.php')
+        csrf = extract_csrf(body)
+        wrong = urllib.parse.urlencode({'username':'herman','password':'Local-Crystal-Guide-2026','next':'/admin/','csrf_token':csrf}).encode()
         self.assertEqual(fetch(op, '/login.php', wrong)[0], 401)
         self.assertEqual(fetch(op, '/admin/')[0], 302)
-        correct = urllib.parse.urlencode({'username':'crystal','password':'Local-Crystal-Guide-2026','next':'//example.test'}).encode()
+        correct = urllib.parse.urlencode({'username':'crystal','password':'Local-Crystal-Guide-2026','next':'//example.test','csrf_token':csrf}).encode()
         status, _, headers = fetch(op, '/login.php', correct)
         self.assertEqual(status, 302)
         self.assertEqual(headers.get('Location'), '/')
@@ -150,7 +176,7 @@ class GuideAccess(unittest.TestCase):
         self.assertEqual(content, screenshot.read_bytes())
         self.assertIn('image/png', headers.get('Content-Type', ''))
         self.assertIn('no-store', headers.get('Cache-Control', ''))
-        fetch(op, '/logout.php')
+        logout(op)
         self.assertEqual(fetch(op, path)[0], 302)
 
 if __name__ == '__main__': unittest.main(verbosity=2)

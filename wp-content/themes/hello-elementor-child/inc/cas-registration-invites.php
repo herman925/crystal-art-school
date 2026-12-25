@@ -10,6 +10,43 @@ function cas_account_registration_available() {
 	return cas_registration_invites_enabled() || (bool) get_option( 'users_can_register' );
 }
 
+/** Whether at least one valid, unexpired, ready invitation code currently exists. */
+function cas_registration_has_open_invite( $now = null ) {
+	global $wpdb;
+	if ( ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_col' ) ) {
+		return false;
+	}
+	$now    = null === $now ? time() : (int) $now;
+	$prefix = method_exists( $wpdb, 'esc_like' ) ? $wpdb->esc_like( 'cas_invite_code_' ) : 'cas_invite_code_';
+	$values = $wpdb->get_col(
+		$wpdb->prepare(
+			"SELECT option_value FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 100",
+			$prefix . '%'
+		)
+	);
+	if ( ! is_array( $values ) ) {
+		return false;
+	}
+	foreach ( $values as $raw ) {
+		if ( ! is_string( $raw ) ) {
+			continue;
+		}
+		$data = json_decode( $raw, true );
+		if ( is_array( $data ) && 'ready' === ( $data['state'] ?? '' ) && (int) ( $data['expires'] ?? 0 ) > $now ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/** Public signup CTAs stay hidden when registration is closed or invite-only with no open invite. */
+function cas_account_public_signup_cta_visible( $now = null ) {
+	if ( (bool) get_option( 'users_can_register' ) ) {
+		return true;
+	}
+	return cas_registration_invites_enabled() && cas_registration_has_open_invite( $now );
+}
+
 /** Only Tutor's student form/handler sees registration enabled; core signup stays closed. */
 function cas_invites_tutor_registration_option( $pre ) {
 	if ( ! cas_registration_invites_enabled() || is_admin() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {

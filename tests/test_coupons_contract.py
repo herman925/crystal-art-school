@@ -37,8 +37,9 @@ def main() -> None:
     require(flat, "const CAS_COUPONS_ACTIONS = array( 'save', 'activate', 'deactivate', 'delete' );", "POST actions must use the exact allowlist")
     require(flat, "! in_array( $action, CAS_COUPONS_ACTIONS, true )", "unknown actions must be refused")
 
-    require(flat, "check_admin_referer( 'cas_coupons_save_' . $id )", "create/edit must check its nonce")
-    require(flat, "check_admin_referer( 'cas_coupons_row_' . $action . '_' . $id )", "row actions must check their per-action nonce")
+    require(flat, "wp_verify_nonce( wp_unslash( $_POST['_wpnonce'] ), $action )", "nonce helper must verify with wp_verify_nonce")
+    require(flat, "cas_coupons_verify_nonce( 'cas_coupons_save_' . $id )", "create/edit must check its nonce")
+    require(flat, "cas_coupons_verify_nonce( 'cas_coupons_row_' . $action . '_' . $id )", "row actions must check their per-action nonce")
 
     require(flat, "true === cas_audit_log( $event, $detail )", "audit must fail closed unless the logger returns true")
     for write in ("$model->create_coupon( $data )", "$model->update_coupon( $id, $data )", "$model->delete_coupon( $id )", "$model->update_coupon( $id, array( 'coupon_status' => $to"):

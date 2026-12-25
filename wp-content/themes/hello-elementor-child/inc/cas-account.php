@@ -48,6 +48,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
+if ( is_readable( __DIR__ . '/cas-auth-hardening.php' ) ) {
+	require_once __DIR__ . '/cas-auth-hardening.php';
+}
+
 /* -------------------------------------------------------------------------
  * Which page are we on
  * ---------------------------------------------------------------------- */
@@ -357,6 +361,9 @@ function cas_account_signed_in_body( $heading ) {
 	$user      = wp_get_current_user();
 	$dashboard = cas_account_dashboard_url();
 	$courses   = cas_account_courses_url();
+	$hub_url   = current_user_can( 'manage_cas_content' ) && defined( 'CAS_CONTENT_HUB_SLUG' )
+		? admin_url( 'admin.php?page=' . CAS_CONTENT_HUB_SLUG )
+		: '';
 
 	ob_start();
 	?>
@@ -368,7 +375,9 @@ function cas_account_signed_in_body( $heading ) {
 				<p style="color:var(--muted);margin:0 0 20px;">You are signed in as <b style="color:var(--ink);"><?php echo esc_html( $user->display_name ); ?></b>.</p>
 			<?php endif; ?>
 			<div class="fc-btns" style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-				<?php if ( $dashboard ) : ?>
+				<?php if ( $hub_url ) : ?>
+					<a class="btn primary big" href="<?php echo esc_url( $hub_url ); ?>">Go to Content Hub <span class="arr" aria-hidden="true">&#8594;</span></a>
+				<?php elseif ( $dashboard ) : ?>
 					<a class="btn primary big" href="<?php echo esc_url( $dashboard ); ?>">Go to my dashboard <span class="arr" aria-hidden="true">&#8594;</span></a>
 				<?php endif; ?>
 				<a class="btn ghost" href="<?php echo esc_url( $courses ); ?>">Browse courses</a>
@@ -465,7 +474,10 @@ function cas_render_login() {
 	$body = '<div class="auth-stage active cas-account-form">' . $form . '</div>';
 	$foot = '';
 
-	if ( cas_account_registration_available() ) {
+	$show_signup = function_exists( 'cas_account_public_signup_cta_visible' )
+		? cas_account_public_signup_cta_visible()
+		: cas_account_registration_available();
+	if ( $show_signup ) {
 		$signup = cas_account_signup_url();
 
 		if ( $signup ) {
@@ -764,8 +776,7 @@ function cas_account_member_terms_markup() {
 					<?php echo $checked; // phpcs:ignore WordPress.Security.EscapeOutput ?>
 				>
 				<label for="cas-member-terms">
-					<span class="cas-member-terms-copy"></span>
-					<a id="cas-member-terms-link" href="<?php echo $terms_url; ?>">Terms &amp; privacy</a>
+					<span class="cas-member-terms-copy"><?php esc_html_e( 'I agree to the ', 'hello-elementor-child' ); ?></span><a id="cas-member-terms-link" href="<?php echo $terms_url; ?>">Terms &amp; privacy</a>
 				</label>
 			</div>
 		</div>
@@ -1369,7 +1380,10 @@ function cas_account_dash_hero() {
 		}
 	}
 
-	$since = $user->user_registered ? date_i18n( 'M Y', strtotime( $user->user_registered ) ) : '';
+	$since   = $user->user_registered ? date_i18n( 'M Y', strtotime( $user->user_registered ) ) : '';
+	$hub_url = current_user_can( 'manage_cas_content' ) && defined( 'CAS_CONTENT_HUB_SLUG' )
+		? admin_url( 'admin.php?page=' . CAS_CONTENT_HUB_SLUG )
+		: '';
 
 	ob_start();
 	?>
@@ -1379,6 +1393,9 @@ function cas_account_dash_hero() {
 			<div class="eyebrow"><span class="star">&#10022;</span> Your studio</div>
 			<h1><?php echo $user->display_name ? esc_html( 'Welcome back, ' . $user->display_name . '.' ) : 'Welcome back.'; ?></h1>
 			<p>Pick up where you left off &#8212; your bench is just as you left it.</p>
+			<?php if ( $hub_url ) : ?>
+				<p style="margin:12px 0 0;"><a class="btn primary" href="<?php echo esc_url( $hub_url ); ?>">Go to Content Hub <span class="arr" aria-hidden="true">&#8594;</span></a></p>
+			<?php endif; ?>
 		</div>
 		<div class="dash-stats">
 			<div class="dash-stat"><div class="v"><?php echo esc_html( (string) $courses ); ?></div><div class="k">Courses</div></div>
@@ -1546,8 +1563,7 @@ function cas_account_checkout_terms_markup() {
 					<?php echo $checked; // phpcs:ignore WordPress.Security.EscapeOutput ?>
 				>
 				<label for="cas-checkout-terms">
-					<span class="cas-checkout-terms-copy"></span>
-					<a id="cas-checkout-terms-link" href="<?php echo $terms_url; ?>">Terms &amp; privacy</a>
+					<span class="cas-checkout-terms-copy"><?php esc_html_e( 'I agree to the ', 'hello-elementor-child' ); ?></span><a id="cas-checkout-terms-link" href="<?php echo $terms_url; ?>">Terms &amp; privacy</a>
 				</label>
 			</div>
 		</div>
@@ -1907,6 +1923,25 @@ function cas_account_adopt_content( $content ) {
  *
  * @return void
  */
+/**
+ * Prevent caching of the dedicated /login/ page so auth errors and nonces are never cached.
+ *
+ * @return void
+ */
+function cas_account_login_no_cache() {
+	if ( is_admin() ) {
+		return;
+	}
+	$post = get_post();
+	if ( is_page( 'login' ) || ( $post instanceof WP_Post && has_shortcode( $post->post_content, 'cas_login' ) ) ) {
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+		nocache_headers();
+	}
+}
+add_action( 'template_redirect', 'cas_account_login_no_cache', -100 );
+
 add_action(
 	'template_redirect',
 	function () {
