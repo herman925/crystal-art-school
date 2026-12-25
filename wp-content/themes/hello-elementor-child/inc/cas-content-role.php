@@ -34,6 +34,7 @@ const CAS_CONTENT_SCREENS = array(
 	'admin.php',
 	'upload.php',
 	'media.php',
+	'media-new.php',
 	'profile.php',
 	'edit.php',
 	'post.php',
@@ -574,14 +575,14 @@ add_filter( 'post_row_actions', 'cas_content_trash_row_actions', 30, 2 );
 add_filter( 'page_row_actions', 'cas_content_trash_row_actions', 30, 2 );
 
 /**
- * Create is not an object cap, so map_meta_cap cannot stop it. This closes the create and edit
- * primitives for one request when that request targets a closed post type: a wp-admin screen
- * with a post_type off the allowlist, a REST route for such a type, or any Elementor AJAX or
- * admin-post action. Requests for allowed types are untouched.
+ * Create is not an object cap, so map_meta_cap cannot stop it. This closes the create, edit and
+ * publish primitives for one request when that request targets a closed post type: a wp-admin
+ * screen with a post_type off the allowlist, a REST route for such a type, or any Elementor AJAX
+ * or admin-post action. Requests for allowed types are untouched.
  */
 function cas_content_user_has_cap( $allcaps, $caps, $args, $user ) {
 	$cap = isset( $args[0] ) ? $args[0] : '';
-	if ( ! in_array( $cap, array( 'create_posts', 'edit_posts' ), true ) || ! cas_content_is_user( $user->ID ) ) {
+	if ( ! in_array( $cap, array( 'create_posts', 'edit_posts', 'publish_posts' ), true ) || ! cas_content_is_user( $user->ID ) ) {
 		return $allcaps;
 	}
 	if ( cas_content_request_targets_closed_type( $user->ID ) ) {
@@ -591,6 +592,48 @@ function cas_content_user_has_cap( $allcaps, $caps, $args, $user ) {
 }
 add_filter( 'user_has_cap', 'cas_content_user_has_cap', 10, 4 );
 
+/** Resolve a /wp/v2/<segment> REST route segment to any registered post types that use it. */
+function cas_content_rest_segment_post_types( $segment ) {
+	$segment = strtolower( (string) $segment );
+	if ( '' === $segment ) {
+		return array();
+	}
+	$matched = array();
+	foreach ( get_post_types( array(), 'objects' ) as $obj ) {
+		$base = $obj->rest_base ? $obj->rest_base : $obj->name;
+		if ( strtolower( (string) $base ) === $segment ) {
+			$matched[] = $obj->name;
+		}
+	}
+	return $matched;
+}
+
+/**
+ * Canonical REST boundary for cas_content users.
+ *
+ * Runs on every REST request and every /batch/v1 sub-request with the decoded canonical route,
+ * preventing percent-encoding, publish_posts mapping (wp_block) and Elementor REST bypasses.
+ */
+function cas_content_rest_pre_dispatch( $result, $server, $request ) {
+	if ( null !== $result || ! cas_content_is_user( get_current_user_id() ) ) {
+		return $result;
+	}
+	$user_id = get_current_user_id();
+	$route   = is_object( $request ) && method_exists( $request, 'get_route' ) ? (string) $request->get_route() : '';
+	if ( preg_match( '#^/elementor(?:-pro)?(?:/|$)#i', $route ) ) {
+		return new WP_Error( 'cas_content_rest_forbidden', 'This REST route requires an administrator.', array( 'status' => 403 ) );
+	}
+	if ( preg_match( '#^/wp/v2/([a-z0-9_-]+)(?:/|$)#i', $route, $m ) ) {
+		foreach ( cas_content_rest_segment_post_types( $m[1] ) as $type ) {
+			if ( ! cas_content_type_available( $type, $user_id ) ) {
+				return new WP_Error( 'cas_content_rest_forbidden', 'This content type requires an administrator.', array( 'status' => 403 ) );
+			}
+		}
+	}
+	return $result;
+}
+add_filter( 'rest_pre_dispatch', 'cas_content_rest_pre_dispatch', 0, 3 );
+
 /** True when this request aims at a post type that is not on the allowlist, or at Elementor. */
 function cas_content_request_targets_closed_type( $user_id = null ) {
 	$user_id = $user_id ?? get_current_user_id();
@@ -598,8 +641,13 @@ function cas_content_request_targets_closed_type( $user_id = null ) {
 	if ( isset( $_REQUEST['post_type'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$types[] = sanitize_key( wp_unslash( $_REQUEST['post_type'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	}
+	$raw_uri     = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+	$decoded_uri = rawurldecode( $raw_uri );
+	$rest_route  = isset( $_GET['rest_route'] ) && is_string( $_GET['rest_route'] ) ? rawurldecode( wp_unslash( $_GET['rest_route'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput
 	// REST requests are never eligible for the owner blog exception.
-	$is_rest = ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || preg_match( '#/wp-json/|[?&]rest_route=#', isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+	$is_rest = ( defined( 'REST_REQUEST' ) && REST_REQUEST )
+		|| '' !== $rest_route
+		|| (bool) preg_match( '#/wp-json/|[?&]rest_route=#i', $decoded_uri );
 	if ( isset( $_REQUEST['action'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$action = sanitize_key( wp_unslash( $_REQUEST['action'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( false !== strpos( $action, 'elementor' ) ) {
@@ -608,13 +656,16 @@ function cas_content_request_targets_closed_type( $user_id = null ) {
 				|| ! ( function_exists( 'cas_elementor_blog_allows_request' ) && cas_elementor_blog_allows_request( $user_id ) );
 		}
 	}
-	if ( preg_match( '#/wp-json/wp/v2/([a-z0-9_-]+)|[?&]rest_route=/wp/v2/([a-z0-9_-]+)#', isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '', $m ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+	if ( preg_match( '#/wp-json/elementor(?:-pro)?(?:/|$)|[?&]rest_route=/elementor(?:-pro)?(?:/|$)#i', $decoded_uri )
+		|| preg_match( '#^/elementor(?:-pro)?(?:/|$)#i', $rest_route ) ) {
+		return true;
+	}
+	if ( preg_match( '#/wp-json/wp/v2/([a-z0-9_-]+)|[?&]rest_route=/wp/v2/([a-z0-9_-]+)#i', $decoded_uri, $m ) ) {
 		$segment = ! empty( $m[1] ) ? $m[1] : $m[2];
-		foreach ( get_post_types( array(), 'objects' ) as $obj ) {
-			if ( $segment === ( $obj->rest_base ? $obj->rest_base : $obj->name ) ) {
-				$types[] = $obj->name;
-			}
-		}
+		$types   = array_merge( $types, cas_content_rest_segment_post_types( $segment ) );
+	}
+	if ( '' !== $rest_route && preg_match( '#^/wp/v2/([a-z0-9_-]+)(?:/|$)#i', $rest_route, $m ) ) {
+		$types = array_merge( $types, cas_content_rest_segment_post_types( $m[1] ) );
 	}
 	foreach ( $types as $type ) {
 		if ( ! cas_content_type_available( $type, $user_id ) ) {
@@ -623,6 +674,112 @@ function cas_content_request_targets_closed_type( $user_id = null ) {
 	}
 	return false;
 }
+
+/**
+ * Post-insert boundary for cas_content users.
+ *
+ * Allows editorial types on cas_content_type_available(), plus narrow system records needed by
+ * allowed workflows: own customize_changeset drafts, topics inside an editable course, revisions
+ * of allowed types, oembed_cache, and tutor_enrolled records created by manual enrolment/sales.
+ */
+function cas_content_insert_type_allowed( $type, $data, $postarr, $user_id ) {
+	$type = (string) $type;
+	if ( '' === $type ) {
+		$type = 'post';
+	}
+	if ( cas_content_type_available( $type, $user_id ) ) {
+		return true;
+	}
+	$id     = (int) ( $postarr['ID'] ?? 0 );
+	$parent = (int) ( $data['post_parent'] ?? $postarr['post_parent'] ?? 0 );
+	if ( 'customize_changeset' === $type ) {
+		if ( $id > 0 ) {
+			$prev = get_post( $id );
+			return $prev && 'customize_changeset' === $prev->post_type && (int) $prev->post_author === (int) $user_id;
+		}
+		return user_can( $user_id, CAS_CONTENT_CAP );
+	}
+	if ( 'topics' === $type ) {
+		return $parent > 0 && 'courses' === get_post_type( $parent ) && user_can( $user_id, 'edit_post', $parent );
+	}
+	if ( 'revision' === $type ) {
+		$parent_type = $parent > 0 ? get_post_type( $parent ) : false;
+		return is_string( $parent_type ) && cas_content_type_available( $parent_type, $user_id );
+	}
+	if ( 'oembed_cache' === $type ) {
+		return true;
+	}
+	if ( 'tutor_enrolled' === $type ) {
+		return $parent > 0 && 'courses' === get_post_type( $parent ) && user_can( $user_id, CAS_CONTENT_CAP );
+	}
+	return false;
+}
+
+function cas_content_guard_empty_insert( $maybe_empty, $postarr ) {
+	$user_id = get_current_user_id();
+	if ( $maybe_empty || ! cas_content_is_user( $user_id ) ) {
+		return $maybe_empty;
+	}
+	$type = is_array( $postarr ) ? ( $postarr['post_type'] ?? 'post' ) : 'post';
+	if ( ! cas_content_insert_type_allowed( $type, is_array( $postarr ) ? $postarr : array(), is_array( $postarr ) ? $postarr : array(), $user_id ) ) {
+		return true;
+	}
+	return $maybe_empty;
+}
+add_filter( 'wp_insert_post_empty_content', 'cas_content_guard_empty_insert', 0, 2 );
+
+function cas_content_guard_insert_post_data( $data, $postarr ) {
+	$user_id = get_current_user_id();
+	if ( ! cas_content_is_user( $user_id ) ) {
+		return $data;
+	}
+	$type = is_array( $data ) ? ( $data['post_type'] ?? '' ) : '';
+	if ( ! cas_content_insert_type_allowed( $type, is_array( $data ) ? $data : array(), is_array( $postarr ) ? $postarr : array(), $user_id ) ) {
+		wp_die( 'This content type requires an administrator.', '', array( 'response' => 403 ) );
+	}
+	return $data;
+}
+add_filter( 'wp_insert_post_data', 'cas_content_guard_insert_post_data', -2, 2 );
+
+/** Block Tutor 4.2.4 unguarded debug AJAX handler for non-administrators (keeps protected mu-plugin untouched). */
+function cas_content_block_tutor_debug_ajax() {
+	if ( ! wp_doing_ajax() || empty( $_REQUEST['action'] ) || ! is_string( $_REQUEST['action'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return;
+	}
+	$action = wp_unslash( $_REQUEST['action'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput
+	if ( 'tutor_send_mail_test' !== $action || current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	if ( function_exists( 'cas_audit_log' ) ) {
+		cas_audit_log( 'ajax_denied', 'tutor_send_mail_test' );
+	}
+	wp_send_json_error( array( 'message' => 'Not allowed.' ), 403 );
+}
+add_action( 'admin_init', 'cas_content_block_tutor_debug_ajax', 0 );
+add_action( 'wp_ajax_tutor_send_mail_test', 'cas_content_block_tutor_debug_ajax', 0 );
+
+/** Extend cas-hero-lock.php's edit_post protection to delete_post without modifying the protected mu-plugin. */
+function cas_content_hero_lock_delete_guard( $caps, $cap, $user_id, $args ) {
+	if ( 'delete_post' !== $cap || empty( $args[0] ) ) {
+		return $caps;
+	}
+	if ( function_exists( 'cas_hero_lock_locked_ids' ) ) {
+		$ids = cas_hero_lock_locked_ids();
+	} else {
+		$raw = get_option( 'cas_locked_template_ids', array() );
+		$ids = is_array( $raw ) ? array_map( 'intval', $raw ) : array();
+	}
+	if ( ! in_array( (int) $args[0], $ids, true ) ) {
+		return $caps;
+	}
+	$allowed = defined( 'CAS_HERO_LOCK_ALLOWED_LOGINS' ) ? (array) CAS_HERO_LOCK_ALLOWED_LOGINS : array( 'cas_dev' );
+	$user    = get_userdata( $user_id );
+	if ( $user && in_array( $user->user_login, $allowed, true ) ) {
+		return $caps;
+	}
+	return array( 'do_not_allow' );
+}
+add_filter( 'map_meta_cap', 'cas_content_hero_lock_delete_guard', 10, 4 );
 
 /** The hub is where the role lands after login. */
 function cas_content_login_redirect( $redirect_to, $requested, $user ) {

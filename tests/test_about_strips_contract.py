@@ -359,7 +359,8 @@ class ClientScript(unittest.TestCase):
         self.assertIn("down.disabled = index === rows.length - 1", JS)
 
     def test_the_picker_only_accepts_images(self):
-        self.assertIn("library: { type: 'image' }", JS)
+        self.assertIn("var library = { type: 'image' };", JS)
+        self.assertIn("library.cas_hero_media = casAboutPhotos.mediaNonce;", JS)
         self.assertIn("data.type !== 'image'", JS)
 
     def test_the_script_degrades_without_wp_media(self):

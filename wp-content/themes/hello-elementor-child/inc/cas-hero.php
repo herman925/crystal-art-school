@@ -93,7 +93,14 @@ function cas_hero_default( $slide, $field ) {
 }
 
 function cas_hero_value( $slide, $field ) {
-	return get_theme_mod( "cas_hero_{$slide}_{$field}", cas_hero_default( $slide, $field ) );
+	$default = cas_hero_default( $slide, $field );
+	$value   = get_theme_mod( "cas_hero_{$slide}_{$field}", $default );
+
+	if ( in_array( $field, [ 'large', 'small' ], true ) && '' !== (string) $value && function_exists( 'cas_content_is_missing_local_upload' ) && cas_content_is_missing_local_upload( $value ) ) {
+		return $default;
+	}
+
+	return $value;
 }
 
 /**
@@ -188,6 +195,10 @@ function cas_hero_img( $url, $sizes, $attrs = [] ) {
 		$attrs['sizes'] = $sizes;
 
 		return wp_get_attachment_image( $attachment, 'full', false, $attrs );
+	}
+
+	if ( function_exists( 'cas_content_hero_local_upload' ) && cas_content_hero_local_upload( $url ) ) {
+		return '';
 	}
 
 	$out = '<img src="' . esc_url( $url ) . '" alt=""';

@@ -162,6 +162,19 @@ function cas_faq_items() {
  * member record"). It also means a member who changes their display name changes it
  * everywhere at once.
  */
+/** Students eligible for testimonial attribution; mirrors cas_showcase_students() and excludes emails and staff roles. */
+function cas_testimonial_students() {
+	return get_users(
+		[
+			'role__in'     => [ 'subscriber', 'tutor_student' ],
+			'role__not_in' => [ 'administrator', 'editor', 'author', 'contributor', 'tutor_instructor', 'cas_content' ],
+			'orderby'      => 'display_name',
+			'number'       => 500,
+			'fields'       => [ 'ID', 'display_name' ],
+		]
+	);
+}
+
 add_action(
 	'add_meta_boxes',
 	function () {
@@ -170,20 +183,29 @@ add_action(
 			'Who said it',
 			function ( $post ) {
 				$selected = (int) get_post_meta( $post->ID, '_cas_user_id', true );
-				$users    = get_users( [ 'orderby' => 'display_name', 'number' => 500, 'fields' => [ 'ID', 'display_name', 'user_email' ] ] );
+				$users    = cas_testimonial_students();
+				$user_ids = array_map( static function ( $u ) { return (int) $u->ID; }, $users );
 
 				wp_nonce_field( 'cas_testimonial_user', 'cas_testimonial_nonce' );
 				echo '<p>The name and profile picture shown on the card come from this account.</p>';
 				echo '<select name="cas_user_id" style="width:100%">';
 				echo '<option value="0">— select a member —</option>';
 
+				if ( $selected > 0 && ! in_array( $selected, $user_ids, true ) ) {
+					printf(
+						'<option value="%d" selected>Existing member (#%d)</option>',
+						$selected,
+						$selected
+					);
+				}
+
 				foreach ( $users as $u ) {
 					printf(
-						'<option value="%d" %s>%s (%s)</option>',
-						$u->ID,
-						selected( $selected, $u->ID, false ),
+						'<option value="%d" %s>%s (#%d)</option>',
+						(int) $u->ID,
+						selected( $selected, (int) $u->ID, false ),
 						esc_html( $u->display_name ),
-						esc_html( $u->user_email )
+						(int) $u->ID
 					);
 				}
 
@@ -210,7 +232,18 @@ add_action(
 			return;
 		}
 
-		update_post_meta( $post_id, '_cas_user_id', (int) ( $_POST['cas_user_id'] ?? 0 ) );
+		$raw = $_POST['cas_user_id'] ?? '0';
+		if ( ! is_scalar( $raw ) || ! preg_match( '/^(?:0|[1-9][0-9]*)$/D', (string) $raw ) ) {
+			return;
+		}
+		$submitted = (int) $raw;
+		$previous  = (int) get_post_meta( $post_id, '_cas_user_id', true );
+		$allowed   = array_map( static function ( $u ) { return (int) $u->ID; }, cas_testimonial_students() );
+		if ( 0 !== $submitted && ( $previous <= 0 || $submitted !== $previous ) && ! in_array( $submitted, $allowed, true ) ) {
+			return;
+		}
+
+		update_post_meta( $post_id, '_cas_user_id', $submitted );
 	}
 );
 

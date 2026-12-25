@@ -69,7 +69,11 @@ function cas_home_free_videos_photo() {
 	$default = cas_home_free_videos_photo_default();
 	$set     = get_theme_mod( 'cas_home_free_videos_photo', $default );
 
-	return $set ? $set : $default;
+	if ( ! $set || ( function_exists( 'cas_content_is_missing_local_upload' ) && cas_content_is_missing_local_upload( $set ) ) ) {
+		return $default;
+	}
+
+	return $set;
 }
 
 function cas_home_free_videos_text() {

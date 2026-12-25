@@ -21,7 +21,7 @@ const CAS_PRIVATE_META_ORIGIN  = '_cas_private_origin';  // attachment meta: ori
 const CAS_PRIVATE_QUERY_VAR    = 'cas_private_file';
 const CAS_PRIVATE_META_REFS    = '_cas_private_author_refs'; // protected source/course/list binding, never a growing grant.
 
-const CAS_PRIVATE_PUBLIC_IMAGE_KEYS = array( '_thumbnail_id', '_cas_course_photo_large', '_cas_course_photo_1', '_cas_course_photo_2', '_cas_course_photo_3', '_cas_course_photo_4' );
+const CAS_PRIVATE_PUBLIC_IMAGE_KEYS = array( '_thumbnail_id', '_cas_course_photo_large', '_cas_course_photo_1', '_cas_course_photo_2', '_cas_course_photo_3', '_cas_course_photo_4', '_cas_home_course_image' );
 
 /** Actual limited role plus its explicit capability, not instructor or attachment ownership. */
 function cas_private_is_content_user() {
@@ -64,6 +64,21 @@ function cas_private_reference_ids( $value ) {
 	return $ids;
 }
 
+/** Read-time helper: tolerate pre-existing deleted sibling attachment IDs while still rejecting malformed entries. */
+function cas_private_existing_reference_ids( $value ) {
+	if ( ! is_array( $value ) ) { return false; }
+	$ids = array();
+	foreach ( $value as $id ) {
+		if ( ! is_scalar( $id ) || ! ctype_digit( (string) $id ) || (int) $id < 1 ) { return false; }
+		$int_id = (int) $id;
+		if ( 'attachment' !== get_post_type( $int_id ) ) { continue; }
+		$ids[] = $int_id;
+	}
+	$ids = array_values( array_unique( $ids ) );
+	sort( $ids, SORT_NUMERIC );
+	return $ids;
+}
+
 /** WordPress stores these arrays serialized; never instantiate classes while inspecting provenance. */
 function cas_private_reference_decode( $raw ) {
 	return is_serialized( $raw ) ? @unserialize( $raw, array( 'allowed_classes' => false ) ) : $raw;
@@ -80,10 +95,16 @@ function cas_private_author_can_download( $attachment_id ) {
 	$counts = array_count_values( array_map( static function ( $row ) { return (int) $row->post_id; }, $rows ) );
 	foreach ( $rows as $row ) {
 		if ( 1 !== $counts[ (int) $row->post_id ] ) { continue; }
-		$ids = cas_private_reference_ids( cas_private_reference_decode( $row->meta_value ) );
+		$ids = cas_private_existing_reference_ids( cas_private_reference_decode( $row->meta_value ) );
 		if ( false === $ids || ! in_array( (int) $attachment_id, $ids, true ) ) { continue; }
 		$course = cas_private_author_course( $row->post_id );
 		$binding = cas_private_reference_decode( $row->binding );
+		if ( is_array( $binding ) && isset( $binding['ids'] ) ) {
+			$bound_ids = cas_private_existing_reference_ids( $binding['ids'] );
+			if ( false !== $bound_ids ) {
+				$binding['ids'] = $bound_ids;
+			}
+		}
 		if ( cas_private_author_owns( $course ) && $binding === array( 'source' => (int) $row->post_id, 'course' => (int) $course->ID, 'ids' => $ids ) ) {
 			return true;
 		}
@@ -812,7 +833,7 @@ function cas_private_can_download( $attachment_id ) {
 	$counts = array_count_values( array_map( static function ( $row ) { return (int) $row->post_id; }, $rows ) );
 	foreach ( $rows as $row ) {
 		if ( 1 !== $counts[ (int) $row->post_id ] ) { continue; }
-		$ids = cas_private_reference_ids( cas_private_reference_decode( $row->meta_value ) );
+		$ids = cas_private_existing_reference_ids( cas_private_reference_decode( $row->meta_value ) );
 		if ( false === $ids || ! in_array( (int) $attachment_id, $ids, true ) ) { continue; }
 		$course = cas_private_author_course( $row->post_id );
 		if ( $course && in_array( (int) $course->ID, $allowed, true ) && \Tutor\Models\EnrollmentModel::is_enrolled( (int) $course->ID, get_current_user_id() ) ) {
@@ -822,17 +843,104 @@ function cas_private_can_download( $attachment_id ) {
 	return false;
 }
 
+/** Exclude private course attachments from /wp/v2/media collection queries for non-administrators. */
+function cas_private_rest_attachment_query( $args ) {
+	if ( current_user_can( 'manage_options' ) ) {
+		return $args;
+	}
+	$public = array(
+		'key'     => CAS_PRIVATE_META_FLAG,
+		'compare' => 'NOT EXISTS',
+	);
+	$args['meta_query'] = isset( $args['meta_query'] ) && is_array( $args['meta_query'] )
+		? array( 'relation' => 'AND', $args['meta_query'], $public )
+		: array( $public );
+	return $args;
+}
+add_filter( 'rest_attachment_query', 'cas_private_rest_attachment_query', 10, 1 );
+
+/** Block direct /wp/v2/media/<id> REST reads of private attachments unless the caller may download them. */
+function cas_private_rest_pre_dispatch( $result, $server, $request ) {
+	if ( null !== $result ) {
+		return $result;
+	}
+	$route = is_object( $request ) && method_exists( $request, 'get_route' ) ? (string) $request->get_route() : '';
+	if ( preg_match( '#^/wp/v2/media/([0-9]+)(?:/|$)#', $route, $m ) ) {
+		$id = (int) $m[1];
+		if ( $id > 0 && cas_private_is( $id ) && ! cas_private_can_download( $id ) ) {
+			return new WP_Error( 'rest_forbidden', 'Private course attachment is not accessible.', array( 'status' => 403 ) );
+		}
+	}
+	return $result;
+}
+add_filter( 'rest_pre_dispatch', 'cas_private_rest_pre_dispatch', 5, 3 );
+
+/** Defense in depth if an attachment is prepared for REST outside standard single-item dispatch. */
+function cas_private_rest_prepare_attachment( $response, $post ) {
+	$id = is_object( $post ) ? (int) ( $post->ID ?? 0 ) : (int) $post;
+	if ( $id > 0 && cas_private_is( $id ) && ! cas_private_can_download( $id ) ) {
+		return new WP_Error( 'rest_forbidden', 'Private course attachment is not accessible.', array( 'status' => 403 ) );
+	}
+	return $response;
+}
+add_filter( 'rest_prepare_attachment', 'cas_private_rest_prepare_attachment', 10, 2 );
+
+/** Return 404 for public attachment pages of private course files unless the visitor may download them. */
+function cas_private_block_attachment_page() {
+	if ( ! function_exists( 'is_attachment' ) || ! is_attachment() ) {
+		return;
+	}
+	$id = (int) get_queried_object_id();
+	if ( $id > 0 && cas_private_is( $id ) && ! cas_private_can_download( $id ) ) {
+		global $wp_query;
+		if ( isset( $wp_query ) && is_object( $wp_query ) && method_exists( $wp_query, 'set_404' ) ) {
+			$wp_query->set_404();
+		}
+		status_header( 404 );
+		nocache_headers();
+		exit;
+	}
+}
+add_action( 'template_redirect', 'cas_private_block_attachment_page', 1 );
+
 /** The file to send for an attachment or one of its image sizes, or '' when there is none. */
 function cas_private_path_for( $attachment_id, $size ) {
 	$origin = get_attached_file( $attachment_id );
+	if ( ! is_string( $origin ) || '' === $origin ) {
+		return '';
+	}
 	if ( '' === $size ) {
 		return $origin;
 	}
 	$meta = wp_get_attachment_metadata( $attachment_id );
-	if ( empty( $meta['sizes'][ $size ]['file'] ) ) {
+	if ( empty( $meta['sizes'][ $size ]['file'] ) || ! is_string( $meta['sizes'][ $size ]['file'] ) ) {
 		return '';
 	}
-	return dirname( $origin ) . '/' . $meta['sizes'][ $size ]['file'];
+	$file = $meta['sizes'][ $size ]['file'];
+	if ( basename( $file ) !== $file || false !== strpos( $file, '\\' ) || false !== strpos( $file, chr( 0 ) ) ) {
+		return '';
+	}
+	return dirname( $origin ) . '/' . $file;
+}
+
+/** Resolve a private file path strictly inside cas_private_dir(), rejecting symlinks and path traversal. */
+function cas_private_resolve_safe_path( $attachment_id, $size = '' ) {
+	$path = cas_private_path_for( $attachment_id, $size );
+	if ( '' === $path || is_link( $path ) ) {
+		return '';
+	}
+	$root = realpath( cas_private_dir() );
+	$real = realpath( $path );
+	if ( ! $root || ! $real || ! str_starts_with( $real, $root . DIRECTORY_SEPARATOR ) || ! is_file( $real ) ) {
+		return '';
+	}
+	return $real;
+}
+
+/** Sanitize a download filename for Content-Disposition so quotes, backslashes and CR/LF cannot inject headers. */
+function cas_private_safe_filename( $path ) {
+	$name = (string) preg_replace( '/["\\\\\r\n]/', '', basename( (string) $path ) );
+	return '' !== $name ? $name : 'file';
 }
 
 /** The handler. Every denied or missing request answers with a plain status and no body. */
@@ -857,8 +965,8 @@ add_action(
 			nocache_headers();
 			exit;
 		}
-		$path = cas_private_path_for( $id, $size );
-		if ( '' === $path || ! is_file( $path ) ) {
+		$path = cas_private_resolve_safe_path( $id, $size );
+		if ( '' === $path ) {
 			cas_private_log( $id, 'not_found' );
 			status_header( 404 );
 			nocache_headers();
@@ -876,7 +984,7 @@ add_action(
 		nocache_headers();
 		header( 'Content-Type: ' . $mime );
 		header( 'Content-Length: ' . filesize( $path ) );
-		header( 'Content-Disposition: inline; filename="' . basename( $path ) . '"' );
+		header( 'Content-Disposition: inline; filename="' . cas_private_safe_filename( $path ) . '"' );
 		header( 'X-Content-Type-Options: nosniff' );
 		readfile( $path ); // Plain readfile: course files are PDFs and images, a few megabytes at most.
 		exit;

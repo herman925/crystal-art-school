@@ -292,8 +292,8 @@
 		});
 		wp.hooks.addFilter('editor.BlockEdit', 'cas/inline-image-help', (BlockEdit) => function (props) {
 			return el(wp.element.Fragment, null, el(BlockEdit, props),
-				props.isSelected && ['core/image', 'core/gallery'].includes(props.name)
-					? el(Tip, { label: 'Inline image', text: casEditorImageHelp.media }) : null);
+				props.isSelected && ['core/image', 'core/gallery', 'core/cover'].includes(props.name)
+					? el(Tip, { label: 'core/cover' === props.name ? 'Cover background image' : 'Inline image', text: casEditorImageHelp.media }) : null);
 		});
 	}
 

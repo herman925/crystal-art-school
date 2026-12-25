@@ -159,8 +159,8 @@ function cas_register_about_photo_post_type() {
 			'single'            => true,
 			'show_in_rest'      => false,
 			'sanitize_callback' => 'cas_about_photo_set_key',
-			'auth_callback'     => function () {
-				return current_user_can( 'edit_posts' );
+			'auth_callback'     => function ( $allowed, $meta_key, $object_id ) {
+				return current_user_can( 'edit_post', $object_id );
 			},
 		]
 	);
@@ -731,7 +731,15 @@ function cas_about_value( $key ) {
 
 	$set = get_theme_mod( $key );
 
-	return ( '' === $set || false === $set ) ? $default : $set;
+	if ( '' === $set || false === $set ) {
+		return $default;
+	}
+
+	if ( 'image' === $fields[ $key ]['type'] && function_exists( 'cas_content_is_missing_local_upload' ) && cas_content_is_missing_local_upload( $set ) ) {
+		return $default;
+	}
+
+	return $set;
 }
 
 /**

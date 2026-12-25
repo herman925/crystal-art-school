@@ -30,7 +30,14 @@ function wrapped( s ) {
 }
 function jquery( object, attrs ) {
 	if ( object === document ) {
-		return { on( event, selector, callback ) { assert.equal( event, 'click' ); handlers[ selector ] = callback; } };
+		return { on( event, selectorOrCallback, callback ) {
+			if ( event === 'click' ) {
+				handlers[ selectorOrCallback ] = callback;
+			} else {
+				assert.ok( event === 'heartbeat-send' || event === 'heartbeat-tick', 'unexpected document event: ' + event );
+				handlers[ event ] = selectorOrCallback;
+			}
+		} };
 	}
 	if ( object === '<img>' ) {
 		return { attrs, css( value ) { this.style = value; return this; } };
@@ -45,7 +52,15 @@ const wp = { media( options ) {
 		open() { this.opens++; },
 		state() { return { get: name => {
 			if ( name === 'library' ) { return {
-				props: { set( key, value ) { assert.equal( key, 'cas_hero_refresh' ); assert.equal( typeof value, 'number' ); frame.refreshes++; } },
+				props: { set( key, value ) {
+					if ( key === 'cas_hero_refresh' ) {
+						assert.equal( typeof value, 'number' );
+						frame.refreshes++;
+					} else {
+						assert.equal( key, 'cas_hero_media' );
+						frame.libraryNonce = value;
+					}
+				} },
 				more() { return { done( callback ) { callback(); return { fail() {} }; } }; },
 				get( id ) { return frame.approvedUpload && frame.approvedUpload.id === id ? frame.approvedUpload : undefined; }
 			}; }
@@ -137,4 +152,11 @@ uploadHandlers[0]( uploaded );
 assert.equal( frame.selected, null );
 assert.equal( s.hidden, false );
 assert.equal( s.value, 'https://example.invalid/new-public-image.png' );
-console.log( JSON.stringify( { synthetic_media_cases: 14, native_runtime_proof: false } ) );
+// Heartbeat nonce refresh updates both casHeroMedia.nonce and already-created frames.
+const hbSend = {};
+handlers[ 'heartbeat-send' ]( {}, hbSend );
+assert.equal( hbSend.cas_hero_media_refresh, 1 );
+handlers[ 'heartbeat-tick' ]( {}, { cas_hero_media_nonce: 'fresh-nonce-123' } );
+assert.equal( config.nonce, 'fresh-nonce-123' );
+assert.equal( frame.libraryNonce, 'fresh-nonce-123' );
+console.log( JSON.stringify( { synthetic_media_cases: 16, native_runtime_proof: false } ) );

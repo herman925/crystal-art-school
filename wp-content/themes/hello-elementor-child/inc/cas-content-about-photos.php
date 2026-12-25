@@ -687,6 +687,11 @@ function cas_about_photos_commit_stand_in( $set ) {
 			continue;
 		}
 
+		// Skip attachments that have already been permanently deleted so one missing ID cannot block preparing the strip.
+		if ( 'attachment' !== get_post_type( $attachment ) ) {
+			continue;
+		}
+
 		/*
 		 * Validated BEFORE inserting, so a bad attachment cannot leave a half-made row behind and
 		 * nothing has to be deleted. This is the same test apply() uses for a picked photograph.
@@ -1285,9 +1290,11 @@ add_action( 'admin_enqueue_scripts', function () {
 		'cas-about-photos',
 		'casAboutPhotos',
 		array(
-			'choose'      => __( 'Choose photographs', 'hello-elementor-child' ),
-			'removedText' => __( 'Removed — not shown on About', 'hello-elementor-child' ),
-			'shownText'   => __( 'Shown on About', 'hello-elementor-child' ),
+			'choose'       => __( 'Choose photographs', 'hello-elementor-child' ),
+			'removedText'  => __( 'Removed — not shown on About', 'hello-elementor-child' ),
+			'shownText'    => __( 'Shown on About', 'hello-elementor-child' ),
+			'mediaNonce'   => current_user_can( 'upload_files' ) ? wp_create_nonce( 'cas_hero_media' ) : '',
+			'privateQuery' => defined( 'CAS_PRIVATE_QUERY_VAR' ) ? CAS_PRIVATE_QUERY_VAR : 'cas_private_file',
 		)
 	);
 } );

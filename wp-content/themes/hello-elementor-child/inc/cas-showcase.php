@@ -89,8 +89,8 @@ add_action( 'init', 'cas_register_showcase_post_type' );
  * import of the real credits when they arrive.
  */
 function cas_register_showcase_meta() {
-	$can_edit = function () {
-		return current_user_can( 'edit_posts' );
+	$can_edit = function ( $allowed, $meta_key, $object_id ) {
+		return current_user_can( 'edit_post', $object_id );
 	};
 
 	register_post_meta( CAS_SHOWCASE_POST_TYPE, CAS_SHOWCASE_META_USER, array( 'type' => 'integer', 'single' => true, 'show_in_rest' => false, 'sanitize_callback' => 'absint', 'auth_callback' => $can_edit ) );

@@ -572,6 +572,30 @@ function cas_about_photo_lower_snapshot_capture() {
  */
 add_action( 'init', 'cas_about_photo_lower_snapshot_capture', 1 );
 
+/** Prune a permanently deleted attachment ID from the lower-strip and pre-edit rollout snapshots. */
+function cas_about_photo_prune_deleted_attachment( $attachment_id ) {
+	$id = (int) $attachment_id;
+	if ( $id <= 0 ) {
+		return;
+	}
+	$options = array( CAS_ABOUT_LOWER_SNAPSHOT );
+	foreach ( cas_about_managed_strips() as $set ) {
+		$options[] = cas_about_photo_pre_edit_option( $set );
+	}
+	foreach ( $options as $option ) {
+		$stored = get_option( $option, null );
+		if ( ! is_array( $stored ) ) {
+			continue;
+		}
+		$ids = cas_about_photo_snapshot_ids( $stored );
+		if ( ! in_array( $id, $ids, true ) ) {
+			continue;
+		}
+		update_option( $option, array_values( array_diff( $ids, array( $id ) ) ), false );
+	}
+}
+add_action( 'delete_attachment', 'cas_about_photo_prune_deleted_attachment', 10, 1 );
+
 /**
  * The lower strip's stand-in: the captured deck, never a live read of the upper set.
  *
