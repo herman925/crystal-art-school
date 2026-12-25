@@ -1,0 +1,238 @@
+<?php
+/**
+ * Offline unit tests for the Read-Only Bunny Video Dashboard & Courses Hub entry point:
+ * - Access control: cas_owner (manage_cas_content) & admin allowed; subscriber/logged-out denied (403)
+ * - cas_content_allowed_pages includes 'cas-bunny-dashboard'
+ * - Zero delete/purge/edit/upload controls or secrets in HTML output
+ * - UK & HK timestamps rendered; Estimated Purge rendered ONLY on unassociated rows
+ * - Ready videos get server-signed preview URLs; Processing/Failed videos have no preview trigger
+ * - Content Hub Courses card links directly to View Bunny Video Dashboard
+ */
+
+define( 'ABSPATH', __DIR__ . '/' );
+define( 'MINUTE_IN_SECONDS', 60 );
+define( 'HOUR_IN_SECONDS', 3600 );
+define( 'DAY_IN_SECONDS', 86400 );
+define( 'CAS_BUNNY_TOKEN_KEY', 'super-secret-signing-key-never-in-html' );
+
+class WP_Error {
+	public $code;
+	public $message;
+	public function __construct( $c = '', $m = '' ) { $this->code = $c; $this->message = $m; }
+	public function get_error_code() { return $this->code; }
+	public function get_error_message() { return $this->message; }
+}
+function is_wp_error( $v ) { return $v instanceof WP_Error; }
+function add_action( ...$a ) {}
+function add_filter( $h, $cb, $p = 10, $n = 1 ) { $GLOBALS['test_filters'][ $h ][] = $cb; }
+function apply_filters( $h, $v, ...$a ) {
+	foreach ( $GLOBALS['test_filters'][ $h ] ?? array() as $cb ) { $v = $cb( $v, ...$a ); }
+	return $v;
+}
+function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' ); }
+function esc_html__( $s, $d = '' ) { return esc_html( $s ); }
+function __( $s, $d = '' ) { return $s; }
+function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' ); }
+function esc_url( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' ); }
+function admin_url( $p = '' ) { return 'https://crystalau.com/wp-admin/' . ltrim( $p, '/' ); }
+function home_url( $p = '' ) { return 'https://crystalau.com/' . ltrim( $p, '/' ); }
+function wp_nonce_url( $u, $a ) { return $u . '&_wpnonce=testnonce'; }
+function get_page_by_path( $s ) { return null; }
+function get_permalink( $p ) { return ''; }
+function get_post_type_object( $t ) {
+	return (object) array( 'cap' => (object) array( 'edit_posts' => 'edit_posts' ) );
+}
+function get_current_user_id() { return 5; }
+function cas_about_photos_page_slug( $s ) { return 'cas-about-' . $s; }
+define( 'CAS_ABOUT_PHOTO_POST_TYPE', 'cas_about_photo' );
+
+$GLOBALS['test_caps'] = array();
+function current_user_can( $cap ) { return ! empty( $GLOBALS['test_caps'][ $cap ] ); }
+
+class WP_Die_Exception extends RuntimeException {
+	public $status;
+	public function __construct( $msg, $status = 403 ) {
+		parent::__construct( $msg );
+		$this->status = $status;
+	}
+}
+function wp_die( $msg = '', $title = '', $args = array() ) {
+	$status = is_array( $args ) ? (int) ( $args['response'] ?? 500 ) : (int) $args;
+	throw new WP_Die_Exception( (string) $msg, $status );
+}
+
+require __DIR__ . '/../wp-content/plugins/cas-bunny-uploader/inventory.php';
+require __DIR__ . '/../wp-content/plugins/cas-bunny-uploader/dashboard.php';
+require __DIR__ . '/../wp-content/themes/hello-elementor-child/inc/cas-content-hub.php';
+
+CAS_Bunny_Dashboard::boot();
+
+function assert_true( $cond, $msg ) {
+	if ( ! $cond ) {
+		throw new RuntimeException( 'FAIL: ' . $msg );
+	}
+}
+
+// 1. Access control checks.
+$GLOBALS['test_caps'] = array(); // logged out / subscriber
+assert_true( ! CAS_Bunny_Dashboard::can_view(), 'Subscriber/logged-out must not view dashboard' );
+$denied_403 = false;
+try {
+	CAS_Bunny_Dashboard::render_page();
+} catch ( WP_Die_Exception $e ) {
+	$denied_403 = ( 403 === $e->status );
+}
+assert_true( $denied_403, 'Unauthorized render_page() must abort with HTTP 403' );
+
+$GLOBALS['test_caps'] = array( 'manage_cas_content' => true ); // cas_owner
+assert_true( CAS_Bunny_Dashboard::can_view(), 'cas_owner (manage_cas_content) must have read-only access' );
+
+$GLOBALS['test_caps'] = array( 'manage_options' => true ); // admin
+assert_true( CAS_Bunny_Dashboard::can_view(), 'Administrator (manage_options) must have access' );
+
+// 2. Allowed admin pages filter includes cas-bunny-dashboard.
+$allowed = apply_filters( 'cas_content_allowed_pages', array( 'cas-content-hub' ) );
+assert_true( in_array( 'cas-bunny-dashboard', $allowed, true ), 'cas_content_allowed_pages must include cas-bunny-dashboard' );
+
+// 3. Render dashboard markup with associated Ready, unassociated Ready, and Processing videos.
+$t0 = strtotime( '2026-12-25 10:00:00 UTC' );
+$up = CAS_Bunny_Inventory::format_uk_hk( strtotime( '2026-12-24 13:28:00 UTC' ) );
+$pg = CAS_Bunny_Inventory::format_uk_hk( $t0 + 6 * DAY_IN_SECONDS );
+$sw = CAS_Bunny_Inventory::format_uk_hk( $t0 + 12 * HOUR_IN_SECONDS );
+$gn = CAS_Bunny_Inventory::format_uk_hk( $t0 );
+
+$inventory = array(
+	'summary' => array(
+		'total_count'             => 3,
+		'in_use_count'            => 2,
+		'unassociated_count'      => 1,
+		'processing_failed_count' => 1,
+		'total_storage_bytes'     => 2500000000,
+		'total_storage_formatted' => '2.33 GB',
+		'grace_days'              => 7,
+		'next_sweep_ts'           => $t0 + 12 * HOUR_IN_SECONDS,
+		'next_sweep_uk'           => $sw['uk'],
+		'next_sweep_hk'           => $sw['hk'],
+		'generated_at'            => $t0,
+		'generated_uk'            => $gn['uk'],
+		'generated_hk'            => $gn['hk'],
+	),
+	'videos'  => array(
+		array(
+			'guid'                     => '50a79b27-a32b-4a0f-9d53-81bbc065c7c3',
+			'title'                    => 'Introduction to Sketching Tools',
+			'status_key'               => 'ready',
+			'status_label'             => 'Ready',
+			'duration_formatted'       => '2:46',
+			'storage_formatted'        => '291.8 MB',
+			'resolution_label'         => '1080p · 1920×1080 · 25 fps',
+			'format_label'             => 'HLS Stream',
+			'views'                    => 14,
+			'thumbnail_url'            => 'https://vz-test.b-cdn.net/50a79b27-a32b-4a0f-9d53-81bbc065c7c3/thumbnail.jpg',
+			'uploaded_uk'              => $up['uk'],
+			'uploaded_hk'              => $up['hk'],
+			'associated'               => true,
+			'protected'                => true,
+			'course_title'             => 'Watercolour Trees',
+			'course_status'            => 'publish',
+			'course_status_label'      => 'Published',
+			'placement_label'          => 'Lesson: Introduction to Sketching Tools',
+			'trash_note'               => '',
+			'estimated_purge_at'       => null,
+			'estimated_purge_uk'       => '',
+			'estimated_purge_hk'       => '',
+			'estimated_purge_relative' => '',
+			'preview_url'              => 'https://iframe.mediadelivery.net/embed/734616/50a79b27-a32b-4a0f-9d53-81bbc065c7c3?autoplay=false&preload=false&token=signedtok123&expires=1800000000',
+		),
+		array(
+			'guid'                     => '9846596e-5f9c-47cc-8f4a-acd37762e75e',
+			'title'                    => 'Unused Test Recording',
+			'status_key'               => 'ready',
+			'status_label'             => 'Ready',
+			'duration_formatted'       => '15:59',
+			'storage_formatted'        => '1.37 GB',
+			'resolution_label'         => '1080p · 1920×1080 · x264',
+			'format_label'             => 'HLS / .mp4',
+			'views'                    => 0,
+			'thumbnail_url'            => '',
+			'uploaded_uk'              => $up['uk'],
+			'uploaded_hk'              => $up['hk'],
+			'associated'               => false,
+			'protected'                => false,
+			'course_title'             => '',
+			'course_status'            => '',
+			'course_status_label'      => '',
+			'placement_label'          => 'Not linked on site',
+			'trash_note'               => '',
+			'estimated_purge_at'       => $t0 + 6 * DAY_IN_SECONDS,
+			'estimated_purge_uk'       => $pg['uk'],
+			'estimated_purge_hk'       => $pg['hk'],
+			'estimated_purge_relative' => 'in 6 days',
+			'preview_url'              => 'https://iframe.mediadelivery.net/embed/734616/9846596e-5f9c-47cc-8f4a-acd37762e75e?autoplay=false&preload=false&token=signedtok456&expires=1800000000',
+		),
+		array(
+			'guid'                     => '77777777-7777-4777-8777-777777777777',
+			'title'                    => 'Encoding Clip',
+			'status_key'               => 'processing',
+			'status_label'             => 'Processing (62%)',
+			'duration_formatted'       => '0:00',
+			'storage_formatted'        => '48.0 MB',
+			'resolution_label'         => '—',
+			'format_label'             => 'Video Stream',
+			'views'                    => 0,
+			'thumbnail_url'            => '',
+			'uploaded_uk'              => $up['uk'],
+			'uploaded_hk'              => $up['hk'],
+			'associated'               => true,
+			'protected'                => true,
+			'course_title'             => 'Watercolour Trees',
+			'course_status'            => 'draft',
+			'course_status_label'      => 'Draft',
+			'placement_label'          => 'Upload in progress: Lesson 2',
+			'trash_note'               => '',
+			'estimated_purge_at'       => null,
+			'estimated_purge_uk'       => '',
+			'estimated_purge_hk'       => '',
+			'estimated_purge_relative' => '',
+			'preview_url'              => '',
+		),
+	),
+);
+
+$html = CAS_Bunny_Dashboard::render_markup( $inventory, 'https://crystalau.com/wp-admin/admin.php?page=cas-content-hub', 'https://crystalau.com/wp-admin/admin.php?page=cas-bunny-dashboard&refresh=1&_wpnonce=abc', false );
+
+// Read-only security assertions.
+assert_true( ! str_contains( $html, CAS_BUNNY_TOKEN_KEY ), 'Signing key must NEVER appear in dashboard HTML' );
+assert_true( ! str_contains( $html, '<form' ), 'Read-only dashboard must contain zero mutation forms' );
+assert_true( ! preg_match( '/<button[^>]*>\s*(?:Delete|Purge|Rename|Remove|Upload|Edit)\b/i', $html ), 'Read-only dashboard must expose zero delete/purge/rename/upload/edit buttons' );
+assert_true( str_contains( $html, 'data-cas-bunny-dashboard="readonly"' ), 'Readonly dashboard root present' );
+
+// UK & HK timestamps and conditional Estimated Purge assertions.
+assert_true( str_contains( $html, '24 Dec 2026, 13:28 GMT' ), 'UK upload time rendered' );
+assert_true( str_contains( $html, '24 Dec 2026, 21:28 HKT' ), 'HK upload time rendered' );
+assert_true( str_contains( $html, 'in 6 days' ), 'Unassociated row shows relative purge countdown' );
+assert_true( str_contains( $html, $pg['uk'] ) && str_contains( $html, $pg['hk'] ), 'Unassociated row shows UK & HK purge timestamps' );
+assert_true( str_contains( $html, 'data-purge-uk=""' ), 'Associated rows carry empty data-purge-uk' );
+assert_true( str_contains( $html, 'token=signedtok123' ), 'Ready video includes server-signed preview URL' );
+assert_true( str_contains( $html, 'Preview unavailable' ), 'Processing video omits preview trigger' );
+
+// Optional columns exist in chooser & table.
+foreach ( array( 'status', 'duration', 'storage', 'resolution', 'format', 'guid', 'views' ) as $col ) {
+	assert_true( str_contains( $html, 'data-cas-col-toggle="' . $col . '"' ), "Column chooser missing {$col}" );
+	assert_true( str_contains( $html, 'data-cas-col="' . $col . '"' ), "Table missing column {$col}" );
+}
+
+// Error state renders cleanly when inventory fails closed.
+$err_html = CAS_Bunny_Dashboard::render_markup( new WP_Error( 'cas_bunny_api_error', 'Bunny Stream could not be reached.' ), '#', '#', false );
+assert_true( str_contains( $err_html, 'Unable to load Bunny Stream inventory' ), 'Error state heading rendered' );
+assert_true( str_contains( $err_html, 'no automatic deletions run' ), 'Fail-closed notice rendered' );
+
+// 4. Content Hub Courses card includes View Bunny Video Dashboard link for manage_cas_content.
+$GLOBALS['test_caps'] = array( 'manage_cas_content' => true, 'edit_posts' => true, 'customize' => true );
+ob_start();
+cas_content_hub_render();
+$hub_html = (string) ob_get_clean();
+assert_true( str_contains( $hub_html, 'View Bunny Video Dashboard' ), 'Courses Hub card must render View Bunny Video Dashboard link' );
+assert_true( str_contains( $hub_html, 'admin.php?page=cas-bunny-dashboard' ), 'Courses Hub card must point to page=cas-bunny-dashboard' );
+
+echo "PASS: read-only Bunny Video Dashboard access control, secret-free markup, UK/HK purge display, and Courses Hub card link\n";

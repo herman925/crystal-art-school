@@ -201,13 +201,23 @@ Open **Content Hub → Courses → Manage Courses → course → Course**, then 
 For the picture shown before playback, find **Course Highlights Video Cover** directly above **Course Highlights Video** in the main column. Press **Choose or Upload Cover Image**, select a public image and save the course. This is a separate image upload: it does not capture a frame or replace the film. If you want a still from the film, export it in your video editor first. Try 16:9 (for example, 1920 × 1080 pixels) and leave room around the subject. **Course Card Cover** in the right panel controls the catalogue card; try 4:3 (1200 × 900 pixels). These are suggested sizes, not upload requirements.
 
 1. Tick **This film is approved for the public course preview**.
-2. Choose **Upload video** and select the original file, or use **Choose existing** for an approved public highlight. Paid lesson films are kept out of this picker.
+2. Choose **Upload video** and select the original file. The upload starts immediately and goes straight to Bunny.
 3. Keep the tab open until the uploader confirms Bunny received the whole file. Wait for **Ready** (choose **Use this upload** if offered after returning), then preview the film and check its duration.
 4. Save the course with **Update**, or **Save as Draft** for a draft. Reopen Course to check the saved highlight. A draft stays a draft; uploading does not publish it.
 
-To replace it, upload the approved replacement, wait for Ready and save. The old highlight stays in use until that save. **Cancel change** abandons a proposed replacement (or **Clear** removes a selection when no highlight is saved yet). **Remove from course**, followed by a course save, clears the highlight without deleting the remote film or changing paid lessons.
+To replace it, upload the approved replacement, wait for Ready and save. The old highlight stays in use until that save. **Cancel change** abandons a proposed replacement (or **Clear** removes a selection when no highlight is saved yet). **Remove from course**, followed by a course save, clears the highlight without changing paid lessons. Any film that is no longer linked anywhere on the website is kept for **7 days** and then automatically removed from Bunny.
 
 The highlight duration is separate from total course runtime. Lesson films still use their own [lesson video control](/lessons#upload-a-lesson-video). Interrupted transfers use the same [Check status / Resume upload steps](/lessons#if-the-upload-stops), with the same original file and browser.
+
+## View Bunny Video Dashboard
+
+On **Content Hub**, open the **Courses** card and select **View Bunny Video Dashboard**. This is a **read-only** overview of every video hosted in your Bunny Stream library — you cannot accidentally delete, rename, or edit any film from this screen.
+
+- **Status and association**: see which course and lesson (or Course Highlights slot) each film is linked to, filter by **All**, **In use**, **Unassociated**, or **Processing / Failed**, and search by video title, course, lesson, or video ID.
+- **UK and Hong Kong times**: upload times and estimated automatic-purge times are shown in both **UK (GMT/BST)** and **HK (HKT)**.
+- **Automatic 7-day cleanup**: any video that is not linked to an active course, lesson, draft, or upload in progress shows an **Estimated Purge** date 7 days after it became unused. Videos currently in use are protected and never show a purge date.
+- **Columns chooser**: use **Columns** to toggle optional details such as **Storage Size**, **Resolution & Encoding**, **Format / Extension**, **Bunny Video ID (GUID)**, and **Views**.
+- **Spotlight preview**: select **Preview** (or the video thumbnail) on any **Ready** film to watch it inside the dashboard’s dark preview window. Use **Refresh list** to fetch the latest status from Bunny.
 
 ## New or replacement lesson films
 

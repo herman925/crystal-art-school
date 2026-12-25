@@ -145,6 +145,11 @@ function cas_content_hub_cards() {
 		array(
 			'name'  => 'Courses',
 			'view'  => $courses,
+			'links' => array(
+				class_exists( 'CAS_Bunny_Dashboard' )
+					? $item( 'View Bunny Video Dashboard', admin_url( 'admin.php?page=' . CAS_Bunny_Dashboard::PAGE_SLUG ), CAS_CONTENT_HUB_CAP )
+					: null,
+			),
 			'items' => array(
 				cas_content_hub_list_item( 'Course titles, covers, prices, levels, Medium and order', 'courses' ),
 				$customize( 'Introduction paragraph under the banner', 'cas_page_courses', $courses ),
@@ -229,6 +234,9 @@ function cas_content_hub_cards() {
 
 	foreach ( $cards as &$card ) {
 		$card['items'] = array_values( array_filter( $card['items'] ) );
+		if ( isset( $card['links'] ) ) {
+			$card['links'] = array_values( array_filter( $card['links'] ) );
+		}
 	}
 	unset( $card );
 
@@ -290,6 +298,17 @@ function cas_content_hub_render() {
 			echo '<a class="cas-hub-preview" href="' . esc_url( $card['view'] ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr( 'View ' . $card['name'] . ' (opens in a new tab)' ) . '">View page <span aria-hidden="true">&nearr;</span></a>';
 		} elseif ( null !== $card['view'] ) {
 			echo '<p class="description">This page is not set up yet.</p>';
+		}
+		if ( ! empty( $card['links'] ) ) {
+			$extra_links = array_filter(
+				$card['links'],
+				static function ( $line ) {
+					return current_user_can( $line['cap'] );
+				}
+			);
+			foreach ( $extra_links as $extra ) {
+				echo '<a class="cas-hub-secondary-link" href="' . esc_url( $extra['url'] ) . '">' . esc_html( cas_admin_title( $extra['text'] ) ) . ' <span aria-hidden="true">&rarr;</span></a>';
+			}
 		}
 		if ( $unique ) {
 			echo '<details class="cas-hub-more"><summary>More Editing Tasks</summary><ul>';

@@ -163,23 +163,7 @@ const forbidden403 = () => jsonReply(403, {
 const ctxOk = () => jsonReply(200, { id: 'a'.repeat(32), revision: 0, current: { has_video: true } });
 
 (async () => {
-  // 1a. checkDuplicate receiving HTTP 403 rest_cookie_invalid_nonce on library check (context succeeds first)
-  {
-    const ui = await mount(async url => {
-      if (url.endsWith('/contexts')) return ctxOk();
-      if (url.includes('library?')) return nonce403();
-      throw Error('unexpected ' + url);
-    });
-    ui.chooseFile(false);
-    await ui.flush();
-    assert.equal(ui.alertText(), SESSION_PROMPT);
-    assert.doesNotMatch(ui.allText(), /available film list could not be checked/i);
-    assert.doesNotMatch(ui.allText(), /Cookie check failed/i);
-    assert.equal(ui.button('Upload as new'), undefined);
-    assert.equal(ui.button('Cancel check'), undefined);
-  }
-
-  // 1b. checkDuplicate receiving HTTP 403 rest_cookie_invalid_nonce on context creation
+  // 1a. Lesson direct upload receiving HTTP 403 rest_cookie_invalid_nonce on /contexts
   {
     const ui = await mount(async url => {
       if (url.endsWith('/contexts')) return nonce403();
@@ -188,64 +172,51 @@ const ctxOk = () => jsonReply(200, { id: 'a'.repeat(32), revision: 0, current: {
     ui.chooseFile(false);
     await ui.flush();
     assert.equal(ui.alertText(), SESSION_PROMPT);
-    assert.doesNotMatch(ui.allText(), /available film list could not be checked/i);
-    assert.equal(ui.button('Upload as new'), undefined);
+    assert.doesNotMatch(ui.allText(), /Cookie check failed/i);
+    assert.equal(ui.tusStarts, 0);
   }
 
-  // 2a. checkDuplicate receiving HTTP 403 cas_video_forbidden
+  // 1b. Lesson direct upload receiving HTTP 403 rest_cookie_invalid_nonce on /uploads
   {
     const ui = await mount(async url => {
       if (url.endsWith('/contexts')) return ctxOk();
-      if (url.includes('library?')) return forbidden403();
+      if (url.endsWith('/uploads')) return nonce403();
       throw Error('unexpected ' + url);
     });
     ui.chooseFile(false);
     await ui.flush();
     assert.equal(ui.alertText(), SESSION_PROMPT);
-    assert.doesNotMatch(ui.allText(), /available film list could not be checked/i);
-    assert.equal(ui.button('Upload as new'), undefined);
+    assert.doesNotMatch(ui.allText(), /Cookie check failed/i);
+    assert.equal(ui.tusStarts, 0);
   }
 
-  // 2b. checkDuplicate receiving HTTP 401 unauthorized
+  // 2a. Lesson direct upload receiving HTTP 403 cas_video_forbidden on /uploads
   {
     const ui = await mount(async url => {
       if (url.endsWith('/contexts')) return ctxOk();
-      if (url.includes('library?')) return jsonReply(401, { code: 'rest_not_logged_in', message: 'Not logged in.' });
+      if (url.endsWith('/uploads')) return forbidden403();
       throw Error('unexpected ' + url);
     });
     ui.chooseFile(false);
     await ui.flush();
     assert.equal(ui.alertText(), SESSION_PROMPT);
-    assert.equal(ui.button('Upload as new'), undefined);
+    assert.equal(ui.tusStarts, 0);
   }
 
-  // 3a. checkDuplicate receiving HTTP 500 JSON -> preserves unavailable fallback + Upload as new
+  // 2b. Lesson direct upload receiving HTTP 401 unauthorized on /uploads
   {
     const ui = await mount(async url => {
       if (url.endsWith('/contexts')) return ctxOk();
-      if (url.includes('library?')) return jsonReply(500, { code: 'cas_video_unexpected', message: 'Server error' });
+      if (url.endsWith('/uploads')) return jsonReply(401, { code: 'rest_not_logged_in', message: 'Not logged in.' });
       throw Error('unexpected ' + url);
     });
     ui.chooseFile(false);
     await ui.flush();
-    assert.equal(ui.alertText(), 'The available film list could not be checked.');
-    assert.ok(ui.button('Upload as new'), 'HTTP 500 must preserve Upload as new fallback');
+    assert.equal(ui.alertText(), SESSION_PROMPT);
+    assert.equal(ui.tusStarts, 0);
   }
 
-  // 3b. checkDuplicate receiving network failure -> preserves unavailable fallback + Upload as new
-  {
-    const ui = await mount(async url => {
-      if (url.endsWith('/contexts')) return ctxOk();
-      if (url.includes('library?')) throw new TypeError('Failed to fetch');
-      throw Error('unexpected ' + url);
-    });
-    ui.chooseFile(false);
-    await ui.flush();
-    assert.equal(ui.alertText(), 'The available film list could not be checked.');
-    assert.ok(ui.button('Upload as new'), 'Network error must preserve Upload as new fallback');
-  }
-
-  // 4a. start() (Course Highlights direct upload) receiving HTTP 403 rest_cookie_invalid_nonce
+  // 3. Course Highlights direct upload receiving HTTP 403 rest_cookie_invalid_nonce
   {
     const ui = await mount(async url => {
       if (url.endsWith('/contexts')) return ctxOk();
@@ -259,56 +230,7 @@ const ctxOk = () => jsonReply(200, { id: 'a'.repeat(32), revision: 0, current: {
     assert.equal(ui.tusStarts, 0);
   }
 
-  // 4b. start() after prior duplicate check found a match, then session expired before clicking Upload as new
-  {
-    let failUploads = false;
-    const ui = await mount(async url => {
-      if (url.endsWith('/contexts')) return ctxOk();
-      if (url.includes('library?')) return jsonReply(200, [{ id: 'm'.repeat(32), title: 'Lesson A', duration: 10 }]);
-      if (url.endsWith('/uploads')) return failUploads ? nonce403() : jsonReply(200, { id: 'b'.repeat(32), state: 'uploading' });
-      throw Error('unexpected ' + url);
-    });
-    ui.chooseFile(false);
-    await ui.flush();
-    assert.ok(ui.button('Upload as new'));
-    failUploads = true;
-    ui.button('Upload as new').props.onClick();
-    await ui.flush();
-    assert.equal(ui.alertText(), SESSION_PROMPT);
-    assert.equal(ui.button('Upload as new'), undefined);
-    assert.equal(ui.tusStarts, 0);
-  }
-
-  // 4c. 0-match auto-start hitting HTTP 403 rest_cookie_invalid_nonce on /uploads
-  {
-    const ui = await mount(async url => {
-      if (url.endsWith('/contexts')) return ctxOk();
-      if (url.includes('library?')) return jsonReply(200, []);
-      if (url.endsWith('/uploads')) return nonce403();
-      throw Error('unexpected ' + url);
-    });
-    ui.chooseFile(false);
-    await ui.flush();
-    assert.equal(ui.alertText(), SESSION_PROMPT);
-    assert.equal(ui.button('Upload as new'), undefined);
-    assert.equal(ui.button('Cancel check'), undefined);
-    assert.equal(ui.tusStarts, 0);
-  }
-
-  // 5. library() (Choose existing) receiving HTTP 403 rest_cookie_invalid_nonce
-  {
-    const ui = await mount(async url => {
-      if (url.endsWith('/contexts')) return ctxOk();
-      if (url.includes('library?')) return nonce403();
-      throw Error('unexpected ' + url);
-    });
-    ui.button('Choose existing').props.onClick();
-    await ui.flush();
-    assert.equal(ui.alertText(), SESSION_PROMPT);
-    assert.doesNotMatch(ui.allText(), /Cookie check failed/i);
-  }
-
-  // 6. poll() (Check status) receiving HTTP 403 rest_cookie_invalid_nonce
+  // 4. poll() (Check status) receiving HTTP 403 rest_cookie_invalid_nonce
   {
     const ctxId = 'a'.repeat(32);
     const jobId = 'b'.repeat(32);
@@ -329,29 +251,29 @@ const ctxOk = () => jsonReply(200, { id: 'a'.repeat(32), revision: 0, current: {
     assert.equal(ui.timers, 0, 'expired session must not schedule further polling');
   }
 
-  // 7. select() (Use existing from duplicate check, Remove from lesson, and library picker) receiving 403
+  // 5. select() (Use this upload recovery & Remove from lesson) receiving 403
   {
-    let failSelection = false;
+    const ctxId = 'a'.repeat(32);
+    const jobId = 'c'.repeat(32);
     const ui = await mount(async url => {
-      if (url.endsWith('/contexts')) return ctxOk();
-      if (url.includes('library?')) return jsonReply(200, [{ id: 'c'.repeat(32), title: 'Lesson A', duration: 30 }]);
-      if (url.endsWith('/selection')) return failSelection ? nonce403() : jsonReply(200, { revision: 1 });
+      if (url.endsWith('/contexts/' + ctxId)) {
+        return jsonReply(200, { revision: 0, current: { has_video: true }, pending: null, recoverable: { id: jobId, state: 'ready', duration: 30 } });
+      }
+      if (url.endsWith('/selection')) return nonce403();
       throw Error('unexpected ' + url);
-    });
-    ui.chooseFile(false);
+    }, { initialInput: ctxId + ':0' });
+    ui.watch();
     await ui.flush();
-    failSelection = true;
-    ui.button('Use existing').props.onClick();
+    ui.button('Use this upload').props.onClick();
     await ui.flush();
     assert.equal(ui.alertText(), SESSION_PROMPT);
-    assert.equal(ui.button('Upload as new'), undefined, 'session error during reuse clears check dialog');
 
     ui.button('Remove from lesson').props.onClick();
     await ui.flush();
     assert.equal(ui.alertText(), SESSION_PROMPT);
   }
 
-  // 8. cancel() receiving HTTP 403 rest_cookie_invalid_nonce
+  // 6. cancel() receiving HTTP 403 rest_cookie_invalid_nonce
   {
     const ctxId = 'a'.repeat(32);
     const jobId = 'b'.repeat(32);
@@ -370,7 +292,7 @@ const ctxOk = () => jsonReply(200, { id: 'a'.repeat(32), revision: 0, current: {
     assert.doesNotMatch(ui.allText(), /Cookie check failed/i);
   }
 
-  // 9. initial watcher GET contexts/<id> receiving HTTP 403 rest_cookie_invalid_nonce
+  // 7. initial watcher GET contexts/<id> receiving HTTP 403 rest_cookie_invalid_nonce
   {
     const ctxId = 'a'.repeat(32);
     const ui = await mount(async url => {
@@ -383,59 +305,43 @@ const ctxOk = () => jsonReply(200, { id: 'a'.repeat(32), revision: 0, current: {
     assert.doesNotMatch(ui.allText(), /Cookie check failed/i);
   }
 
-  // 10a. Non-JSON HTTP 403 on checkDuplicate -> no SyntaxError, shows session prompt, no Upload as new
+  // 8a. Non-JSON HTTP 403 on /uploads -> no SyntaxError, shows session prompt
   {
     const ui = await mount(async url => {
       if (url.endsWith('/contexts')) return ctxOk();
-      if (url.includes('library?')) return nonJsonReply(403, '<!doctype html><title>403 Forbidden</title>');
+      if (url.endsWith('/uploads')) return nonJsonReply(403, '<!doctype html><title>403 Forbidden</title>');
       throw Error('unexpected ' + url);
     });
     ui.chooseFile(false);
     await ui.flush();
     assert.equal(ui.alertText(), SESSION_PROMPT);
     assert.doesNotMatch(ui.allText(), /Unexpected token|SyntaxError|JSON/i);
-    assert.equal(ui.button('Upload as new'), undefined);
   }
 
-  // 10b. Non-JSON HTTP 500 on checkDuplicate -> no SyntaxError, preserves unavailable fallback + Upload as new
+  // 8b. Non-JSON HTTP 500 on /uploads -> clean fallback error, no SyntaxError
   {
     const ui = await mount(async url => {
       if (url.endsWith('/contexts')) return ctxOk();
-      if (url.includes('library?')) return nonJsonReply(500, '<html><body>500 Internal Server Error</body></html>');
+      if (url.endsWith('/uploads')) return nonJsonReply(500, '<html><body>500 Internal Server Error</body></html>');
       throw Error('unexpected ' + url);
     });
     ui.chooseFile(false);
-    await ui.flush();
-    assert.equal(ui.alertText(), 'The available film list could not be checked.');
-    assert.doesNotMatch(ui.allText(), /Unexpected token|SyntaxError|JSON/i);
-    assert.ok(ui.button('Upload as new'), 'Non-JSON HTTP 500 must preserve Upload as new fallback');
-  }
-
-  // 10c. Non-JSON HTTP 500 on library() (Choose existing) -> clean fallback error, no SyntaxError
-  {
-    const ui = await mount(async url => {
-      if (url.endsWith('/contexts')) return ctxOk();
-      if (url.includes('library?')) return nonJsonReply(500, '<html><body>500 Internal Server Error</body></html>');
-      throw Error('unexpected ' + url);
-    });
-    ui.button('Choose existing').props.onClick();
     await ui.flush();
     assert.equal(ui.alertText(), 'The video operation could not be verified.');
     assert.doesNotMatch(ui.allText(), /Unexpected token|SyntaxError|JSON/i);
   }
 
-  // 11. Asset cache-busting version in includes.php was bumped past 1.1.8 while plugin header remains 1.1.2
+  // 9. Asset cache-busting version in includes.php bumped to 1.3.0 while plugin header remains 1.1.2
   {
     const includes = fs.readFileSync('wp-content/plugins/cas-bunny-uploader/includes.php', 'utf8');
     const pluginHeader = fs.readFileSync('wp-content/plugins/cas-bunny-uploader/cas-bunny-uploader.php', 'utf8');
     const m = includes.match(/wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'(\d+\.\d+\.\d+)',true\);/);
     assert.ok(m, 'cas-bunny-editor script enqueue must declare a semver cache-bust version');
-    const [maj, min, pat] = m[1].split('.').map(Number);
-    assert.ok(maj > 1 || (maj === 1 && (min > 1 || (min === 1 && pat >= 9))), `Expected cas-bunny-editor version >= 1.1.9, got ${m[1]}`);
+    assert.equal(m[1], '1.3.0');
     assert.match(pluginHeader, /Version:\s*1\.1\.2/);
   }
 
-  console.log('PASS: expired session/nonce UI regression checks (403/401, non-JSON, 500 fallback, all api paths, cache-bust)');
+  console.log('PASS: expired session/nonce UI regression checks (403/401, non-JSON, all upload-only api paths, cache-bust 1.3.0)');
 })().catch(e => {
   console.error(e);
   process.exitCode = 1;

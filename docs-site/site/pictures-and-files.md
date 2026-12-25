@@ -78,7 +78,10 @@ address private. For a certificate, upload only the scan version that may be mad
 ## Replacing and removing
 
 Selecting a replacement does not save it until you save its page, course or lesson. Removing
-a selection removes that use of the file; it does not normally delete the upload itself.
+a selection removes that use of the file; for images and documents it does not normally delete
+the upload itself. For Bunny lesson and highlight videos, any film that is no longer linked
+anywhere on the website is kept for **7 days** and then automatically purged from Bunny (you can
+inspect in-use and unassociated films in **Content Hub → Courses → View Bunny Video Dashboard**).
 
 For lesson files, remove the old selection, add the new version and save. Give versions
 distinct names, then check the student's actual materials list. An old protected download

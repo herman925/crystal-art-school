@@ -192,13 +192,21 @@ final class CAS_Bunny_Uploader {
   $cfg=self::config();$url='https://iframe.mediadelivery.net/embed/'.(int)$cfg['library_id'].'/'.$guid.'?autoplay=false&preload=false';
   return function_exists('cas_video_sign_url')?cas_video_sign_url($url):null;
  }
+ static function same_destination($context,$job){
+  if(!$context||!$job||'video'!==($job['kind']??''))return false;
+  if(self::target($job)!==self::target($context)||(int)$job['course_id']!==(int)$context['course_id'])return false;
+  if((int)$job['user_id']!==(int)$context['user_id']&&!current_user_can('manage_options'))return false;
+  if('course'===self::target($context))return true;
+  if((int)$context['lesson_id']>0)return (int)$job['lesson_id']===(int)$context['lesson_id'];
+  return (string)($job['context_id']??'')===(string)$context['id'];
+ }
  static function view($row){
   global $wpdb;
   $data=self::data($row);$out=array('id'=>$row['id'],'target'=>self::target($row),'lesson'=>(int)$row['lesson_id'],'state'=>$row['state'],'revision'=>(int)$row['revision'],'selection'=>$row['selection'],'selected'=>$row['selected_id'],'duration'=>(int)($data['duration']??0),'progress'=>(int)($data['progress']??0),'received'=>(int)($data['received']??0),'expires'=>(int)$row['expires']);
   if('ready'===$row['state'])$out['preview']=self::preview($row['video_id']);
   if('context'===$row['kind']){
    $object=self::object_id($row);$raw=$object?self::raw($object):array();$ref=self::reference($raw);$cfg=self::config();
-   $runtime=is_array($raw['runtime']??null)?$raw['runtime']:array();$bound=(int)$row['lesson_id']||'course'===self::target($row);$pending=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::table()." WHERE kind='video' AND user_id=%d AND course_id=%d AND lesson_id=%d AND target=%s AND state IN ('uploading','processing') AND expires>%d".($bound?'':' AND context_id=%s')." ORDER BY created DESC LIMIT 1",...array_merge(array(get_current_user_id(),(int)$row['course_id'],(int)$row['lesson_id'],self::target($row),time()),$bound?array():array($row['id']))),ARRAY_A);$out['pending']=$pending?self::view($pending):null;$out['recoverable']=self::recoverable($row);$choice=$row['selected_id']?self::row($row['selected_id']):null;$out['candidate']=$choice&&'use'===$row['selection']&&'ready'===$choice['state']&&self::target($choice)===self::target($row)&&self::course((int)$choice['course_id'])?self::view($choice):null;
+   $runtime=is_array($raw['runtime']??null)?$raw['runtime']:array();$bound=(int)$row['lesson_id']||'course'===self::target($row);$pending=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::table()." WHERE kind='video' AND user_id=%d AND course_id=%d AND lesson_id=%d AND target=%s AND state IN ('uploading','processing') AND expires>%d".($bound?'':' AND context_id=%s')." ORDER BY created DESC LIMIT 1",...array_merge(array(get_current_user_id(),(int)$row['course_id'],(int)$row['lesson_id'],self::target($row),time()),$bound?array():array($row['id']))),ARRAY_A);$out['pending']=$pending?self::view($pending):null;$out['recoverable']=self::recoverable($row);$choice=$row['selected_id']?self::row($row['selected_id']):null;$out['candidate']=$choice&&'use'===$row['selection']&&'ready'===$choice['state']&&self::same_destination($row,$choice)&&self::course((int)$choice['course_id'])?self::view($choice):null;
    $out['current']=array('duration'=>(int)($runtime['hours']??0)*3600+(int)($runtime['minutes']??0)*60+(int)($runtime['seconds']??0),'has_video'=>self::identity($raw)!==self::identity(array()),'preview'=>$ref&&(string)$ref['library']===(string)$cfg['library_id']?self::preview($ref['video']):null);
   }
   return $out;
@@ -214,14 +222,7 @@ final class CAS_Bunny_Uploader {
   global $wpdb;$course=absint($r['course']);$id=$r['id'];
   if('contexts'===$route)return self::view(self::context($course,absint($r['lesson']),$r['target']??'lesson'));
   if('library'===$route){
-   $target=$r['target']??'lesson';if(!in_array($target,array('lesson','course'),true))self::fail('target','Invalid video destination.');
-   if(!self::course($course))self::fail('forbidden','You cannot open this video list.',403);
-   $query=array('post_type'=>'courses','post_status'=>array('publish','draft','pending','private','future'),'fields'=>'ids','numberposts'=>-1);
-   if(!self::cross_author_courses())$query['author']=get_current_user_id();
-   $editable=array_filter(array_map('absint',get_posts($query)),array(__CLASS__,'course'));
-   if(!$editable)return array();
-   $rows=$wpdb->get_results('SELECT * FROM '.self::table()." WHERE kind IN ('video','catalog') AND state='ready' AND target='".esc_sql($target)."' AND course_id IN (".implode(',',$editable).") ORDER BY created DESC LIMIT 200",ARRAY_A);$out=array();
-   foreach($rows as $row)if(self::course((int)$row['course_id'])){$v=self::view($row);$v['title']=html_entity_decode(self::data($row)['title']??get_the_title((int)$row['lesson_id']),ENT_QUOTES,'UTF-8');$out[]=$v;}return $out;
+   self::fail('forbidden','Choosing an existing video is disabled. Upload a video directly for this destination.',403);
   }
   if('uploads'===$route){
    $ctx=self::row($r['context']);self::authority($ctx);if('context'!==$ctx['kind']||'editing'!==$ctx['state']||(int)$ctx['expires']<time())self::fail('expired','Reopen the lesson before uploading.',409);
@@ -239,7 +240,7 @@ final class CAS_Bunny_Uploader {
    if(str_ends_with($route,'/selection')){
     if('editing'!==$row['state']||(int)$row['expires']<time())self::fail('saved','Reopen the lesson before choosing another video.',409);
     $selection=$r['selection'];if(!in_array($selection,array('keep','use','remove'),true))self::fail('selection','Invalid video choice.');$chosen='';
-    if('use'===$selection){$job=self::row($r['video']);self::authority($job,false);if(self::target($job)!==self::target($row))self::fail('target','Choose a film approved for this destination.',403);if('course'===self::target($row)&&true!==$r->get_param('public_preview'))self::fail('public_preview','Confirm that this film is approved for the public course preview.',403);if(!in_array($job['kind'],array('video','catalog'),true))self::fail('wrong_job','Invalid video choice.');$job=self::refresh($job);if('ready'!==$job['state'])self::fail('not_ready','The video is not ready yet.',409);$chosen=$job['id'];}
+    if('use'===$selection){$job=self::row($r['video']);self::authority($job,true);if(!self::same_destination($row,$job))self::fail('destination','Only a video uploaded for this destination can be attached here.',403);if('course'===self::target($row)&&true!==$r->get_param('public_preview'))self::fail('public_preview','Confirm that this film is approved for the public course preview.',403);$job=self::refresh($job);if('ready'!==$job['state'])self::fail('not_ready','The video is not ready yet.',409);$chosen=$job['id'];}
     self::lock((int)$row['course_id']);$row=self::row($id);if('editing'!==$row['state']||(int)$row['expires']<time())self::fail('saved','Reopen the lesson.',409);
     $data=self::data($row);$data['public_ack']='course'===self::target($row)&&'use'===$selection?$chosen:'';
     // Record which transfers already existed, so a later replacement is unambiguous
@@ -273,8 +274,8 @@ final class CAS_Bunny_Uploader {
   if(!self::course($course))return;
   if(!self::enabled()){echo '<p class="notice notice-info">Lesson video uploads are awaiting private server configuration and provider verification. Existing videos are unchanged.</p>';return;}
   wp_enqueue_script('cas-bunny-tus',plugins_url('vendor/tus.min.js',__FILE__),array(),'4.3.1',true);
-  wp_enqueue_script('cas-bunny-editor',plugins_url('assets/editor.js',__FILE__),array('cas-bunny-tus','wp-element','tutor-course-builder'),'1.2.2',true);
-  wp_enqueue_style('cas-bunny-editor',plugins_url('assets/editor.css',__FILE__),array(),'1.2.2');
+  wp_enqueue_script('cas-bunny-editor',plugins_url('assets/editor.js',__FILE__),array('cas-bunny-tus','wp-element','tutor-course-builder'),'1.3.0',true);
+  wp_enqueue_style('cas-bunny-editor',plugins_url('assets/editor.css',__FILE__),array(),'1.3.0');
   wp_localize_script('cas-bunny-editor','casBunnyEditor',array('course'=>$course,'user'=>get_current_user_id(),'root'=>rest_url('cas-video/v1/'),'nonce'=>wp_create_nonce('wp_rest'),'coverHelp'=>'Choose a public image to show before the highlights video plays. This does not change the film or the Course Card Cover. Save the course to apply it. Recommended 16:9 (width:height), e.g. 1920 × 1080 px (width × height). The cover crops to the player frame. This is a recommendation, not an upload requirement.'));
  }
  static function visibility($data){
@@ -342,8 +343,8 @@ final class CAS_Bunny_Uploader {
    }
    $selected=null;
    if($ctx&&'use'===$ctx['selection']&&0!==$revision){
-    $selected=self::row($ctx['selected_id']);self::authority($selected,false);
-    if(self::target($selected)!==$target)self::fail('target','Choose a film approved for this destination.',403);
+    $selected=self::row($ctx['selected_id']);self::authority($selected,true);
+    if(!self::same_destination($ctx,$selected))self::fail('destination','Only a video uploaded for this destination can be attached here.',403);
     $selected=self::refresh($selected);if('ready'!==$selected['state'])self::fail('ready','Wait until the chosen video is ready before saving.',409);
    }
    self::lock($course);global $wpdb;$tables=array($wpdb->posts,$wpdb->postmeta,self::table());$formats=implode(',',array_fill(0,3,'%s'));
@@ -394,7 +395,7 @@ final class CAS_Bunny_Uploader {
     $posted=array('source'=>'embedded','source_embedded'=>'<iframe src="https://iframe.mediadelivery.net/embed/'.(int)$cfg['library_id'].'/'.$selected['video_id'].'?autoplay=false&amp;preload=false" loading="lazy" allow="accelerometer;gyroscope;encrypted-media;picture-in-picture" allowfullscreen></iframe>','runtime'=>array('hours'=>(int)floor($seconds/3600),'minutes'=>(int)floor($seconds%3600/60),'seconds'=>$seconds%60));
    }elseif($ctx&&'remove'===$ctx['selection']){$posted=array();if($courseMode)unset($_POST['video']);else $_POST['video']=array('source'=>'-1');}
    elseif($courseMode||!current_user_can('manage_options')){
-    if((!$courseMode||isset($_POST['video']))&&self::identity($posted)!==self::identity($raw))self::fail('unapproved','Use the upload or approved-film picker for a new film.',403);$posted=$raw;
+    if((!$courseMode||isset($_POST['video']))&&self::identity($posted)!==self::identity($raw))self::fail('unapproved','Use the upload control for a new film.',403);$posted=$raw;
    }
    if(!($ctx&&'remove'===$ctx['selection'])){
     if(!empty($posted['source_embedded']))$posted['source_embedded']=preg_replace_callback('~https://(?:iframe|video)\.mediadelivery\.net/[^"\'\s<>]+~i',static function($m){return remove_query_arg(array('token','expires'),html_entity_decode($m[0],ENT_QUOTES,'UTF-8'));},$posted['source_embedded']);

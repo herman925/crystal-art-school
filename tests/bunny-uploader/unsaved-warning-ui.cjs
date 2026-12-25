@@ -211,8 +211,8 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
   assert.match(css, /\.cas-bunny-unsaved-banner\b/);
   assert.match(css, /#fff8e5/);
   assert.match(css, /#b26200/);
-  assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.2\.2',true\);/);
-  assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.2\.2'\);/);
+  assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.3\.0',true\);/);
+  assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.3\.0'\);/);
   assert.match(pluginHeader, /Version:\s*1\.1\.2/);
 
   // 2. Lesson upload -> uploading triggers beforeunload (no amber banner yet) ->
@@ -222,7 +222,6 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
     let pollStep = 0;
     const ui = await mount(async url => {
       if (url.endsWith('/contexts')) return jsonReply(200, { id: CTX_1, revision: 0, current: { has_video: false } });
-      if (url.includes('library?')) return jsonReply(200, []);
       if (url.endsWith('/uploads')) return jsonReply(200, { id: JOB_1, state: 'uploading', expires: NOW_SEC + 3600 });
       if (url.endsWith('/authorisation')) {
         return jsonReply(200, { endpoint: 'https://video.bunnycdn.com/tusupload', video: '12345678-1234-4123-8123-abcdef987654', library: '1', expires: NOW_SEC + 3600, signature: SIG });
@@ -275,14 +274,13 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
     assert.equal(ui.beforeUnloadCount(), 0, 'beforeunload removed after Clear');
   }
 
-  // 3. Choose existing & pending removal on lesson with saved video + Cancel change + unmount cleanup
+  // 3. Same-lesson recovery & pending removal on lesson with saved video + Cancel change + unmount cleanup
   {
     let rev = 0;
     const ui = await mount(async url => {
       if (url.endsWith('/contexts/' + CTX_1)) {
-        return jsonReply(200, { id: CTX_1, revision: 0, lesson: 12, current: { has_video: true, duration: 60 }, pending: null, recoverable: null });
+        return jsonReply(200, { id: CTX_1, revision: 0, lesson: 12, current: { has_video: true, duration: 60 }, pending: null, recoverable: { id: JOB_1, state: 'ready', duration: 75 } });
       }
-      if (url.includes('library?')) return jsonReply(200, [{ id: JOB_1, title: 'Library Clip', duration: 75 }]);
       if (url.endsWith('/selection')) return jsonReply(200, { revision: ++rev });
       throw new Error('Unexpected fetch: ' + url);
     }, { initialInput: CTX_1 + ':0' });
@@ -292,10 +290,8 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
     assert.equal(ui.unsavedBanner(), undefined, 'no banner on clean reopened lesson');
     assert.equal(ui.beforeUnloadCount(), 0, 'no beforeunload on clean reopened lesson');
 
-    // Choose existing -> amber banner + beforeunload
-    ui.button('Choose existing').props.onClick();
-    await ui.flush();
-    ui.buttonMatching('Library Clip').props.onClick();
+    // Use this upload -> amber banner + beforeunload
+    ui.button('Use this upload').props.onClick();
     await ui.flush();
     assert.equal(ui.unsavedBannerText(), 'Not saved yet — click Update (top right) to save this video.');
     assert.equal(ui.beforeUnloadCount(), 1);
@@ -322,12 +318,11 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
   {
     const ui = await mount(async url => {
       if (url.endsWith('/contexts/' + CTX_1)) {
-        return jsonReply(200, { id: CTX_1, revision: 0, current: { has_video: false }, pending: null, recoverable: null });
+        return jsonReply(200, { id: CTX_1, revision: 0, current: { has_video: false }, pending: null, recoverable: { id: JOB_1, state: 'ready', duration: 45 } });
       }
       if (url.endsWith('/contexts/' + CTX_2)) {
         return jsonReply(200, { id: CTX_2, revision: 0, current: { has_video: true, duration: 45 }, pending: null, recoverable: null });
       }
-      if (url.includes('library?')) return jsonReply(200, [{ id: JOB_1, title: 'Course Trailer', duration: 45 }]);
       if (url.endsWith('/selection')) return jsonReply(200, { revision: 1 });
       throw new Error('Unexpected fetch: ' + url);
     }, { highlight: true, initialInput: CTX_1 + ':0' });
@@ -337,9 +332,7 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
     assert.equal(ui.unsavedBanner(), undefined);
     assert.equal(ui.beforeUnloadCount(), 0);
 
-    ui.button('Choose existing').props.onClick();
-    await ui.flush();
-    ui.buttonMatching('Course Trailer').props.onClick();
+    ui.button('Use this upload').props.onClick();
     await ui.flush();
     assert.equal(ui.unsavedBannerText(), 'Not saved yet — click Update (top right) to save this highlights video.');
     assert.equal(ui.beforeUnloadCount(), 1);
@@ -356,7 +349,6 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
   {
     const ui = await mount(async url => {
       if (url.endsWith('/contexts')) return jsonReply(200, { id: CTX_1, revision: 0, current: { has_video: false } });
-      if (url.includes('library?')) return jsonReply(200, []);
       if (url.endsWith('/uploads')) return jsonReply(200, { id: JOB_1, state: 'uploading', expires: NOW_SEC + 3600 });
       if (url.endsWith('/authorisation')) {
         return jsonReply(200, { endpoint: 'https://video.bunnycdn.com/tusupload', video: '12345678-1234-4123-8123-abcdef987654', library: '1', expires: NOW_SEC + 3600, signature: SIG });
@@ -379,7 +371,7 @@ const NOW_SEC = Math.floor(Date.now() / 1000);
     assert.equal(ui.unsavedBanner(), undefined);
   }
 
-  console.log('PASS: unsaved-video amber banner, beforeunload lifecycle, and asset version 1.2.2');
+  console.log('PASS: unsaved-video amber banner, beforeunload lifecycle, and asset version 1.3.0');
 })().catch(e => {
   console.error(e);
   process.exitCode = 1;

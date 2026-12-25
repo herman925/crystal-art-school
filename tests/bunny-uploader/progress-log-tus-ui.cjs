@@ -277,7 +277,6 @@ const VIDEO_GUID = '12345678-1234-4123-8123-abcdef987654';
     let pollStep = 0;
     const ui = await mount(async (url, opt) => {
       if (url.endsWith('/contexts')) return jsonReply(200, { id: 'a'.repeat(32), revision: 0, current: { has_video: false } });
-      if (url.includes('library?')) return jsonReply(200, []);
       if (url.endsWith('/uploads')) return jsonReply(200, { id: 'b'.repeat(32), state: 'uploading', expires: baseSec + 86400 });
       if (url.endsWith('/authorisation')) {
         return jsonReply(200, {
@@ -361,11 +360,11 @@ const VIDEO_GUID = '12345678-1234-4123-8123-abcdef987654';
     ui.button('Show upload log').props.onClick();
     ui.render();
     const lines = ui.logLines();
-    assert.ok(lines.length >= 9 && lines.length < 30, `expected concise milestone log, got ${lines.length} lines`);
+    assert.ok(lines.length >= 8 && lines.length < 30, `expected concise milestone log, got ${lines.length} lines`);
     assert.ok(lines.every(l => /^\[\d{2}:\d{2}:\d{2}\] /.test(l)), 'every log line has [HH:MM:SS] timestamp');
     const joined = lines.join('\n');
     assert.match(joined, /File selected: "trees-lesson\.mp4" \(1\.24 GB, 1331439861 bytes, video\/mp4\)/);
-    assert.match(joined, /Duplicate check: 0 matches — starting upload/);
+    assert.equal(ui.calls.some(c => c.url.includes('library')), false, 'must never call /library');
     assert.match(joined, /Upload job initialized \(job bbbbbbbb/);
     assert.match(joined, /Authorisation ready \(video …ef987654, chunk 8 MB/);
     assert.match(joined, /TUS upload started \(1\.24 GB\)/);
@@ -614,8 +613,8 @@ const VIDEO_GUID = '12345678-1234-4123-8123-abcdef987654';
 
   // 7. Asset cache-busting versions & CSS classes
   {
-    assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.2\.2',true\);/);
-    assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.2\.2'\);/);
+    assert.match(includes, /wp_enqueue_script\('cas-bunny-editor',plugins_url\('assets\/editor\.js',__FILE__\),array\('cas-bunny-tus','wp-element','tutor-course-builder'\),'1\.3\.0',true\);/);
+    assert.match(includes, /wp_enqueue_style\('cas-bunny-editor',plugins_url\('assets\/editor\.css',__FILE__\),array\(\),'1\.3\.0'\);/);
     assert.match(pluginHeader, /Version:\s*1\.1\.2/);
     assert.match(css, /\.cas-bunny-progress\b/);
     assert.match(css, /\.cas-bunny-log-entries\b/);
