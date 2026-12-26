@@ -216,6 +216,40 @@ final class CAS_Bunny_Inventory {
 	}
 
 	/**
+	 * Fetch a single video from the configured Bunny Stream library by GUID.
+	 *
+	 * @param string $guid Canonical 36-char video GUID.
+	 * @return array|WP_Error Raw Bunny video item or WP_Error on failure.
+	 */
+	public static function fetch_video( $guid ) {
+		$guid = self::normalize_guid( $guid );
+		if ( '' === $guid ) {
+			return new WP_Error( 'cas_bunny_invalid_guid', 'Invalid video ID.', array( 'status' => 400 ) );
+		}
+		$response = self::http_request( 'GET', '/' . rawurlencode( $guid ) );
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'cas_bunny_api_error', 'Bunny Stream could not be reached. Please try again.', array( 'status' => 503 ) );
+		}
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		if ( 404 === $status ) {
+			return new WP_Error( 'cas_bunny_not_found', 'This video was not found in Bunny Stream.', array( 'status' => 404 ) );
+		}
+		$body = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		if ( 200 !== $status || ! is_array( $body ) ) {
+			return new WP_Error( 'cas_bunny_api_malformed', 'Bunny Stream returned an unexpected response (HTTP ' . $status . ').', array( 'status' => 503 ) );
+		}
+		$returned_guid = self::normalize_guid( $body['guid'] ?? '' );
+		if ( $returned_guid !== $guid ) {
+			return new WP_Error( 'cas_bunny_api_malformed', 'Bunny Stream returned an unexpected video ID.', array( 'status' => 503 ) );
+		}
+		$cfg = class_exists( 'CAS_Bunny_Uploader' ) ? CAS_Bunny_Uploader::config() : array();
+		if ( isset( $body['videoLibraryId'] ) && ! empty( $cfg['library_id'] ) && (string) $body['videoLibraryId'] !== (string) $cfg['library_id'] ) {
+			return new WP_Error( 'cas_bunny_api_malformed', 'Bunny Stream returned a video from a different library.', array( 'status' => 503 ) );
+		}
+		return $body;
+	}
+
+	/**
 	 * Delete a single video from Bunny Stream.
 	 *
 	 * @param string $guid Canonical 36-char video GUID.
@@ -316,9 +350,12 @@ final class CAS_Bunny_Inventory {
 				}
 				$ref = array(
 					'post_id'         => (int) $row->ID,
+					'post_type'       => 'lesson',
 					'course_id'       => $course_id,
 					'course_title'    => $course_title ?: ( $is_trashed ? 'Trashed course' : 'Unassigned course' ),
 					'course_status'   => $course_status ?: $post_status,
+					'lesson_title'    => $post_title ?: '#' . (int) $row->ID,
+					'source_label'    => '',
 					'placement_type'  => 'lesson',
 					'placement_label' => 'Lesson: ' . ( $post_title ?: '#' . (int) $row->ID ),
 					'post_status'     => $post_status,
@@ -327,9 +364,12 @@ final class CAS_Bunny_Inventory {
 			} elseif ( 'courses' === $post_type ) {
 				$ref = array(
 					'post_id'         => (int) $row->ID,
+					'post_type'       => 'courses',
 					'course_id'       => (int) $row->ID,
 					'course_title'    => $post_title ?: 'Course #' . (int) $row->ID,
 					'course_status'   => $post_status,
+					'lesson_title'    => '',
+					'source_label'    => '',
 					'placement_type'  => 'highlights',
 					'placement_label' => 'Course Highlights',
 					'post_status'     => $post_status,
@@ -338,9 +378,12 @@ final class CAS_Bunny_Inventory {
 			} else {
 				$ref = array(
 					'post_id'         => (int) $row->ID,
+					'post_type'       => $post_type,
 					'course_id'       => 0,
 					'course_title'    => '',
 					'course_status'   => $post_status,
+					'lesson_title'    => '',
+					'source_label'    => $post_title ?: '#' . (int) $row->ID,
 					'placement_type'  => 'post',
 					'placement_label' => ucfirst( $post_type ) . ': ' . ( $post_title ?: '#' . (int) $row->ID ),
 					'post_status'     => $post_status,
@@ -377,9 +420,12 @@ final class CAS_Bunny_Inventory {
 			$title = html_entity_decode( (string) $row->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 			$ref   = array(
 				'post_id'         => (int) $row->ID,
+				'post_type'       => (string) $row->post_type,
 				'course_id'       => 0,
 				'course_title'    => '',
 				'course_status'   => (string) $row->post_status,
+				'lesson_title'    => '',
+				'source_label'    => $title ?: '#' . (int) $row->ID,
 				'placement_type'  => 'free_video',
 				'placement_label' => 'Free Video: ' . ( $title ?: '#' . (int) $row->ID ),
 				'post_status'     => (string) $row->post_status,
@@ -413,9 +459,12 @@ final class CAS_Bunny_Inventory {
 			$title = html_entity_decode( (string) $row->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 			$ref   = array(
 				'post_id'         => (int) $row->ID,
+				'post_type'       => (string) $row->post_type,
 				'course_id'       => 'courses' === $row->post_type ? (int) $row->ID : 0,
 				'course_title'    => 'courses' === $row->post_type ? $title : '',
 				'course_status'   => (string) $row->post_status,
+				'lesson_title'    => '',
+				'source_label'    => $title ?: '#' . (int) $row->ID,
 				'placement_type'  => 'content',
 				'placement_label' => 'Embedded in ' . $row->post_type . ': ' . ( $title ?: '#' . (int) $row->ID ),
 				'post_status'     => (string) $row->post_status,
@@ -453,9 +502,12 @@ final class CAS_Bunny_Inventory {
 			$title = html_entity_decode( (string) $row->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 			$ref   = array(
 				'post_id'         => (int) $row->ID,
+				'post_type'       => (string) $row->post_type,
 				'course_id'       => 0,
 				'course_title'    => '',
 				'course_status'   => (string) $row->post_status,
+				'lesson_title'    => '',
+				'source_label'    => $title ?: '#' . (int) $row->ID,
 				'placement_type'  => 'elementor',
 				'placement_label' => 'Elementor: ' . ( $title ?: '#' . (int) $row->ID ),
 				'post_status'     => (string) $row->post_status,
@@ -499,9 +551,12 @@ final class CAS_Bunny_Inventory {
 			}
 			$ref = array(
 				'post_id'         => 0,
+				'post_type'       => 'option',
 				'course_id'       => 0,
 				'course_title'    => '',
 				'course_status'   => 'publish',
+				'lesson_title'    => '',
+				'source_label'    => (string) $row->option_name,
 				'placement_type'  => 'option',
 				'placement_label' => 'Site Setting: ' . (string) $row->option_name,
 				'post_status'     => 'publish',
@@ -562,13 +617,17 @@ final class CAS_Bunny_Inventory {
 						$guid,
 						array(
 							'post_id'         => 'course' === $job->target ? (int) $job->course_id : (int) $job->lesson_id,
+							'post_type'       => 'course' === $job->target ? 'courses' : 'lesson',
 							'course_id'       => (int) $job->course_id,
 							'course_title'    => $course_title,
 							'course_status'   => (string) ( $job->course_status ?: 'draft' ),
+							'lesson_title'    => $lesson_title,
+							'source_label'    => '',
 							'placement_type'  => 'active_job',
 							'placement_label' => $label,
 							'post_status'     => 'draft',
 							'active_job'      => true,
+							'job_target'      => (string) $job->target,
 							'job_state'       => (string) $job->state,
 						)
 					);
@@ -613,13 +672,17 @@ final class CAS_Bunny_Inventory {
 						$guid,
 						array(
 							'post_id'         => 'course' === $ctx->target ? (int) $ctx->course_id : (int) $ctx->lesson_id,
+							'post_type'       => 'course' === $ctx->target ? 'courses' : 'lesson',
 							'course_id'       => (int) $ctx->course_id,
 							'course_title'    => $course_title,
 							'course_status'   => (string) ( $ctx->course_status ?: 'draft' ),
+							'lesson_title'    => $lesson_title,
+							'source_label'    => '',
 							'placement_type'  => 'active_job',
 							'placement_label' => 'Staged in editor' . ( $lesson_title ? ': ' . $lesson_title : '' ),
 							'post_status'     => 'draft',
 							'active_job'      => true,
+							'job_target'      => (string) $ctx->target,
 							'job_state'       => 'staged',
 						)
 					);
@@ -682,18 +745,18 @@ final class CAS_Bunny_Inventory {
 	public static function format_relative_purge( $target_ts, $now ) {
 		$diff = (int) $target_ts - (int) $now;
 		if ( $diff <= 0 ) {
-			return 'Due on next sweep';
+			return 'Due soon';
 		}
 		if ( $diff < HOUR_IN_SECONDS ) {
 			$mins = max( 1, (int) ceil( $diff / MINUTE_IN_SECONDS ) );
-			return 'in ' . $mins . ' min';
+			return 'In ' . $mins . ' min';
 		}
 		if ( $diff < DAY_IN_SECONDS ) {
 			$hours = (int) ceil( $diff / HOUR_IN_SECONDS );
-			return 'in ' . $hours . ( 1 === $hours ? ' hour' : ' hours' );
+			return 'In ' . $hours . ( 1 === $hours ? ' hour' : ' hours' );
 		}
 		$days = (int) ceil( $diff / DAY_IN_SECONDS );
-		return 'in ' . $days . ( 1 === $days ? ' day' : ' days' );
+		return 'In ' . $days . ( 1 === $days ? ' day' : ' days' );
 	}
 
 	/**
@@ -843,6 +906,68 @@ final class CAS_Bunny_Inventory {
 			'key'   => 'processing',
 			'label' => $progress > 0 && $progress < 100 ? 'Processing (' . $progress . '%)' : 'Processing',
 		);
+	}
+
+	/**
+	 * Short muted post status label shown ONLY when a post is not published.
+	 *
+	 * @param string $status WP post_status.
+	 * @return string Empty string for 'publish', short label otherwise.
+	 */
+	public static function format_short_status( $status ) {
+		switch ( (string) $status ) {
+			case '':
+			case 'publish':
+				return '';
+			case 'draft':
+			case 'auto-draft':
+				return 'Draft';
+			case 'pending':
+				return 'Pending';
+			case 'private':
+				return 'Private';
+			case 'future':
+				return 'Scheduled';
+			case 'trash':
+				return 'In Trash';
+			default:
+				return ucfirst( (string) $status );
+		}
+	}
+
+	/**
+	 * Whether a WP reference placement_type is an external/non-Tutor reference that
+	 * must be protected from dashboard moves or disassociation.
+	 *
+	 * @param string $placement_type Placement type from collect_wp_references().
+	 * @return bool
+	 */
+	public static function is_external_placement_type( $placement_type ) {
+		return in_array( (string) $placement_type, array( 'free_video', 'content', 'elementor', 'option', 'post' ), true );
+	}
+
+	/**
+	 * Human-readable role tag for external/non-Tutor references.
+	 *
+	 * @param array $ref Reference row from collect_wp_references().
+	 * @return string
+	 */
+	private static function format_external_role( $ref ) {
+		switch ( (string) ( $ref['placement_type'] ?? '' ) ) {
+			case 'free_video':
+				return 'Free Video';
+			case 'content':
+				return 'Page Content';
+			case 'elementor':
+				return 'Elementor';
+			case 'option':
+				return 'Site Setting';
+			case 'post':
+				$pt = (string) ( $ref['post_type'] ?? 'post' );
+				return ucfirst( $pt );
+			default:
+				return 'Page';
+		}
 	}
 
 	/**
@@ -997,28 +1122,126 @@ final class CAS_Bunny_Inventory {
 			}
 
 			// Pick primary course & placement display fields from active references.
-			$course_title        = '';
-			$course_status       = '';
-			$course_status_label = '';
-			$placement_labels    = array();
+			$course_id             = 0;
+			$course_title          = '';
+			$course_status         = '';
+			$course_status_label   = '';
+			$course_status_short   = '';
+			$role_type             = 'unassociated';
+			$role_label            = '';
+			$lesson_id             = 0;
+			$lesson_title          = '';
+			$lesson_status         = '';
+			$lesson_status_short   = '';
+			$external_source_label = '';
+			$has_external_refs     = false;
+			$has_blocking_job      = false;
+			$tutor_slots           = array();
+			$placement_labels      = array();
+
+			// Check external refs across both active and trash references.
+			foreach ( array_merge( $active_refs, $trash_refs ) as $any_ref ) {
+				if ( self::is_external_placement_type( $any_ref['placement_type'] ?? '' ) ) {
+					$has_external_refs = true;
+				}
+			}
 
 			if ( $associated ) {
 				// Prefer non-job permanent content references over transient job rows when both exist.
 				$permanent_refs = array();
 				$job_refs       = array();
+				$seen_slots     = array();
 				foreach ( $active_refs as $ref ) {
 					if ( empty( $ref['active_job'] ) ) {
 						$permanent_refs[] = $ref;
+						$ptype            = (string) ( $ref['placement_type'] ?? '' );
+						if ( in_array( $ptype, array( 'lesson', 'highlights' ), true ) && ! empty( $ref['post_id'] ) ) {
+							$slot_post_type = 'highlights' === $ptype ? 'courses' : 'lesson';
+							$slot_key       = $slot_post_type . ':' . (int) $ref['post_id'];
+							if ( ! isset( $seen_slots[ $slot_key ] ) ) {
+								$seen_slots[ $slot_key ] = true;
+								$tutor_slots[]           = array(
+									'key'           => $slot_key,
+									'post_type'     => $slot_post_type,
+									'post_id'       => (int) $ref['post_id'],
+									'role'          => $ptype,
+									'course_id'     => (int) ( $ref['course_id'] ?? 0 ),
+									'course_title'  => (string) ( $ref['course_title'] ?? '' ),
+									'course_status' => (string) ( $ref['course_status'] ?? '' ),
+									'lesson_title'  => (string) ( $ref['lesson_title'] ?? '' ),
+									'post_status'   => (string) ( $ref['post_status'] ?? '' ),
+								);
+							}
+						}
 					} else {
 						$job_refs[] = $ref;
+						if ( in_array( (string) ( $ref['job_state'] ?? '' ), array( 'creating', 'uploading', 'processing', 'staged' ), true ) ) {
+							$has_blocking_job = true;
+						}
 					}
 				}
+				usort(
+					$tutor_slots,
+					static function ( $a, $b ) {
+						return strcmp( $a['key'], $b['key'] );
+					}
+				);
+
 				$sorted_refs = array_merge( $permanent_refs, $job_refs );
 				foreach ( $sorted_refs as $ref ) {
 					if ( '' === $course_title && ! empty( $ref['course_title'] ) ) {
+						$course_id           = (int) ( $ref['course_id'] ?? 0 );
 						$course_title        = $ref['course_title'];
 						$course_status       = (string) ( $ref['course_status'] ?? '' );
 						$course_status_label = '' !== $course_status ? self::format_post_status( $course_status ) : '';
+						$course_status_short = self::format_short_status( $course_status );
+					}
+				}
+
+				// Determine structured role badge and clean lesson title.
+				$primary_tutor = ! empty( $tutor_slots ) ? $tutor_slots[0] : null;
+				if ( $primary_tutor ) {
+					$course_id           = (int) $primary_tutor['course_id'];
+					$course_title        = $primary_tutor['course_title'] ?: $course_title;
+					$course_status       = $primary_tutor['course_status'] ?: $course_status;
+					$course_status_label = '' !== $course_status ? self::format_post_status( $course_status ) : $course_status_label;
+					$course_status_short = self::format_short_status( $course_status );
+					if ( 'highlights' === $primary_tutor['role'] ) {
+						$role_type = 'highlights';
+						$role_label = 'Highlights';
+					} else {
+						$role_type           = 'lesson';
+						$role_label          = 'Lesson';
+						$lesson_id           = (int) $primary_tutor['post_id'];
+						$lesson_title        = $primary_tutor['lesson_title'];
+						$lesson_status       = $primary_tutor['post_status'];
+						$lesson_status_short = self::format_short_status( $lesson_status );
+					}
+				} else {
+					// Check external non-Tutor references first, then active upload/staged jobs.
+					$primary_external = null;
+					foreach ( $permanent_refs as $ref ) {
+						if ( self::is_external_placement_type( $ref['placement_type'] ?? '' ) ) {
+							$primary_external = $ref;
+							break;
+						}
+					}
+					if ( $primary_external ) {
+						$role_type             = 'external';
+						$role_label            = self::format_external_role( $primary_external );
+						$external_source_label = ! empty( $primary_external['source_label'] )
+							? $primary_external['source_label']
+							: (string) ( $primary_external['placement_label'] ?? 'Site Content' );
+						$course_status         = (string) ( $primary_external['post_status'] ?? '' );
+						$course_status_short   = self::format_short_status( $course_status );
+					} elseif ( ! empty( $job_refs ) ) {
+						$primary_job         = $job_refs[0];
+						$is_course_job       = 'course' === ( $primary_job['job_target'] ?? '' )
+							|| str_contains( (string) ( $primary_job['placement_label'] ?? '' ), 'Course Highlights' );
+						$role_type           = $is_course_job ? 'highlights' : 'lesson';
+						$role_label          = $is_course_job ? 'Highlights' : 'Lesson';
+						$lesson_title        = (string) ( $primary_job['lesson_title'] ?? '' );
+						$lesson_status_short = 'staged' === ( $primary_job['job_state'] ?? '' ) ? 'Staged' : ( 'ready' === ( $primary_job['job_state'] ?? '' ) ? 'Unsaved' : 'Uploading' );
 					}
 				}
 
@@ -1057,9 +1280,27 @@ final class CAS_Bunny_Inventory {
 			$trash_note = '';
 			if ( $in_trash ) {
 				$first_trash         = $trash_refs[0];
+				$course_id           = (int) ( $first_trash['course_id'] ?? 0 );
 				$course_title        = ! empty( $first_trash['course_title'] ) ? $first_trash['course_title'] : '';
 				$course_status       = 'trash';
 				$course_status_label = 'In Trash (protected until emptied)';
+				$course_status_short = 'In Trash';
+				$trash_ptype         = (string) ( $first_trash['placement_type'] ?? '' );
+				if ( 'highlights' === $trash_ptype ) {
+					$role_type  = 'highlights';
+					$role_label = 'Highlights';
+				} elseif ( 'lesson' === $trash_ptype ) {
+					$role_type           = 'lesson';
+					$role_label          = 'Lesson';
+					$lesson_id           = (int) ( $first_trash['post_id'] ?? 0 );
+					$lesson_title        = (string) ( $first_trash['lesson_title'] ?? '' );
+					$lesson_status       = 'trash';
+					$lesson_status_short = 'Trash';
+				} else {
+					$role_type             = 'external';
+					$role_label            = self::format_external_role( $first_trash );
+					$external_source_label = ! empty( $first_trash['source_label'] ) ? $first_trash['source_label'] : ( $course_title ?: 'Trashed item' );
+				}
 				$trash_labels        = array();
 				foreach ( $trash_refs as $tref ) {
 					if ( ! empty( $tref['placement_label'] ) && ! in_array( $tref['placement_label'], $trash_labels, true ) ) {
@@ -1076,6 +1317,21 @@ final class CAS_Bunny_Inventory {
 			} elseif ( ! $protected && ! empty( $trash_refs ) ) {
 				$first_trash = $trash_refs[0];
 				$trash_note  = 'In Trash (' . ( $first_trash['placement_label'] ?: $first_trash['course_title'] ) . ')';
+			}
+
+			// Determine safe dashboard Action state.
+			if ( 'ready' !== $status_info['key'] ) {
+				$action_state = 'not_ready';
+			} elseif ( $has_external_refs ) {
+				$action_state = 'managed_externally';
+			} elseif ( $in_trash || ! empty( $trash_refs ) ) {
+				$action_state = 'trashed';
+			} elseif ( $has_blocking_job ) {
+				$action_state = 'active_job';
+			} elseif ( ! empty( $tutor_slots ) ) {
+				$action_state = 'change';
+			} else {
+				$action_state = 'assign';
 			}
 
 			$raw_thumb = is_string( $item['thumbnailUrl'] ?? null ) ? trim( $item['thumbnailUrl'] ) : '';
@@ -1109,9 +1365,22 @@ final class CAS_Bunny_Inventory {
 				'in_trash'                 => $in_trash,
 				'protected'                => $protected,
 				'active_job'               => $active_job,
+				'course_id'                => $course_id,
 				'course_title'             => $course_title,
 				'course_status'            => $course_status,
 				'course_status_label'      => $course_status_label,
+				'course_status_short'      => $course_status_short,
+				'role_type'                => $role_type,
+				'role_label'               => $role_label,
+				'lesson_id'                => $lesson_id,
+				'lesson_title'             => $lesson_title,
+				'lesson_status'            => $lesson_status,
+				'lesson_status_short'      => $lesson_status_short,
+				'external_source_label'    => $external_source_label,
+				'has_external_refs'        => $has_external_refs,
+				'tutor_slots'              => $tutor_slots,
+				'extra_slots_count'        => max( 0, count( $tutor_slots ) - 1 ),
+				'action_state'             => $action_state,
 				'placement_label'          => ! empty( $placement_labels ) ? implode( '; ', $placement_labels ) : 'Not linked on site',
 				'trash_note'               => $trash_note,
 				'unassociated_since'       => $unassociated_since,
@@ -1198,20 +1467,79 @@ final class CAS_Bunny_Inventory {
 	}
 
 	/**
-	 * Acquire an atomic database lock via MySQL GET_LOCK() to serialize purge sweeps,
-	 * with a safe transient fallback for SQLite/non-MySQL unit-test environments.
+	 * Immediately synchronize cas_bunny_unassociated_since for a specific list of GUIDs
+	 * after an assign, move, replace, or disassociate mutation, and clear the inventory cache.
 	 *
-	 * @param int $now Current Unix timestamp.
+	 * @param string[] $guids Canonical GUIDs affected by the change.
+	 * @param int|null $now   Optional Unix timestamp override for deterministic tests.
+	 * @return array|WP_Error Updated tracker map or WP_Error if reference scan fails.
+	 */
+	public static function sync_unassociated_tracker_for_guids( array $guids, $now = null ) {
+		$now   = null !== $now ? (int) $now : time();
+		$clean = array();
+		foreach ( $guids as $raw ) {
+			$g = self::normalize_guid( $raw );
+			if ( '' !== $g ) {
+				$clean[ $g ] = true;
+			}
+		}
+		if ( empty( $clean ) ) {
+			self::clear_cache();
+			$tracked = get_option( self::OPTION_UNASSOCIATED, array() );
+			return is_array( $tracked ) ? $tracked : array();
+		}
+
+		$refs = self::collect_wp_references( $clean, $now );
+		if ( is_wp_error( $refs ) ) {
+			return $refs;
+		}
+
+		$tracked = get_option( self::OPTION_UNASSOCIATED, array() );
+		$tracked = is_array( $tracked ) ? $tracked : array();
+		$changed = false;
+
+		foreach ( array_keys( $clean ) as $guid ) {
+			$has_ref = ! empty( $refs['active'][ $guid ] ) || ! empty( $refs['trash'][ $guid ] );
+			if ( $has_ref ) {
+				if ( array_key_exists( $guid, $tracked ) ) {
+					unset( $tracked[ $guid ] );
+					$changed = true;
+				}
+			} else {
+				if ( empty( $tracked[ $guid ] ) || ! is_numeric( $tracked[ $guid ] ) ) {
+					$tracked[ $guid ] = $now;
+					$changed          = true;
+				}
+			}
+		}
+
+		if ( $changed ) {
+			ksort( $tracked );
+			update_option( self::OPTION_UNASSOCIATED, $tracked, false );
+		}
+		self::clear_cache();
+		return $tracked;
+	}
+
+	/**
+	 * Acquire an atomic database lock via MySQL GET_LOCK() to serialize purge sweeps
+	 * and video association mutations, with a safe transient fallback for SQLite/non-MySQL
+	 * unit-test environments.
+	 *
+	 * @param int|null $now          Current Unix timestamp.
+	 * @param int      $wait_seconds Seconds to wait for lock (0 for non-blocking sweep).
 	 * @return array|WP_Error Lock descriptor on success, or WP_Error when busy/unavailable.
 	 */
-	private static function acquire_purge_lock( $now ) {
+	public static function acquire_purge_lock( $now = null, $wait_seconds = 0 ) {
 		global $wpdb;
+		$now          = null !== $now ? (int) $now : time();
+		$wait_seconds = max( 0, min( 15, (int) $wait_seconds ) );
 
 		if ( is_object( $wpdb ) && method_exists( $wpdb, 'get_var' ) && method_exists( $wpdb, 'prepare' ) ) {
 			$db_name   = defined( 'DB_NAME' ) ? (string) DB_NAME : '';
 			$prefix    = (string) ( $wpdb->prefix ?? '' );
 			$lock_name = 'cas-bunny-purge-' . sha1( $db_name . ':' . $prefix );
-			$got       = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $lock_name ) );
+			$got       = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $lock_name, $wait_seconds ) );
 
 			if ( is_numeric( $got ) ) {
 				if ( 1 === (int) $got ) {
@@ -1220,7 +1548,7 @@ final class CAS_Bunny_Inventory {
 						'name' => $lock_name,
 					);
 				}
-				return new WP_Error( 'cas_bunny_purge_locked', 'Another Bunny purge sweep is already running.' );
+				return new WP_Error( 'cas_bunny_purge_locked', 'Another Bunny purge sweep or video update is already running.' );
 			}
 
 			// Fail closed on real MySQL DB errors; only fall back to transient on non-MySQL (e.g. SQLite) engines.
@@ -1238,7 +1566,7 @@ final class CAS_Bunny_Inventory {
 		}
 
 		if ( function_exists( 'get_transient' ) && get_transient( self::TRANSIENT_LOCK ) ) {
-			return new WP_Error( 'cas_bunny_purge_locked', 'Another Bunny purge sweep is already running.' );
+			return new WP_Error( 'cas_bunny_purge_locked', 'Another Bunny purge sweep or video update is already running.' );
 		}
 		if ( function_exists( 'set_transient' ) ) {
 			set_transient( self::TRANSIENT_LOCK, $now, 10 * MINUTE_IN_SECONDS );
@@ -1254,7 +1582,7 @@ final class CAS_Bunny_Inventory {
 	 *
 	 * @param array|null $lock Lock descriptor.
 	 */
-	private static function release_purge_lock( $lock ) {
+	public static function release_purge_lock( $lock ) {
 		if ( ! is_array( $lock ) || empty( $lock['type'] ) ) {
 			return;
 		}
