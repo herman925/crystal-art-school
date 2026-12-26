@@ -296,6 +296,8 @@ $g_trashed     = '10000000-0000-4000-8000-000000000009';
 $g_orphan_new  = '10000000-0000-4000-8000-000000000010';
 $g_orphan_old  = '10000000-0000-4000-8000-000000000011';
 
+// Matches the real Bunny Stream List Videos (`GET /library/{id}/videos`) payload shape,
+// where `outputCodecs` is `null` even on finished playable videos and `containerFormat` is omitted.
 $make_video = static function ( $guid, $title, $status = 4, $length = 300, $size = 500000000, $date = '2026-12-20T12:00:00.000' ) {
 	return array(
 		'videoLibraryId'       => 734616,
@@ -308,9 +310,10 @@ $make_video = static function ( $guid, $title, $status = 4, $length = 300, $size
 		'width'                => 1920,
 		'height'               => 1080,
 		'framerate'            => 25,
-		'availableResolutions' => '360p,480p,720p,1080p',
-		'outputCodecs'         => 'x264',
-		'hasMP4Fallback'       => true,
+		'availableResolutions' => 4 === $status ? '360p,480p,720p,240p,1080p' : null,
+		'outputCodecs'         => null,
+		'hasMP4Fallback'       => false,
+		'transcodingMessages'  => array(),
 		'views'                => 12,
 		'dateUploaded'         => $date,
 		'thumbnailUrl'         => 'https://vz-test.b-cdn.net/' . $guid . '/thumbnail.jpg',
@@ -530,10 +533,57 @@ assert_true( '' === $dedup_map[ $g_saved_with_job ]['thumbnail_url'], 'Unsigned 
 // PART 3: Wave 1+2 Hardening Regressions (M5 lock + pre-delete re-check, L2 ready alignment, U6/U7/U8)
 // =========================================================================
 
-// 3a. L2: classify_status() aligns with includes.php:130 (requires status=4, length>0, availableResolutions, outputCodecs).
-assert_true( 'processing' === CAS_Bunny_Inventory::classify_status( array( 'status' => 4, 'length' => 120, 'availableResolutions' => '', 'outputCodecs' => 'x264' ) )['key'], 'L2: status=4 without availableResolutions must remain processing' );
-assert_true( 'processing' === CAS_Bunny_Inventory::classify_status( array( 'status' => 4, 'length' => 120, 'availableResolutions' => '720p', 'outputCodecs' => '' ) )['key'], 'L2: status=4 without outputCodecs must remain processing' );
-assert_true( 'ready' === CAS_Bunny_Inventory::classify_status( array( 'status' => 4, 'length' => 120, 'availableResolutions' => '720p', 'outputCodecs' => 'x264' ) )['key'], 'L2: status=4 with length + resolutions + codecs is ready' );
+// 3a. Item 379 / L2: classify_status() against real Bunny Stream List Videos payload shapes.
+// Real List Videos returns outputCodecs: null on finished playable videos (unlike Get Video which populates "x264").
+$live_list_finished = array(
+	'videoLibraryId'       => 734616,
+	'guid'                 => '50a79b27-a32b-4a0f-9d53-81bbc065c7c3',
+	'title'                => 'Introduction to Sketching Tools',
+	'status'               => 4,
+	'encodeProgress'       => 100,
+	'length'               => 166,
+	'availableResolutions' => '360p,480p,720p,240p,1080p',
+	'outputCodecs'         => null,
+	'storageSize'          => 305974599,
+	'width'                => 1920,
+	'height'               => 1080,
+	'framerate'            => 25,
+	'hasMP4Fallback'       => false,
+	'transcodingMessages'  => array(),
+	'views'                => 1,
+	'dateUploaded'         => '2026-12-24T08:58:33.493',
+);
+assert_true( 'ready' === CAS_Bunny_Inventory::classify_status( $live_list_finished )['key'], 'Item 379: real List Videos finished payload with outputCodecs=null must classify as ready' );
+assert_true( 'Ready' === CAS_Bunny_Inventory::classify_status( $live_list_finished )['label'], 'Item 379: real List Videos finished payload label must be Ready' );
+assert_true( 'ready' === CAS_Bunny_Inventory::classify_status( array_merge( $live_list_finished, array( 'outputCodecs' => '' ) ) )['key'], 'Item 379: finished video with empty string outputCodecs must classify as ready' );
+$live_list_no_codecs_key = $live_list_finished;
+unset( $live_list_no_codecs_key['outputCodecs'] );
+assert_true( 'ready' === CAS_Bunny_Inventory::classify_status( $live_list_no_codecs_key )['key'], 'Item 379: finished video with omitted outputCodecs must classify as ready' );
+assert_true( 'ready' === CAS_Bunny_Inventory::classify_status( array_merge( $live_list_finished, array( 'outputCodecs' => 'x264' ) ) )['key'], 'Item 379: Get Video finished payload with outputCodecs=x264 must classify as ready' );
+
+// Negative cases: missing resolutions, zero length, encodeProgress < 100, missing encodeProgress, active/failed statuses.
+assert_true( 'processing' === CAS_Bunny_Inventory::classify_status( array_merge( $live_list_finished, array( 'availableResolutions' => '' ) ) )['key'], 'status=4 with empty availableResolutions must remain processing' );
+assert_true( 'processing' === CAS_Bunny_Inventory::classify_status( array_merge( $live_list_finished, array( 'availableResolutions' => null ) ) )['key'], 'status=4 with null availableResolutions must remain processing' );
+assert_true( 'processing' === CAS_Bunny_Inventory::classify_status( array_merge( $live_list_finished, array( 'availableResolutions' => '   ' ) ) )['key'], 'status=4 with whitespace availableResolutions must remain processing' );
+assert_true( 'processing' === CAS_Bunny_Inventory::classify_status( array_merge( $live_list_finished, array( 'length' => 0 ) ) )['key'], 'status=4 with zero length must remain processing' );
+$half_encoded = CAS_Bunny_Inventory::classify_status( array_merge( $live_list_finished, array( 'encodeProgress' => 65 ) ) );
+assert_true( 'processing' === $half_encoded['key'] && 'Processing (65%)' === $half_encoded['label'], 'status=4 with encodeProgress < 100 must remain processing with percentage' );
+assert_true( 'processing' === CAS_Bunny_Inventory::classify_status( array_merge( $live_list_finished, array( 'encodeProgress' => 0 ) ) )['key'], 'status=4 with encodeProgress=0 must remain processing' );
+$missing_progress = $live_list_finished;
+unset( $missing_progress['encodeProgress'] );
+assert_true( 'processing' === CAS_Bunny_Inventory::classify_status( $missing_progress )['key'], 'status=4 with omitted encodeProgress must fail closed to processing' );
+$uploading = CAS_Bunny_Inventory::classify_status( array_merge( $live_list_finished, array( 'status' => 0, 'encodeProgress' => 0, 'length' => 0, 'availableResolutions' => null ) ) );
+assert_true( 'processing' === $uploading['key'] && 'Uploading' === $uploading['label'], 'status=0 must classify as Uploading' );
+$transcoding = CAS_Bunny_Inventory::classify_status( array_merge( $live_list_finished, array( 'status' => 3, 'encodeProgress' => 42, 'availableResolutions' => '360p' ) ) );
+assert_true( 'processing' === $transcoding['key'] && 'Processing (42%)' === $transcoding['label'], 'status=3 transcoding must classify as Processing (42%)' );
+assert_true( 'failed' === CAS_Bunny_Inventory::classify_status( array_merge( $live_list_finished, array( 'status' => 5 ) ) )['key'], 'status=5 Error must classify as failed' );
+assert_true( 'failed' === CAS_Bunny_Inventory::classify_status( array_merge( $live_list_finished, array( 'status' => 6 ) ) )['key'], 'status=6 UploadFailed must classify as failed' );
+
+// Verify inventory build gives finished List Videos (outputCodecs=null) Ready status and signed preview_url.
+assert_true( 'ready' === $dedup_map[ $g_saved_with_job ]['status_key'] && 'Ready' === $dedup_map[ $g_saved_with_job ]['status_label'], 'Inventory build must mark List Videos finished item (outputCodecs=null) as Ready' );
+assert_true( str_contains( $dedup_map[ $g_saved_with_job ]['preview_url'], 'iframe.mediadelivery.net/embed/734616/' . $g_saved_with_job ), 'Inventory build must attach signed preview_url for Ready List Videos item' );
+assert_true( '1080p · 1920×1080 · 25 fps' === $dedup_map[ $g_saved_with_job ]['resolution_label'], 'Resolution label falls back cleanly to framerate when outputCodecs is null' );
+assert_true( 'HLS Stream' === $dedup_map[ $g_saved_with_job ]['format_label'], 'Format label renders HLS Stream when containerFormat is omitted and hasMP4Fallback is false' );
 
 // 3b. M5: MySQL GET_LOCK() / RELEASE_LOCK() serialization & SQLite transient fallback.
 $wpdb->lock_log    = array();

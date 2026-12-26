@@ -284,4 +284,114 @@ $hub_html = (string) ob_get_clean();
 assert_true( str_contains( $hub_html, 'View Bunny Video Dashboard' ), 'Courses Hub card must render View Bunny Video Dashboard link' );
 assert_true( str_contains( $hub_html, 'admin.php?page=cas-bunny-dashboard' ), 'Courses Hub card must point to page=cas-bunny-dashboard' );
 
+// 5. Item 379 regression: real Bunny Stream List Videos payload (outputCodecs: null, containerFormat omitted)
+//    classifies as Ready and renders an active Spotlight Preview button (not "Preview unavailable"),
+//    while genuine Processing / half-encoded / zero-length / Failed items render "Preview unavailable".
+$list_ready_item = array(
+	'videoLibraryId'       => 734616,
+	'guid'                 => '50a79b27-a32b-4a0f-9d53-81bbc065c7c3',
+	'title'                => 'Introduction to Sketching Tools',
+	'status'               => 4,
+	'encodeProgress'       => 100,
+	'length'               => 166,
+	'availableResolutions' => '360p,480p,720p,240p,1080p',
+	'outputCodecs'         => null,
+	'storageSize'          => 305974599,
+	'width'                => 1920,
+	'height'               => 1080,
+	'framerate'            => 25,
+	'hasMP4Fallback'       => false,
+	'transcodingMessages'  => array(),
+	'views'                => 1,
+	'dateUploaded'         => '2026-12-24T08:58:33.493',
+);
+$list_ready_status = CAS_Bunny_Inventory::classify_status( $list_ready_item );
+assert_true( 'ready' === $list_ready_status['key'] && 'Ready' === $list_ready_status['label'], 'Item 379: real List Videos payload with outputCodecs=null must classify as Ready' );
+$list_half_status = CAS_Bunny_Inventory::classify_status( array_merge( $list_ready_item, array( 'encodeProgress' => 75 ) ) );
+assert_true( 'processing' === $list_half_status['key'] && 'Processing (75%)' === $list_half_status['label'], 'Item 379: encodeProgress < 100 must remain Processing (75%)' );
+$list_zero_status = CAS_Bunny_Inventory::classify_status( array_merge( $list_ready_item, array( 'length' => 0 ) ) );
+assert_true( 'processing' === $list_zero_status['key'], 'Item 379: zero-length video must remain Processing' );
+$list_failed_status = CAS_Bunny_Inventory::classify_status( array_merge( $list_ready_item, array( 'status' => 5 ) ) );
+assert_true( 'failed' === $list_failed_status['key'] && 'Failed' === $list_failed_status['label'], 'Item 379: status=5 must classify as Failed' );
+
+$list_render_inv = array(
+	'summary' => array(
+		'total_count'             => 2,
+		'in_use_count'            => 2,
+		'unassociated_count'      => 0,
+		'processing_failed_count' => 1,
+		'total_storage_bytes'     => 305974599,
+		'total_storage_formatted' => '291.8 MB',
+		'grace_days'              => 7,
+		'next_sweep_ts'           => $t0 + 12 * HOUR_IN_SECONDS,
+		'next_sweep_uk'           => $sw['uk'],
+		'next_sweep_hk'           => $sw['hk'],
+		'generated_at'            => $t0,
+		'generated_uk'            => $gn['uk'],
+		'generated_hk'            => $gn['hk'],
+	),
+	'videos'  => array(
+		array(
+			'guid'                     => $list_ready_item['guid'],
+			'title'                    => $list_ready_item['title'],
+			'status_key'               => $list_ready_status['key'],
+			'status_label'             => $list_ready_status['label'],
+			'duration_formatted'       => CAS_Bunny_Inventory::format_duration( $list_ready_item['length'] ),
+			'storage_formatted'        => CAS_Bunny_Inventory::format_bytes( $list_ready_item['storageSize'] ),
+			'resolution_label'         => CAS_Bunny_Inventory::format_resolution_encoding( $list_ready_item ),
+			'format_label'             => CAS_Bunny_Inventory::format_container_label( $list_ready_item ),
+			'views'                    => $list_ready_item['views'],
+			'thumbnail_url'            => '',
+			'uploaded_uk'              => $up['uk'],
+			'uploaded_hk'              => $up['hk'],
+			'associated'               => true,
+			'in_trash'                 => false,
+			'protected'                => true,
+			'course_title'             => 'Watercolour Trees',
+			'course_status'            => 'publish',
+			'course_status_label'      => 'Published',
+			'placement_label'          => 'Lesson: Introduction to Sketching Tools',
+			'trash_note'               => '',
+			'estimated_purge_at'       => null,
+			'estimated_purge_uk'       => '',
+			'estimated_purge_hk'       => '',
+			'estimated_purge_relative' => '',
+			'preview_url'              => 'https://iframe.mediadelivery.net/embed/734616/50a79b27-a32b-4a0f-9d53-81bbc065c7c3?autoplay=false&preload=false&token=signedtok999&expires=1800000000',
+		),
+		array(
+			'guid'                     => '99999999-9999-4999-8999-999999999999',
+			'title'                    => 'Half Encoded Clip',
+			'status_key'               => $list_half_status['key'],
+			'status_label'             => $list_half_status['label'],
+			'duration_formatted'       => '2:46',
+			'storage_formatted'        => '120.0 MB',
+			'resolution_label'         => '1080p · 1920×1080 · 25 fps',
+			'format_label'             => 'HLS Stream',
+			'views'                    => 0,
+			'thumbnail_url'            => '',
+			'uploaded_uk'              => $up['uk'],
+			'uploaded_hk'              => $up['hk'],
+			'associated'               => true,
+			'in_trash'                 => false,
+			'protected'                => true,
+			'course_title'             => 'Watercolour Trees',
+			'course_status'            => 'draft',
+			'course_status_label'      => 'Draft',
+			'placement_label'          => 'Lesson: Half Encoded Clip',
+			'trash_note'               => '',
+			'estimated_purge_at'       => null,
+			'estimated_purge_uk'       => '',
+			'estimated_purge_hk'       => '',
+			'estimated_purge_relative' => '',
+			'preview_url'              => '',
+		),
+	),
+);
+$list_render_html = CAS_Bunny_Dashboard::render_markup( $list_render_inv, '#', '#', false );
+assert_true( str_contains( $list_render_html, 'data-cas-status="ready"' ), 'Item 379: Ready row renders data-cas-status="ready"' );
+assert_true( str_contains( $list_render_html, 'aria-label="Preview Introduction to Sketching Tools"' ), 'Item 379: Ready row renders active Spotlight preview trigger' );
+assert_true( str_contains( $list_render_html, 'cas-bd-pill--status-ready">Ready</span>' ), 'Item 379: Ready row renders Ready pill' );
+assert_true( str_contains( $list_render_html, 'cas-bd-pill--status-processing">Processing (75%)</span>' ), 'Item 379: Half-encoded row renders Processing (75%) pill' );
+assert_true( 1 === substr_count( $list_render_html, 'Preview unavailable' ), 'Item 379: Exactly one row (the half-encoded video) renders Preview unavailable' );
+
 echo "PASS: read-only Bunny Video Dashboard access control, secret-free markup, UK/HK purge display, and Courses Hub card link\n";
