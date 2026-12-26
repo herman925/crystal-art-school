@@ -215,6 +215,11 @@ class Assoc_Fake_WPDB {
 	public $last_error  = '';
 	public $lock_return = 1;
 	public $lock_log    = array();
+	public $jobs_by_id  = array();
+	public $count_video_all    = 0;
+	public $count_video_valid  = 0;
+	public $count_video_active = 0;
+	public $active_video_rows  = array();
 
 	public function esc_like( $s ) { return addcslashes( $s, '_%\\' ); }
 	public function prepare( $query, ...$args ) {
@@ -227,6 +232,19 @@ class Assoc_Fake_WPDB {
 	}
 	public function get_var( $sql ) {
 		if ( str_contains( $sql, 'SHOW TABLES LIKE' ) ) { return null; }
+		if ( str_contains( $sql, 'SELECT id FROM' ) && str_contains( $sql, 'request_key=' ) ) {
+			if ( preg_match( "/request_key='([^']+)'/", $sql, $m ) ) {
+				foreach ( $this->jobs_by_id as $jid => $jrow ) {
+					if ( ( $jrow['request_key'] ?? '' ) === $m[1] ) { return $jid; }
+				}
+			}
+			return null;
+		}
+		if ( str_contains( $sql, 'SELECT COUNT(*)' ) ) {
+			if ( str_contains( $sql, "state IN ('creating','uploading','processing')" ) ) { return $this->count_video_active; }
+			if ( str_contains( $sql, "state NOT IN ('failed','cancelled')" ) ) { return $this->count_video_valid; }
+			return $this->count_video_all;
+		}
 		if ( str_contains( $sql, 'GET_LOCK' ) ) {
 			$this->lock_log[] = $sql;
 			if ( str_contains( $sql, 'cas-bunny-purge-' ) ) {
@@ -251,6 +269,44 @@ class Assoc_Fake_WPDB {
 		}
 		return null;
 	}
+	public function get_row( $sql, $output = OBJECT ) {
+		if ( preg_match( "/WHERE id='([a-f0-9]{32})'/", $sql, $m ) ) {
+			return $this->jobs_by_id[ $m[1] ] ?? null;
+		}
+		return null;
+	}
+	public function insert( $table, $data ) {
+		$this->jobs_by_id[ $data['id'] ] = array_merge( array( 'revision' => 0, 'selection' => 'keep', 'selected_id' => '', 'video_id' => '', 'context_id' => '' ), $data );
+		return 1;
+	}
+	public function update( $table, $data, $where ) {
+		if ( isset( $where['id'], $this->jobs_by_id[ $where['id'] ] ) ) {
+			$this->jobs_by_id[ $where['id'] ] = array_merge( $this->jobs_by_id[ $where['id'] ], $data );
+		}
+		return 1;
+	}
+	public function query( $sql ) {
+		if ( preg_match( "/SET state='(uploading|unknown)' WHERE id='([a-f0-9]{32})'/", $sql, $m ) && isset( $this->jobs_by_id[ $m[2] ] ) ) {
+			$this->jobs_by_id[ $m[2] ]['state'] = $m[1];
+			return 1;
+		}
+		if ( preg_match( "/SET state='cancelled' WHERE id='([a-f0-9]{32})'/", $sql, $m ) && isset( $this->jobs_by_id[ $m[1] ] ) ) {
+			if ( in_array( $this->jobs_by_id[ $m[1] ]['state'], array( 'creating', 'uploading', 'processing', 'failed', 'unknown' ), true ) ) {
+				$this->jobs_by_id[ $m[1] ]['state'] = 'cancelled';
+				return 1;
+			}
+			return 0;
+		}
+		if ( preg_match( "/SET state='([^']+)',data='(.*)' WHERE id='([a-f0-9]{32})'/s", $sql, $m ) && isset( $this->jobs_by_id[ $m[3] ] ) ) {
+			if ( ! in_array( $this->jobs_by_id[ $m[3] ]['state'], array( 'cancelled', 'unknown' ), true ) ) {
+				$this->jobs_by_id[ $m[3] ]['state'] = $m[1];
+				$this->jobs_by_id[ $m[3] ]['data']  = stripslashes( $m[2] );
+				return 1;
+			}
+			return 0;
+		}
+		return 1;
+	}
 	public function get_col( $sql ) {
 		if ( preg_match( "/WHERE post_id = (\d+) AND meta_key = '_video'/", $sql, $m ) ) {
 			$pid = (int) $m[1];
@@ -262,6 +318,9 @@ class Assoc_Fake_WPDB {
 		return array();
 	}
 	public function get_results( $sql, $output = OBJECT ) {
+		if ( str_contains( $sql, 'SELECT target,course_id,lesson_id,state,data FROM' ) ) {
+			return $this->active_video_rows;
+		}
 		$rows = array();
 		// 1. _video scan for collect_wp_references()
 		if ( str_contains( $sql, "pm.meta_key = '_video'" ) && str_contains( $sql, 'LEFT JOIN' ) ) {
@@ -713,4 +772,121 @@ assert_true( ! empty( $hb['cas_bunny_rest_nonce'] ), 'Heartbeat refreshes wp_res
 $catalog = CAS_Bunny_Association::build_catalog();
 assert_true( 2 === count( $catalog['courses'] ), 'Catalog lists editable non-trashed non-auto-draft courses (34, 35)' );
 
-echo "PASS: Bunny video association server-side controls (assign, highlights consent, move+replace 1-to-1, dual course duration sync, disassociate, authz, guard_meta, external refs, edit_lock, optimistic concurrency, purge lock, Heartbeat)\n";
+// =========================================================================
+// 14. Item 387: Dashboard Library Upload REST routes (/cas-bunny/v1/uploads*)
+// =========================================================================
+assert_true( isset( $GLOBALS['test_rest_routes']['cas-bunny/v1/uploads'] ), 'POST /cas-bunny/v1/uploads route registered' );
+assert_true( isset( $GLOBALS['test_rest_routes']['cas-bunny/v1/uploads/(?P<id>[a-f0-9]{32})'] ), 'GET /cas-bunny/v1/uploads/{id} route registered' );
+assert_true( isset( $GLOBALS['test_rest_routes']['cas-bunny/v1/uploads/(?P<id>[a-f0-9]{32})/authorisation'] ), 'POST /cas-bunny/v1/uploads/{id}/authorisation route registered' );
+assert_true( isset( $GLOBALS['test_rest_routes']['cas-bunny/v1/uploads/(?P<id>[a-f0-9]{32})/received'] ), 'POST /cas-bunny/v1/uploads/{id}/received route registered' );
+assert_true( isset( $GLOBALS['test_rest_routes']['cas-bunny/v1/uploads/(?P<id>[a-f0-9]{32})/cancel'] ), 'POST /cas-bunny/v1/uploads/{id}/cancel route registered' );
+
+// Authz on library_create: unauthenticated 401, subscriber 403, cas_owner & cas_dev allowed.
+$GLOBALS['test_user'] = array( 'id' => 0, 'is_admin' => false, 'is_content' => false, 'denied_posts' => array() );
+$lib_unauth = CAS_Bunny_Dashboard::rest_create_upload( new Fake_REST_Request( array( 'target_type' => 'library', 'post_id' => 0, 'title' => 'Clip' ) ) );
+assert_true( is_wp_error( $lib_unauth ) && 401 === (int) $lib_unauth->get_error_data()['status'], 'Item 387: Unauthenticated upload denied 401' );
+
+$GLOBALS['test_user'] = array( 'id' => 99, 'is_admin' => false, 'is_content' => false, 'denied_posts' => array() );
+$lib_sub = CAS_Bunny_Dashboard::rest_create_upload( new Fake_REST_Request( array( 'target_type' => 'library', 'post_id' => 0, 'title' => 'Clip' ) ) );
+assert_true( is_wp_error( $lib_sub ) && 403 === (int) $lib_sub->get_error_data()['status'], 'Item 387: Subscriber upload denied 403' );
+
+// Switch to cas_owner (manage_cas_content).
+$GLOBALS['test_user'] = array( 'id' => 10, 'is_admin' => false, 'is_content' => true, 'denied_posts' => array() );
+
+// Title sanitization, clamping, and empty fallback.
+assert_true( 'Untitled Video' === CAS_Bunny_Uploader::sanitize_library_title( "   \n\t  " ), 'Empty library title falls back to Untitled Video' );
+assert_true( 200 === strlen( CAS_Bunny_Uploader::sanitize_library_title( str_repeat( 'A', 260 ) ) ), 'Library title clamped to 200 characters' );
+assert_true( 'Watercolour Demo' === CAS_Bunny_Uploader::sanitize_library_title( "Watercolour\x00\n   Demo" ), 'Library title strips control chars and collapses spaces' );
+
+// Reject non-library target_type or non-zero post_id on dashboard endpoint.
+$lib_bad_target = CAS_Bunny_Dashboard::rest_create_upload( new Fake_REST_Request( array( 'target_type' => 'lesson', 'post_id' => 101, 'title' => 'Bad' ) ) );
+assert_true( is_wp_error( $lib_bad_target ) && 400 === (int) $lib_bad_target->get_error_data()['status'], 'Non-library target_type rejected 400' );
+
+// Mock Bunny provider responses for create & status refresh.
+$g_lib_new    = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+$g_lib_cancel = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
+$lib_provider_seq = 0;
+$lib_provider_ready = false;
+add_filter( 'cas_bunny_provider_response', static function ( $prev, $method, $video, $body ) use ( $g_lib_new, $g_lib_cancel, &$lib_provider_seq, &$lib_provider_ready ) {
+	if ( 'POST' === $method && '' === $video ) {
+		$lib_provider_seq++;
+		$guid = 1 === $lib_provider_seq ? $g_lib_new : $g_lib_cancel;
+		return array( 'response' => array( 'code' => 200 ), 'body' => json_encode( array( 'guid' => $guid, 'videoLibraryId' => 734616 ) ) );
+	}
+	if ( 'GET' === $method && $video === $g_lib_new ) {
+		return array(
+			'response' => array( 'code' => 200 ),
+			'body'     => json_encode( array(
+				'guid'                 => $g_lib_new,
+				'videoLibraryId'       => 734616,
+				'status'               => $lib_provider_ready ? 4 : 3,
+				'encodeProgress'       => $lib_provider_ready ? 100 : 55,
+				'length'               => $lib_provider_ready ? 185 : 0,
+				'availableResolutions' => $lib_provider_ready ? '720p,1080p' : '',
+				'outputCodecs'         => null,
+			) ),
+		);
+	}
+	return $prev;
+}, 10, 4 );
+
+// Quota enforcement: 2 active jobs -> 429; 20 daily valid -> 429; 40 raw -> 429.
+$wpdb->count_video_active = 2;
+$wpdb->active_video_rows  = array( array( 'target' => 'library', 'course_id' => 0, 'lesson_id' => 0, 'state' => 'uploading', 'data' => json_encode( array( 'title' => 'Existing Clip' ) ) ) );
+$q_active = CAS_Bunny_Dashboard::rest_create_upload( new Fake_REST_Request( array( 'target_type' => 'library', 'post_id' => 0, 'title' => 'Blocked' ) ) );
+assert_true( is_wp_error( $q_active ) && 429 === (int) $q_active->get_error_data()['status'] && str_contains( $q_active->get_error_message(), 'Existing Clip (Library upload)' ), 'Active quota 429 names library upload' );
+$wpdb->count_video_active = 0;
+
+$wpdb->count_video_valid = 20;
+$q_daily = CAS_Bunny_Dashboard::rest_create_upload( new Fake_REST_Request( array( 'target_type' => 'library', 'post_id' => 0, 'title' => 'Blocked Daily' ) ) );
+assert_true( is_wp_error( $q_daily ) && 429 === (int) $q_daily->get_error_data()['status'], 'Daily 20 valid quota enforced 429' );
+$wpdb->count_video_valid = 0;
+
+$wpdb->count_video_all = 40;
+$q_raw = CAS_Bunny_Dashboard::rest_create_upload( new Fake_REST_Request( array( 'target_type' => 'library', 'post_id' => 0, 'title' => 'Blocked Raw' ) ) );
+assert_true( is_wp_error( $q_raw ) && 429 === (int) $q_raw->get_error_data()['status'], 'Daily 40 raw safety cap enforced 429' );
+$wpdb->count_video_all = 0;
+
+// Full lifecycle: create -> authorisation (with server now) -> received -> status (processing -> ready) -> cancel.
+$GLOBALS['test_audit'] = array();
+$created = CAS_Bunny_Dashboard::rest_create_upload( new Fake_REST_Request( array( 'target_type' => 'library', 'post_id' => 0, 'title' => 'Wet on Wet Wash', 'request' => str_repeat( 'a', 32 ) ) ) );
+assert_true( ! is_wp_error( $created ) && 'uploading' === $created['state'] && $g_lib_new === $created['guid'] && 'library' === $created['target_type'] && 0 === $created['post_id'], 'cas_owner creates library upload job' );
+assert_true( 'bunny_library_upload_created' === $GLOBALS['test_audit'][0]['event'], 'Audit log records bunny_library_upload_created' );
+
+// Idempotent retry with same request key returns existing job without calling Bunny twice.
+$created_again = CAS_Bunny_Dashboard::rest_create_upload( new Fake_REST_Request( array( 'target_type' => 'library', 'post_id' => 0, 'title' => 'Wet on Wet Wash', 'request' => str_repeat( 'a', 32 ) ) ) );
+assert_true( ! is_wp_error( $created_again ) && $created_again['id'] === $created['id'] && 1 === $lib_provider_seq, 'Idempotent request key returns existing library upload job' );
+
+// Authorisation returns endpoint, server now, expires, signature.
+$auth = CAS_Bunny_Dashboard::rest_upload_authorisation( new Fake_REST_Request( array( 'id' => $created['id'] ) ) );
+assert_true( ! is_wp_error( $auth ) && ! empty( $auth['signature'] ) && is_int( $auth['now'] ) && $auth['video'] === $g_lib_new, 'Library /authorisation returns TUS signature and server now' );
+
+// Received records durable timestamp.
+$rcvd = CAS_Bunny_Dashboard::rest_upload_received( new Fake_REST_Request( array( 'id' => $created['id'] ) ) );
+assert_true( ! is_wp_error( $rcvd ) && $rcvd['received'] > 0, 'Library /received records durable receipt timestamp' );
+
+// Status refresh while encoding (55%).
+$st_enc = CAS_Bunny_Dashboard::rest_get_upload( new Fake_REST_Request( array( 'id' => $created['id'] ) ) );
+assert_true( ! is_wp_error( $st_enc ) && 'processing' === $st_enc['state'] && 55 === $st_enc['progress'], 'Library status refresh reports encoding progress 55%' );
+
+// Status refresh once Ready clears inventory cache and reports ready + duration.
+set_transient( CAS_Bunny_Inventory::TRANSIENT_CACHE, array( 'stale' => true ), 60 );
+$lib_provider_ready = true;
+$st_ready = CAS_Bunny_Dashboard::rest_get_upload( new Fake_REST_Request( array( 'id' => $created['id'] ) ) );
+assert_true( ! is_wp_error( $st_ready ) && 'ready' === $st_ready['state'] && 185 === $st_ready['duration'], 'Library status refresh transitions to ready with duration' );
+assert_true( false === get_transient( CAS_Bunny_Inventory::TRANSIENT_CACHE ), 'Inventory cache cleared when library upload reaches ready' );
+
+// Cancel a second in-flight upload (as cas_dev admin to also verify cas_dev access!).
+$GLOBALS['test_user'] = array( 'id' => 1, 'is_admin' => true, 'is_content' => false, 'denied_posts' => array() );
+$created2 = CAS_Bunny_Dashboard::rest_create_upload( new Fake_REST_Request( array( 'target_type' => 'library', 'post_id' => 0, 'title' => 'Admin Cancel Test', 'request' => str_repeat( 'b', 32 ) ) ) );
+assert_true( ! is_wp_error( $created2 ) && 'uploading' === $created2['state'], 'cas_dev creates library upload job' );
+$cancelled = CAS_Bunny_Dashboard::rest_upload_cancel( new Fake_REST_Request( array( 'id' => $created2['id'] ) ) );
+assert_true( ! is_wp_error( $cancelled ) && 'cancelled' === $cancelled['state'], 'Library /cancel marks job cancelled' );
+assert_true( in_array( 'bunny_library_upload_cancelled', array_column( $GLOBALS['test_audit'], 'event' ), true ), 'Audit log records bunny_library_upload_cancelled' );
+
+// Cross-user isolation: cas_owner cannot access cas_dev's library upload job (403).
+$GLOBALS['test_user'] = array( 'id' => 10, 'is_admin' => false, 'is_content' => true, 'denied_posts' => array() );
+$cross_user_err = CAS_Bunny_Dashboard::rest_get_upload( new Fake_REST_Request( array( 'id' => $created2['id'] ) ) );
+assert_true( is_wp_error( $cross_user_err ) && 403 === (int) $cross_user_err->get_error_data()['status'], 'Cross-user library upload access denied 403' );
+
+echo "PASS: Bunny video association + Item 387 dashboard library upload REST controls (assign, highlights consent, move+replace 1-to-1, dual course duration sync, disassociate, authz, guard_meta, external refs, edit_lock, optimistic concurrency, purge lock, Heartbeat, library upload lifecycle & quotas)\n";

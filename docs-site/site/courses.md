@@ -211,7 +211,7 @@ The highlight duration is separate from total course runtime. Lesson films still
 
 ## View Bunny Video Dashboard
 
-On **Content Hub**, open the **Courses** card and select **View Bunny Video Dashboard**. It lists every film in your Bunny Stream library and lets you safely preview, assign, move, replace or unlink **Ready** films. New films are still uploaded inside Course Builder.
+On **Content Hub**, open the **Courses** card and select **View Bunny Video Dashboard**. It lists every film in your Bunny Stream library and lets you safely upload, preview, assign, move, replace or unlink films. Direct uploads and status changes appear in the bottom-right **Activity** drawer, and you can also continue uploading inside Course Builder.
 
 - **At a glance**: summary cards show total films, films in use, unassociated films counting down to removal, total storage and the next automatic cleanup.
 - **Find a film**: filter by **All**, **In Use**, **Unassociated** or **Processing / Failed**, search by title, course, lesson or video ID, or open **Columns** for optional details.

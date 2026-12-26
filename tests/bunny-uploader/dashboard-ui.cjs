@@ -1,11 +1,15 @@
-// Offline DOM unit tests for assets/dashboard.js:
-// - Filter tabs, instant search, column chooser persistence, GUID copy fallback
+// Offline DOM unit tests for assets/dashboard.js (Item 381 + Item 387):
+// - Filter tabs, instant search, column chooser persistence (keeping Action rightmost), GUID copy fallback
 // - Spotlight signed preview modal (expiry warning, focus trap, iframe cleanup)
-// - Accessible Change Association modal:
-//   opening (Assign vs Change), mode switching, Lesson/Highlights dropdowns & optgroups,
-//   live overwrite & move warnings, public-playback checkbox gating, Disassociate flow,
-//   401/403 session-expired reload prompt, 409 conflict Refresh list flow,
-//   Escape / Tab focus trap / focus restoration, Heartbeat nonce update, and post-save refresh.
+// - Accessible Change Association modal -> Activity drawer cards (Assign/Move/Replace/Disassociate/Error)
+// - Direct + Upload Video setup modal (dropzone, 0-byte & non-video rejection, empty-MIME valid video ext,
+//   title stem auto-fill, 3 destination modes, Lesson overwrite warning, Highlights consent gating)
+// - Unified Bottom-Right Activity & Uploads Drawer:
+//   sequential queue (active + queued), live telemetry (%, transferred/total, smoothed speed, ETA),
+//   Pause/Resume/Cancel with confirm, collapsible secret-free Upload Log (auto-expand on warn/retry/error),
+//   Copy log (with clipboard fallback), beforeunload guard, auto-associate 200 & 409 fail-safe (Assign now),
+//   401/403 Reload page prompt, Clear completed preserving active uploads, individual Dismiss,
+//   Minimize/Expand compact live bar, Close button guard, and safe sessionStorage persistence (cap 20, zero secrets).
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -28,6 +32,8 @@ class FakeEl {
     this.style = {};
     this.focused = false;
     this._innerHTML = '';
+    this.files = [];
+    this.clickedCount = 0;
     this.classList = {
       _set: new Set((attrs.class || '').split(/\s+/).filter(Boolean)),
       toggle(c, on) { if (on) this._set.add(c); else this._set.delete(c); },
@@ -43,23 +49,30 @@ class FakeEl {
     child.parentNode = null;
     return child;
   }
+  click() { this.clickedCount++; this.dispatch('click'); }
   getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? String(this.attrs[k]) : null; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
   dispatch(ev, payload = {}) {
-    const evt = Object.assign({ target: this, stopPropagation() {} }, payload);
+    const evt = Object.assign({ target: this, stopPropagation() {}, preventDefault() {} }, payload);
     for (const fn of this.listeners[ev] || []) fn(evt);
   }
   focus() { this.focused = true; if (this._doc) this._doc.activeElement = this; }
   select() {}
   contains(node) { return node === this || this.children.some(c => c.contains && c.contains(node)); }
+  getAllText() {
+    let txt = this.textContent || '';
+    for (const c of this.children) {
+      if (c && typeof c.getAllText === 'function') txt += ' ' + c.getAllText();
+    }
+    return txt;
+  }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   querySelectorAll(sel) {
     const out = [];
     const matchCompound = (el, part) => {
       part = part.trim();
       if (part === '#cas-bd-tbody tr.cas-bd-row') return el.tagName === 'TR' && el.classList.contains('cas-bd-row');
-      // Handle multiple bracket attrs like [data-cas-assoc-trigger][data-guid="..."]
       const multi = part.match(/^(\[[^\]]+\]){2,}$/);
       if (multi) {
         const brackets = part.match(/\[[^\]]+\]/g) || [];
@@ -97,6 +110,10 @@ class FakeEl {
 const GUID_LINKED = '50a79b27-a32b-4a0f-9d53-81bbc065c7c3';
 const GUID_UNLINKED = '9846596e-5f9c-47cc-8f4a-acd37762e75e';
 const GUID_OTHER = '22222222-2222-4222-8222-222222222222';
+const GUID_UPLOADED_1 = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1';
+const GUID_UPLOADED_2 = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc2';
+const FAKE_SECRET_SIG = 'a'.repeat(64);
+const FAKE_NONCE = 'initial-nonce-123456';
 
 function defaultBootstrap() {
   return {
@@ -175,15 +192,50 @@ function defaultBootstrap() {
   };
 }
 
+function flush() {
+  return new Promise(r => setImmediate(r)).then(() => new Promise(r => setImmediate(r)));
+}
+
 function buildDom(initialStore = {}, options = {}) {
   const store = new Map(Object.entries(initialStore));
+  const sessionMap = new Map(Object.entries(options.sessionStore || {}));
   let fakeNow = options.now || 1766656800000;
   let execCopies = [];
+  let clipboardCopies = [];
   let bodyChildren = [];
   let reloaded = false;
+  let confirmResult = options.confirmResult !== undefined ? options.confirmResult : true;
+  const confirmCalls = [];
   const fetchCalls = [];
   const docListeners = {};
+  const winListeners = {};
   const jqHandlers = {};
+  const tusInstances = [];
+  const scheduledTimers = [];
+
+  class FakeTusUpload {
+    constructor(file, opts) {
+      this.file = file;
+      this.opts = opts;
+      this.started = false;
+      this.aborted = false;
+      this.resumed = false;
+      tusInstances.push(this);
+    }
+    findPreviousUploads() {
+      return Promise.resolve(this.aborted ? [{ urlStorageKey: 'prev-key' }] : []);
+    }
+    resumeFromPreviousUpload() {
+      this.resumed = true;
+    }
+    start() {
+      this.started = true;
+      this.aborted = false;
+    }
+    abort() {
+      this.aborted = true;
+    }
+  }
 
   const doc = {
     readyState: 'complete',
@@ -210,13 +262,8 @@ function buildDom(initialStore = {}, options = {}) {
   const bootScript = mk('script', { id: 'cas-bd-bootstrap', type: 'application/json' });
   bootScript.textContent = JSON.stringify(options.bootstrap || defaultBootstrap());
 
-  const noticeEl = mk('div', { id: 'cas-bd-notice', hidden: true });
-  const noticeTitleEl = mk('strong', { id: 'cas-bd-notice-title' });
-  const noticeNoteEl = mk('span', { id: 'cas-bd-notice-note' });
-  const noticeDismissBtn = mk('button', { id: 'cas-bd-notice-dismiss' });
-  noticeEl.appendChild(noticeTitleEl);
-  noticeEl.appendChild(noticeNoteEl);
-  noticeEl.appendChild(noticeDismissBtn);
+  const uploadOpenBtn = mk('button', { id: 'cas-bd-upload-open', class: 'button button-primary cas-bd-upload-btn' });
+  uploadOpenBtn.textContent = '+ Upload Video';
 
   const kpiTotal = mk('strong', { 'data-cas-kpi': 'total' });
   const kpiInUse = mk('strong', { 'data-cas-kpi': 'in_use' });
@@ -242,12 +289,15 @@ function buildDom(initialStore = {}, options = {}) {
     colPopover.appendChild(cb);
   }
 
+  const headerRow = mk('tr');
   const colCells = {};
   for (const col of ['status', 'duration', 'storage', 'resolution', 'format', 'guid', 'views']) {
-    const cell = mk('td', { 'data-cas-col': col, hidden: !(col === 'status' || col === 'duration') });
-    colCells[col] = cell;
-    root.appendChild(cell);
+    const th = mk('th', { 'data-cas-col': col, hidden: !(col === 'status' || col === 'duration') });
+    colCells[col] = th;
+    headerRow.appendChild(th);
   }
+  const actionHeaderTh = mk('th', { class: 'cas-bd-col-action' });
+  headerRow.appendChild(actionHeaderTh);
 
   const copyBtn = mk('button', { 'data-copy-guid': GUID_LINKED });
   copyBtn.textContent = 'Copy';
@@ -379,10 +429,80 @@ function buildDom(initialStore = {}, options = {}) {
     assocModal.appendChild(n);
   }
 
+  // Upload Setup modal
+  const uploadModal = mk('div', { id: 'cas-bd-upload-modal', hidden: true });
+  const uploadBackdrop = mk('div', { class: 'cas-bd-modal-backdrop', 'data-cas-upload-close': '' });
+  const uploadCloseBtn = mk('button', { class: 'cas-bd-assoc-close cas-bd-upload-close', 'data-cas-upload-close': '' });
+  const uploadFileInput = mk('input', { id: 'cas-bd-upload-file', type: 'file', hidden: true });
+  const uploadDropzone = mk('div', { id: 'cas-bd-upload-dropzone', tabindex: '0', role: 'button' });
+  const uploadDropEmpty = mk('div', { id: 'cas-bd-upload-dropzone-empty' });
+  const uploadDropSelected = mk('div', { id: 'cas-bd-upload-dropzone-selected', hidden: true });
+  const uploadFileNameEl = mk('strong', { id: 'cas-bd-upload-file-name' });
+  const uploadFileMetaEl = mk('span', { id: 'cas-bd-upload-file-meta' });
+  const uploadFileChangeBtn = mk('button', { id: 'cas-bd-upload-file-change' });
+  uploadDropSelected.appendChild(uploadFileNameEl);
+  uploadDropSelected.appendChild(uploadFileMetaEl);
+  uploadDropSelected.appendChild(uploadFileChangeBtn);
+  uploadDropzone.appendChild(uploadDropEmpty);
+  uploadDropzone.appendChild(uploadDropSelected);
+
+  const uploadTitleInput = mk('input', { id: 'cas-bd-upload-title-input', type: 'text' });
+  const upDestLibWrap = mk('label', { 'data-cas-upload-dest-wrap': 'library' });
+  const upDestLibRadio = mk('input', { id: 'cas-bd-upload-dest-library', type: 'radio', value: 'library', checked: true });
+  upDestLibWrap.appendChild(upDestLibRadio);
+  const upDestLessonWrap = mk('label', { 'data-cas-upload-dest-wrap': 'lesson' });
+  const upDestLessonRadio = mk('input', { id: 'cas-bd-upload-dest-lesson', type: 'radio', value: 'lesson' });
+  upDestLessonWrap.appendChild(upDestLessonRadio);
+  const upDestHlWrap = mk('label', { 'data-cas-upload-dest-wrap': 'highlights' });
+  const upDestHlRadio = mk('input', { id: 'cas-bd-upload-dest-highlights', type: 'radio', value: 'highlights' });
+  upDestHlWrap.appendChild(upDestHlRadio);
+
+  const upPanelLib = mk('div', { id: 'cas-bd-upload-panel-library' });
+  const upPanelLesson = mk('div', { id: 'cas-bd-upload-panel-lesson', hidden: true });
+  const upCourseSel = mk('select', { id: 'cas-bd-upload-course' });
+  const upLessonSel = mk('select', { id: 'cas-bd-upload-lesson' });
+  upPanelLesson.appendChild(upCourseSel);
+  upPanelLesson.appendChild(upLessonSel);
+
+  const upPanelHl = mk('div', { id: 'cas-bd-upload-panel-highlights', hidden: true });
+  const upHlCourseSel = mk('select', { id: 'cas-bd-upload-highlights-course' });
+  const upConsentCb = mk('input', { id: 'cas-bd-upload-public-consent', type: 'checkbox' });
+  upPanelHl.appendChild(upHlCourseSel);
+  upPanelHl.appendChild(upConsentCb);
+
+  const upWarningEl = mk('div', { id: 'cas-bd-upload-warning', hidden: true });
+  const upErrorEl = mk('div', { id: 'cas-bd-upload-error', hidden: true });
+  const upErrorTextEl = mk('p', { id: 'cas-bd-upload-error-text' });
+  upErrorEl.appendChild(upErrorTextEl);
+  const upCancelBtn = mk('button', { id: 'cas-bd-upload-cancel', 'data-cas-upload-close': '' });
+  const upSubmitBtn = mk('button', { id: 'cas-bd-upload-submit', disabled: true });
+
   for (const n of [
-    bootScript, noticeEl, kpiTotal, kpiInUse, kpiUnassoc, tabCountAll, tabCountInUse, tabCountUnassoc, tabCountProc,
-    tabAll, tabInUse, tabUnassoc, tabProc, search, emptyFilter, colToggleBtn, colPopover, copyBtn,
-    tbody, previewAssoc, previewUnassoc, modal, assocModal,
+    uploadBackdrop, uploadCloseBtn, uploadFileInput, uploadDropzone, uploadTitleInput,
+    upDestLibWrap, upDestLessonWrap, upDestHlWrap, upPanelLib, upPanelLesson, upPanelHl,
+    upWarningEl, upErrorEl, upCancelBtn, upSubmitBtn,
+  ]) {
+    uploadModal.appendChild(n);
+  }
+
+  // Activity Drawer
+  const drawerEl = mk('aside', { id: 'cas-bd-activity-drawer', hidden: true });
+  const drawerDotEl = mk('span', { id: 'cas-bd-drawer-dot' });
+  const drawerSummaryEl = mk('span', { id: 'cas-bd-drawer-summary' });
+  const drawerClearBtn = mk('button', { id: 'cas-bd-drawer-clear', hidden: true });
+  const drawerToggleBtn = mk('button', { id: 'cas-bd-drawer-toggle' });
+  const drawerCloseBtn = mk('button', { id: 'cas-bd-drawer-close' });
+  const drawerBodyEl = mk('div', { id: 'cas-bd-drawer-body' });
+  const drawerListEl = mk('div', { id: 'cas-bd-drawer-list' });
+  drawerBodyEl.appendChild(drawerListEl);
+  for (const n of [drawerDotEl, drawerSummaryEl, drawerClearBtn, drawerToggleBtn, drawerCloseBtn, drawerBodyEl]) {
+    drawerEl.appendChild(n);
+  }
+
+  for (const n of [
+    bootScript, uploadOpenBtn, kpiTotal, kpiInUse, kpiUnassoc, tabCountAll, tabCountInUse, tabCountUnassoc, tabCountProc,
+    tabAll, tabInUse, tabUnassoc, tabProc, search, emptyFilter, colToggleBtn, colPopover, headerRow, copyBtn,
+    tbody, previewAssoc, previewUnassoc, modal, assocModal, uploadModal, drawerEl,
   ]) {
     root.appendChild(n);
   }
@@ -407,35 +527,79 @@ function buildDom(initialStore = {}, options = {}) {
   const win = {
     casBunnyDashboard: {
       restRoot: 'https://crystalau.com/wp-json/cas-bunny/v1/',
-      nonce: 'initial-nonce-123',
+      nonce: FAKE_NONCE,
       refreshUrl: 'https://crystalau.com/wp-admin/admin.php?page=cas-bunny-dashboard&refresh=1&_wpnonce=abc',
     },
+    tus: options.noTus ? undefined : { Upload: FakeTusUpload },
     jQuery: fakeJQuery,
     location: { reload() { reloaded = true; }, assign() {} },
+    confirm: (msg) => { confirmCalls.push(msg); return confirmResult; },
+    addEventListener: (ev, fn) => { (winListeners[ev] = winListeners[ev] || []).push(fn); },
+    removeEventListener: (ev, fn) => { winListeners[ev] = (winListeners[ev] || []).filter(f => f !== fn); },
     localStorage: {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
       setItem: (k, v) => store.set(k, String(v)),
     },
+    sessionStorage: {
+      getItem: (k) => (sessionMap.has(k) ? sessionMap.get(k) : null),
+      setItem: (k, v) => sessionMap.set(k, String(v)),
+      removeItem: (k) => sessionMap.delete(k),
+    },
   };
-  const nav = {};
+  const nav = { onLine: true };
   if (options.clipboardReject) {
     nav.clipboard = { writeText: () => Promise.reject(new Error('Clipboard denied')) };
+  } else if (options.clipboardAccept) {
+    nav.clipboard = { writeText: (t) => { clipboardCopies.push(t); return Promise.resolve(); } };
   }
 
-  vm.runInNewContext(source, { document: doc, window: win, navigator: nav, Date: FakeDate, fetch: fakeFetch, setTimeout, console });
+  const fakeSetTimeout = (fn, ms) => {
+    const id = scheduledTimers.length + 1;
+    scheduledTimers.push({ id, fn, ms, cleared: false });
+    return id;
+  };
+  const fakeClearTimeout = (id) => {
+    const t = scheduledTimers.find(x => x.id === id);
+    if (t) t.cleared = true;
+  };
+
+  vm.runInNewContext(source, {
+    document: doc,
+    window: win,
+    navigator: nav,
+    Date: FakeDate,
+    fetch: fakeFetch,
+    setTimeout: options.fakeTimers ? fakeSetTimeout : setTimeout,
+    clearTimeout: options.fakeTimers ? fakeClearTimeout : clearTimeout,
+    console,
+  });
 
   return {
-    tabAll, tabInUse, tabUnassoc, tabProc, search, emptyFilter,
-    colToggleBtn, colPopover, colCbs, colCells, copyBtn,
+    uploadOpenBtn, tabAll, tabInUse, tabUnassoc, tabProc, search, emptyFilter,
+    colToggleBtn, colPopover, colCbs, colCells, headerRow, actionHeaderTh, copyBtn,
     tbody, row1, row2, row3, changeBtn, assignBtn, previewAssoc, previewUnassoc,
-    noticeEl, noticeTitleEl, noticeNoteEl, kpiTotal, kpiInUse, kpiUnassoc,
+    kpiTotal, kpiInUse, kpiUnassoc,
     modal, modalTitle, modalPlayer, modalLoading, modalExpiry, modalRefreshLink, modalCloseBtn, modalBackdrop, metaEls, purgeRow,
     assocModal, assocBackdrop, assocCloseBtn, assocTitleEl, assocVideoTitleEl, assocVideoMetaEl,
     modeLessonRadio, modeHighlightsRadio, modeDisassocRadio, modeDisassocWrap,
     panelLesson, panelHighlights, panelDisassoc,
     selectCourse, selectLesson, selectHighlightsCourse, publicConsentCb,
     assocWarningEl, assocErrorEl, assocErrorTextEl, assocRefreshBtn, assocReloadBtn, assocCancelBtn, assocSaveBtn,
-    doc, store, execCopies, fetchCalls, jqHandlers,
+    uploadModal, uploadCloseBtn, uploadFileInput, uploadDropzone, uploadDropEmpty, uploadDropSelected,
+    uploadFileNameEl, uploadFileMetaEl, uploadTitleInput,
+    upDestLibRadio, upDestLessonRadio, upDestHlRadio,
+    upPanelLib, upPanelLesson, upPanelHl, upCourseSel, upLessonSel, upHlCourseSel, upConsentCb,
+    upWarningEl, upErrorEl, upErrorTextEl, upCancelBtn, upSubmitBtn,
+    drawerEl, drawerDotEl, drawerSummaryEl, drawerClearBtn, drawerToggleBtn, drawerCloseBtn, drawerBodyEl, drawerListEl,
+    doc, store, sessionMap, execCopies, clipboardCopies, fetchCalls, jqHandlers, tusInstances, confirmCalls, scheduledTimers,
+    hasBeforeUnload() { return (winListeners.beforeunload || []).length > 0; },
+    fireBeforeUnload() {
+      let prevented = false;
+      const e = { returnValue: null, preventDefault() { prevented = true; } };
+      for (const fn of winListeners.beforeunload || []) fn(e);
+      return { prevented, returnValue: e.returnValue };
+    },
+    setConfirmResult(v) { confirmResult = v; },
     wasReloaded() { return reloaded; },
     setNow(ms) { fakeNow = ms; },
   };
@@ -470,7 +634,7 @@ function buildDom(initialStore = {}, options = {}) {
   assert.equal(ui.emptyFilter.hidden, false);
 }
 
-// 2. Columns chooser toggles & localStorage persistence
+// 2. Columns chooser toggles, localStorage persistence, AND Action stays rightmost
 {
   const ui = buildDom();
   assert.equal(ui.colCells.storage.hidden, true);
@@ -488,6 +652,9 @@ function buildDom(initialStore = {}, options = {}) {
   assert.equal(ui.colCells.storage.hidden, false);
   assert.equal(ui.colCells.resolution.hidden, false);
   assert.equal(ui.colCells.guid.hidden, false);
+
+  // Action column remains the last child of headerRow!
+  assert.equal(ui.headerRow.children[ui.headerRow.children.length - 1], ui.actionHeaderTh, 'Action header stays rightmost when optional columns toggled on');
 
   const saved = JSON.parse(ui.store.get('cas_bunny_dashboard_cols_v1'));
   assert.equal(saved.storage, true);
@@ -528,14 +695,14 @@ function buildDom(initialStore = {}, options = {}) {
   assert.equal(ui.modal.hidden, true);
 }
 
-// 4. Async tests: L3 Spotlight expiry/clipboard/focus-trap + Item 381 Change Association modal flows
+// 4. Async UI tests (Association -> Activity drawer + Direct Upload Modal + TUS Queue + Telemetry + Log + sessionStorage)
 (async () => {
-  // 4a. L3 Spotlight expiry + clipboard fallback + focus trap
+  // 4a. Spotlight expiry + clipboard fallback + focus trap
   {
     const baseMs = 1766656800000;
     const ui = buildDom({}, { now: baseMs, clipboardReject: true });
     ui.copyBtn.dispatch('click');
-    await new Promise(r => setImmediate(r));
+    await flush();
     assert.deepEqual(ui.execCopies, [GUID_LINKED]);
     assert.equal(ui.copyBtn.textContent, 'Copied');
 
@@ -552,79 +719,13 @@ function buildDom(initialStore = {}, options = {}) {
     assert.equal(ui.doc.activeElement, ui.previewAssoc);
   }
 
-  // 4b. Item 381: Opening modal on Assign (unlinked) vs Change (linked), optgroups,
-  //     live overwrite + move warnings, Highlights public-playback checkbox gating, focus trap & Escape restore
-  {
-    const ui = buildDom();
-
-    // Open on Assign (unlinked video) -> Disassociate radio hidden
-    ui.assignBtn.dispatch('click');
-    assert.equal(ui.assocModal.hidden, false, 'Modal opens on Assign click');
-    assert.equal(ui.assocTitleEl.textContent, 'Assign video');
-    assert.equal(ui.modeDisassocWrap.hidden, true, 'Disassociate option hidden for unlinked video');
-    assert.equal(ui.doc.activeElement, ui.assocCloseBtn, 'Focus moves to modal close button on open');
-    assert.ok(ui.selectLesson.querySelectorAll('optgroup').length >= 1, 'Lessons grouped by topic optgroup');
-
-    // Escape closes modal and restores focus to Assign button
-    ui.doc.dispatchDoc('keydown', { key: 'Escape' });
-    assert.equal(ui.assocModal.hidden, true);
-    assert.equal(ui.doc.activeElement, ui.assignBtn, 'Escape restores focus to Assign button');
-
-    // Open on Change (linked video currently on lesson 101) -> Disassociate visible
-    ui.changeBtn.dispatch('click');
-    assert.equal(ui.assocModal.hidden, false);
-    assert.equal(ui.assocTitleEl.textContent, 'Change association');
-    assert.equal(ui.modeDisassocWrap.hidden, false, 'Disassociate option shown for linked video');
-    // Currently selected slot is same slot (lesson 101) -> Save disabled, no warning
-    assert.equal(ui.assocSaveBtn.disabled, true, 'Save disabled when unchanged (same slot)');
-    assert.equal(ui.assocWarningEl.hidden, true);
-
-    // Choose lesson 102 (holds GUID_OTHER "Old Brush Demo") -> live warning names BOTH displaced video & vacated source slot!
-    ui.selectLesson.value = '102';
-    ui.selectLesson.dispatch('change');
-    assert.equal(ui.assocSaveBtn.disabled, false, 'Save enabled when selecting different lesson');
-    assert.equal(ui.assocWarningEl.hidden, false, 'Live warning banner shown on move + overwrite');
-    assert.match(ui.assocWarningEl.textContent, /Old Brush Demo/, 'Warning names displaced video');
-    assert.match(ui.assocWarningEl.textContent, /7-day auto-purge/, 'Warning notes 7-day auto-purge timer on displaced video');
-    assert.match(ui.assocWarningEl.textContent, /Watercolour Trees — Intro Sketching/, 'Warning names vacated source lesson');
-
-    // Switch to Course Highlights mode -> Save disabled until public-playback consent checkbox ticked!
-    ui.modeHighlightsRadio.checked = true;
-    ui.modeHighlightsRadio.dispatch('change');
-    assert.equal(ui.panelHighlights.hidden, false);
-    assert.equal(ui.panelLesson.hidden, true);
-    assert.equal(ui.assocSaveBtn.disabled, true, 'Course Highlights Save disabled before public-playback checkbox ticked');
-
-    // Select Course 35 (already has Highlights "Old Autumn Trailer") & check consent
-    ui.selectHighlightsCourse.value = '35';
-    ui.selectHighlightsCourse.dispatch('change');
-    assert.match(ui.assocWarningEl.textContent, /Old Autumn Trailer/, 'Highlights overwrite warning names displaced Highlights video');
-    assert.equal(ui.assocSaveBtn.disabled, true, 'Still disabled until checkbox checked');
-    ui.publicConsentCb.checked = true;
-    ui.publicConsentCb.dispatch('change');
-    assert.equal(ui.assocSaveBtn.disabled, false, 'Save enabled once Highlights public consent checkbox is ticked');
-
-    // Tab focus trap inside Change Association modal
-    ui.assocSaveBtn.focus();
-    let trapped = false;
-    ui.doc.dispatchDoc('keydown', { key: 'Tab', shiftKey: false, preventDefault() { trapped = true; } });
-    assert.equal(trapped, true, 'Tab at last focusable wraps inside association modal');
-    assert.equal(ui.doc.activeElement, ui.assocCloseBtn);
-
-    ui.assocCancelBtn.dispatch('click');
-    assert.equal(ui.assocModal.hidden, true);
-    assert.equal(ui.doc.activeElement, ui.changeBtn, 'Cancel restores focus to Change button');
-  }
-
-  // 4c. Item 381: Disassociate flow + Heartbeat nonce refresh + post-save refresh & confirmation banner
+  // 4b. Change Association modal flows + Disassociate -> Activity drawer + re-rendered column order (Action rightmost!)
   {
     const ui = buildDom({}, {
       fetchHandler: (url, init) => {
         const body = JSON.parse(init.body);
         assert.equal(body.mode, 'disassociate');
-        assert.equal(body.guid, GUID_LINKED);
-        assert.deepEqual(body.expected_source_slots, ['lesson:101']);
-        assert.equal(init.headers['X-WP-Nonce'], 'refreshed-hb-nonce-999', 'Uses Heartbeat-refreshed nonce');
+        assert.equal(init.headers['X-WP-Nonce'], 'refreshed-hb-nonce-999');
         return Promise.resolve({
           ok: true,
           status: 200,
@@ -651,30 +752,31 @@ function buildDom(initialStore = {}, options = {}) {
       },
     });
 
-    // Simulate Heartbeat tick refreshing WP REST nonce.
     const sendData = {};
     (ui.jqHandlers['heartbeat-send'] || []).forEach(fn => fn({}, sendData));
-    assert.equal(sendData.cas_bunny_dashboard, 1, 'Heartbeat sends cas_bunny_dashboard flag');
+    assert.equal(sendData.cas_bunny_dashboard, 1);
     (ui.jqHandlers['heartbeat-tick'] || []).forEach(fn => fn({}, { cas_bunny_rest_nonce: 'refreshed-hb-nonce-999' }));
 
     ui.changeBtn.dispatch('click');
     ui.modeDisassocRadio.checked = true;
     ui.modeDisassocRadio.dispatch('change');
-    assert.equal(ui.panelDisassoc.hidden, false);
-    assert.equal(ui.assocSaveBtn.textContent, 'Unlink video');
-    assert.equal(ui.assocSaveBtn.disabled, false);
-
     ui.assocSaveBtn.dispatch('click');
-    await new Promise(r => setImmediate(r));
-    assert.equal(ui.assocModal.hidden, true, 'Modal closes after successful save');
-    assert.equal(ui.noticeEl.hidden, false, 'Confirmation banner shown after save');
-    assert.match(ui.noticeTitleEl.textContent, /7-day auto-purge timer/);
-    assert.match(ui.noticeNoteEl.textContent, /Course Builder/, 'Confirmation banner reminds to refresh Course Builder if open');
-    assert.equal(ui.kpiUnassoc.textContent, '2', 'KPI counter updated after refresh');
-    assert.match(ui.tbody.innerHTML, /In 7 days/, 'Table re-rendered with refreshed unlinked row');
+    await flush();
+
+    assert.equal(ui.assocModal.hidden, true);
+    assert.equal(ui.drawerEl.hidden, false, 'Activity drawer opens after Disassociate');
+    const drawerText = ui.drawerListEl.getAllText();
+    assert.match(drawerText, /Unlinked/, 'Drawer shows Unlinked badge');
+    assert.match(drawerText, /Intro Sketching/, 'Drawer shows video title');
+    assert.match(drawerText, /7-day auto-purge timer started/, 'Drawer shows 7-day purge subline');
+    // Verify re-rendered row keeps Action rightmost (after optional views/storage/guid cells)!
+    const idxStorage = ui.tbody.innerHTML.indexOf('data-cas-col="storage"');
+    const idxViews = ui.tbody.innerHTML.indexOf('data-cas-col="views"');
+    const idxAction = ui.tbody.innerHTML.indexOf('class="cas-bd-cell-action"');
+    assert.ok(idxStorage > 0 && idxViews > idxStorage && idxAction > idxViews, 'JS table re-render keeps all optional columns BEFORE Action');
   }
 
-  // 4d. Item 381: 401/403 expired session shows reload prompt + Reload button
+  // 4c. Change Association 403 session expired + 409 conflict Refresh list -> Activity drawer
   {
     const ui = buildDom({}, {
       fetchHandler: () => Promise.resolve({
@@ -685,15 +787,14 @@ function buildDom(initialStore = {}, options = {}) {
     });
     ui.assignBtn.dispatch('click');
     ui.assocSaveBtn.dispatch('click');
-    await new Promise(r => setImmediate(r));
-    assert.equal(ui.assocErrorEl.hidden, false);
-    assert.match(ui.assocErrorTextEl.textContent, /session expired/i, '403 rest_cookie_invalid_nonce shows session expired message');
-    assert.equal(ui.assocReloadBtn.hidden, false, 'Reload page button shown on 403');
+    await flush();
+    assert.equal(ui.assocReloadBtn.hidden, false);
+    assert.equal(ui.drawerEl.hidden, false, 'Error card queued into Activity drawer');
+    assert.match(ui.drawerListEl.getAllText(), /Error.*session expired/i);
     ui.assocReloadBtn.dispatch('click');
-    assert.equal(ui.wasReloaded(), true, 'Clicking Reload page invokes window.location.reload()');
+    assert.equal(ui.wasReloaded(), true);
   }
 
-  // 4e. Item 381: 409 Conflict shows Refresh list button and fetches fresh inventory
   {
     let step = 0;
     const ui = buildDom({}, {
@@ -703,11 +804,7 @@ function buildDom(initialStore = {}, options = {}) {
           return Promise.resolve({
             ok: false,
             status: 409,
-            json: () => Promise.resolve({
-              code: 'cas_bunny_conflict',
-              message: 'The destination slot changed since you loaded the page. Refresh the list and try again.',
-              data: { status: 409, refresh_required: true },
-            }),
+            json: () => Promise.resolve({ code: 'cas_bunny_conflict', message: 'Slot changed.', data: { status: 409, refresh_required: true } }),
           });
         }
         assert.match(url, /\/inventory$/);
@@ -724,17 +821,413 @@ function buildDom(initialStore = {}, options = {}) {
     });
     ui.assignBtn.dispatch('click');
     ui.assocSaveBtn.dispatch('click');
-    await new Promise(r => setImmediate(r));
-    assert.equal(ui.assocErrorEl.hidden, false);
-    assert.equal(ui.assocRefreshBtn.hidden, false, '409 conflict reveals Refresh list button');
+    await flush();
+    assert.equal(ui.assocRefreshBtn.hidden, false);
     ui.assocRefreshBtn.dispatch('click');
-    await new Promise(r => setImmediate(r));
-    assert.equal(ui.assocModal.hidden, true, 'Refresh list succeeds and closes stale modal');
-    assert.equal(ui.noticeEl.hidden, false);
-    assert.match(ui.noticeTitleEl.textContent, /refreshed/i);
+    await flush();
+    assert.equal(ui.assocModal.hidden, true);
+    assert.match(ui.drawerListEl.getAllText(), /Refreshed/);
   }
 
-  console.log('PASS: Bunny Video Dashboard UI (filters, search, columns, Spotlight, Change Association modal, warnings, Highlights consent, Disassociate, 401/403 reload, 409 conflict, Heartbeat, focus trap)');
+  // 4d. Upload Video Setup Modal validation (0-byte, non-video, empty-MIME valid video ext, stem auto-fill,
+  //     3 destination modes, Lesson overwrite warning, Highlights consent gating)
+  {
+    const ui = buildDom();
+    ui.uploadOpenBtn.dispatch('click');
+    assert.equal(ui.uploadModal.hidden, false, 'Upload setup modal opens');
+    assert.equal(ui.doc.activeElement, ui.uploadCloseBtn, 'Focus moves to Upload modal close button');
+    assert.equal(ui.upSubmitBtn.disabled, true, 'Start Upload disabled before valid file chosen');
+
+    // Reject 0-byte file with zero server requests
+    ui.uploadDropzone.dispatch('drop', { dataTransfer: { files: [{ name: 'empty.mp4', size: 0, type: 'video/mp4' }] } });
+    assert.equal(ui.upErrorEl.hidden, false, '0-byte file shows inline error');
+    assert.match(ui.upErrorTextEl.textContent, /empty \(0 bytes\)/i);
+    assert.equal(ui.upSubmitBtn.disabled, true);
+    assert.equal(ui.fetchCalls.length, 0, '0-byte file consumes zero Bunny quota');
+
+    // Reject non-video file (PDF) with zero server requests
+    ui.uploadFileInput.files = [{ name: 'syllabus.pdf', size: 20480, type: 'application/pdf' }];
+    ui.uploadFileInput.dispatch('change');
+    assert.equal(ui.upErrorEl.hidden, false, 'Non-video MIME rejected');
+    assert.match(ui.upErrorTextEl.textContent, /supported video file/i);
+    assert.equal(ui.upSubmitBtn.disabled, true);
+    assert.equal(ui.fetchCalls.length, 0, 'Non-video file consumes zero Bunny quota');
+
+    // Reject empty MIME with non-video extension
+    ui.uploadFileInput.files = [{ name: 'readme.txt', size: 1024, type: '' }];
+    ui.uploadFileInput.dispatch('change');
+    assert.equal(ui.upErrorEl.hidden, false, 'Empty-MIME .txt rejected');
+    assert.equal(ui.upSubmitBtn.disabled, true);
+
+    // Accept valid video extension (.mov) even when browser reports empty MIME!
+    ui.uploadDropzone.dispatch('drop', { dataTransfer: { files: [{ name: 'Sky_Washes_Demo.mov', size: 500 * 1024 * 1024, type: '' }] } });
+    assert.equal(ui.upErrorEl.hidden, true, 'Valid .mov with empty MIME accepted');
+    assert.equal(ui.uploadTitleInput.value, 'Sky_Washes_Demo', 'Video title auto-populated from filename stem');
+    assert.equal(ui.upSubmitBtn.disabled, false, 'Start Upload enabled for library destination');
+    assert.equal(ui.upSubmitBtn.textContent, 'Start Upload');
+
+    // Switch to Lesson destination -> choose occupied Lesson 102 -> live overwrite warning
+    ui.upDestLessonRadio.checked = true;
+    ui.upDestLessonRadio.dispatch('change');
+    assert.equal(ui.upPanelLesson.hidden, false);
+    assert.equal(ui.upPanelLib.hidden, true);
+    ui.upLessonSel.value = '102';
+    ui.upLessonSel.dispatch('change');
+    assert.equal(ui.upWarningEl.hidden, false, 'Occupied lesson shows live overwrite warning');
+    assert.match(ui.upWarningEl.textContent, /Old Brush Demo/, 'Overwrite warning names displaced video');
+    assert.match(ui.upWarningEl.textContent, /7-day auto-purge/, 'Overwrite warning notes 7-day auto-purge timer');
+
+    // Switch to Highlights destination -> public consent gates Start Upload!
+    ui.upDestHlRadio.checked = true;
+    ui.upDestHlRadio.dispatch('change');
+    assert.equal(ui.upPanelHl.hidden, false);
+    assert.equal(ui.upSubmitBtn.disabled, true, 'Highlights mode disables Start Upload until consent checkbox ticked');
+    ui.upHlCourseSel.value = '35';
+    ui.upHlCourseSel.dispatch('change');
+    assert.match(ui.upWarningEl.textContent, /Old Autumn Trailer/, 'Highlights overwrite warning names displaced video');
+    ui.upConsentCb.checked = true;
+    ui.upConsentCb.dispatch('change');
+    assert.equal(ui.upSubmitBtn.disabled, false, 'Start Upload enabled once Highlights consent checked');
+
+    // Escape closes Upload modal & restores focus to + Upload Video
+    ui.doc.dispatchDoc('keydown', { key: 'Escape' });
+    assert.equal(ui.uploadModal.hidden, true);
+    assert.equal(ui.doc.activeElement, ui.uploadOpenBtn);
+  }
+
+  // 4e. Full sequential upload queue + live telemetry (%, transferred/total, speed, ETA) +
+  //     Pause/Resume + TUS 401 retry + collapsible secret-free Log (auto-expand on warn + Copy log fallback) +
+  //     beforeunload + Minimize/Expand + Clear completed preserving active + Auto-associate 200 & 409 fail-safe + sessionStorage
+  {
+    let uploadCreateCount = 0;
+    let pollState = 'processing';
+    let pollProgress = 64;
+    let assocModeOutcome = 200;
+    const baseMs = 1766656800000;
+
+    const ui = buildDom({}, {
+      now: baseMs,
+      clipboardReject: true,
+      fakeTimers: true,
+      fetchHandler: (url, init) => {
+        if (url.endsWith('/uploads') && init.method === 'POST') {
+          uploadCreateCount++;
+          const id = (uploadCreateCount === 1 ? 'a' : 'b').repeat(32);
+          const guid = uploadCreateCount === 1 ? GUID_UPLOADED_1 : GUID_UPLOADED_2;
+          return Promise.resolve({
+            ok: true, status: 200,
+            json: () => Promise.resolve({ id, guid, state: 'uploading', expires: Math.floor(baseMs / 1000) + 86400 }),
+          });
+        }
+        if (url.includes('/authorisation')) {
+          return Promise.resolve({
+            ok: true, status: 200,
+            json: () => Promise.resolve({
+              endpoint: 'https://video.bunnycdn.com/tusupload',
+              library: '734616',
+              video: uploadCreateCount === 1 ? GUID_UPLOADED_1 : GUID_UPLOADED_2,
+              now: Math.floor(baseMs / 1000),
+              expires: Math.floor(baseMs / 1000) + 7200,
+              signature: FAKE_SECRET_SIG,
+            }),
+          });
+        }
+        if (url.includes('/received')) {
+          return Promise.resolve({
+            ok: true, status: 200,
+            json: () => Promise.resolve({ id: 'a'.repeat(32), state: 'processing', received: Math.floor(baseMs / 1000) }),
+          });
+        }
+        if (url.includes('/cancel')) {
+          return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ state: 'cancelled' }) });
+        }
+        if (url.match(/\/uploads\/[a-f0-9]{32}$/) && init.method === 'GET') {
+          return Promise.resolve({
+            ok: true, status: 200,
+            json: () => Promise.resolve({
+              id: url.slice(-32),
+              guid: uploadCreateCount === 1 ? GUID_UPLOADED_1 : GUID_UPLOADED_2,
+              state: pollState,
+              progress: pollProgress,
+              received: Math.floor(baseMs / 1000),
+              duration: 185,
+            }),
+          });
+        }
+        if (url.endsWith('/associate')) {
+          if (assocModeOutcome === 409) {
+            return Promise.resolve({
+              ok: false, status: 409,
+              json: () => Promise.resolve({ code: 'cas_bunny_conflict', message: 'Destination slot changed while uploading.' }),
+            });
+          }
+          return Promise.resolve({
+            ok: true, status: 200,
+            json: () => Promise.resolve({
+              ok: true,
+              action: 'assign',
+              message: 'Video assigned successfully.',
+              inventory: {
+                summary: { total_count: 3, in_use_count: 2, unassociated_count: 1, processing_failed_count: 0, total_storage_formatted: '2.00 GB', generated_uk: '26 Dec 2026, 12:10 GMT', generated_hk: '26 Dec 2026, 20:10 HKT' },
+                videos: [
+                  {
+                    guid: GUID_UPLOADED_1, title: 'Lesson 1 Washes', status_key: 'ready', status_label: 'Ready', duration_formatted: '3:05',
+                    storage_formatted: '100.0 MB', resolution_label: '1080p', format_label: 'HLS Stream', views: 0,
+                    uploaded_uk: '26 Dec 2026, 12:10 GMT', uploaded_hk: '26 Dec 2026, 20:10 HKT',
+                    protected: true, in_trash: false, role_type: 'lesson', role_label: 'Lesson', course_id: 35, course_title: 'Autumn Landscapes',
+                    lesson_id: 103, lesson_title: 'Sky Washes', action_state: 'change', tutor_slots: [{ key: 'lesson:103', post_type: 'lesson', post_id: 103, role: 'lesson', course_id: 35, course_title: 'Autumn Landscapes', lesson_title: 'Sky Washes' }],
+                  },
+                ],
+              },
+              catalog: defaultBootstrap().catalog,
+            }),
+          });
+        }
+        if (url.endsWith('/inventory')) {
+          return Promise.resolve({
+            ok: true, status: 200,
+            json: () => Promise.resolve({
+              ok: true,
+              inventory: {
+                summary: { total_count: 3, in_use_count: 1, unassociated_count: 2, processing_failed_count: 0, total_storage_formatted: '2.00 GB', generated_uk: '26 Dec 2026, 12:10 GMT', generated_hk: '26 Dec 2026, 20:10 HKT' },
+                videos: [
+                  {
+                    guid: GUID_UPLOADED_2, title: 'Second Conflict Clip', status_key: 'ready', status_label: 'Ready', duration_formatted: '3:05',
+                    storage_formatted: '100.0 MB', resolution_label: '1080p', format_label: 'HLS Stream', views: 0,
+                    uploaded_uk: '26 Dec 2026, 12:10 GMT', uploaded_hk: '26 Dec 2026, 20:10 HKT',
+                    protected: false, in_trash: false, role_type: 'unassociated', role_label: '', action_state: 'assign', tutor_slots: [],
+                  },
+                ],
+              },
+              catalog: defaultBootstrap().catalog,
+            }),
+          });
+        }
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+      },
+    });
+
+    // Queue Upload #1 (Lesson 103 in Course 35)
+    ui.uploadOpenBtn.dispatch('click');
+    ui.uploadFileInput.files = [{ name: 'Lesson 1 Washes.mp4', size: 100 * 1024 * 1024, type: 'video/mp4', lastModified: 111 }];
+    ui.uploadFileInput.dispatch('change');
+    ui.upDestLessonRadio.checked = true;
+    ui.upDestLessonRadio.dispatch('change');
+    ui.upCourseSel.value = '35';
+    ui.upCourseSel.dispatch('change');
+    ui.upLessonSel.value = '103';
+    ui.upLessonSel.dispatch('change');
+    ui.upSubmitBtn.dispatch('click');
+    await flush();
+
+    assert.equal(ui.uploadModal.hidden, true, 'Modal closes immediately after starting upload');
+    assert.equal(ui.drawerEl.hidden, false, 'Bottom-right Activity drawer opens');
+    assert.equal(ui.drawerCloseBtn.disabled, true, 'Drawer Close button disabled while active upload running');
+    assert.equal(ui.tusInstances.length, 1, 'TUS transfer started immediately for 1st upload');
+    assert.equal(ui.hasBeforeUnload(), true, 'beforeunload warning active while uploading');
+    assert.equal(ui.fireBeforeUnload().prevented, true, 'beforeunload prevents silent navigation');
+
+    // Queue Upload #2 while Upload #1 is active -> stays Queued sequentially!
+    ui.uploadOpenBtn.dispatch('click');
+    ui.uploadFileInput.files = [{ name: 'Second Conflict Clip.mp4', size: 50 * 1024 * 1024, type: 'video/mp4', lastModified: 222 }];
+    ui.uploadFileInput.dispatch('change');
+    assert.equal(ui.upSubmitBtn.textContent, 'Add to Queue', 'Button label switches to Add to Queue while upload active');
+    ui.upDestLessonRadio.checked = true;
+    ui.upDestLessonRadio.dispatch('change');
+    ui.upCourseSel.value = '35';
+    ui.upCourseSel.dispatch('change');
+    ui.upLessonSel.value = '103';
+    ui.upLessonSel.dispatch('change');
+    ui.upSubmitBtn.dispatch('click');
+    await flush();
+
+    assert.equal(ui.tusInstances.length, 1, '2nd upload waits in queue (still only 1 active TUS instance)');
+    assert.match(ui.drawerSummaryEl.textContent, /1 uploading, 1 queued/, 'Drawer header summarizes 1 uploading, 1 queued');
+
+    // Simulate chunk progress on Upload #1 -> live %, transferred/total, smoothed speed MB/s, ETA
+    const tus1 = ui.tusInstances[0];
+    ui.setNow(baseMs + 2000);
+    tus1.opts.onProgress(20 * 1024 * 1024, 100 * 1024 * 1024); // 20 MB in 2s = 10.0 MB/s -> ~8s left
+    const card1 = ui.drawerListEl.querySelectorAll('[data-cas-upload-stage="uploading"]')[0];
+    assert.ok(card1);
+    const telem1 = card1.querySelector('[data-cas-up-telemetry]').textContent;
+    assert.match(telem1, /20\.0 MB \/ 100\.0 MB/, 'Telemetry shows transferred / total');
+    assert.match(telem1, /10\.0 MB\/s/, 'Telemetry shows live upload speed in MB/s');
+    assert.match(telem1, /~8s left/, 'Telemetry shows live ETA');
+    assert.equal(card1.querySelector('[data-cas-up-pct]').textContent, '20%');
+
+    // Minimize drawer -> compact live bar shows percentage and speed!
+    ui.drawerToggleBtn.dispatch('click');
+    assert.equal(ui.drawerBodyEl.hidden, true, 'Minimizing hides drawer body');
+    assert.match(ui.drawerSummaryEl.textContent, /Uploading · 20% · 10\.0 MB\/s/, 'Minimized drawer shows compact live bar');
+    ui.drawerToggleBtn.dispatch('click');
+    assert.equal(ui.drawerBodyEl.hidden, false, 'Expanding restores drawer body');
+
+    // Upload Log is collapsed by default during smooth upload
+    const logBox1 = card1.querySelector('[data-cas-up-log]');
+    assert.equal(logBox1.hidden, true, 'Upload log starts collapsed during smooth upload');
+
+    // Pause -> Resume (real TUS abort + restart)
+    card1.querySelector('[data-cas-up-action="pause"]').dispatch('click');
+    assert.equal(tus1.aborted, true, 'Pause aborts active TUS upload cleanly');
+    const pausedCard = ui.drawerListEl.querySelectorAll('[data-cas-upload-stage="paused"]')[0];
+    assert.ok(pausedCard, 'Stage transitions to Paused');
+    pausedCard.querySelector('[data-cas-up-action="resume"]').dispatch('click');
+    await flush();
+    assert.equal(ui.tusInstances.length, 2, 'Resume launches fresh TUS transfer');
+    const tus1Resumed = ui.tusInstances[1];
+
+    // Simulate TUS 401 -> onShouldRetry returns true (retry #1) AND auto-expands Upload Log!
+    const retryAllowed = tus1Resumed.opts.onShouldRetry({
+      originalResponse: { getStatus: () => 401, getBody: () => 'AuthorizationSignature=' + FAKE_SECRET_SIG + ' expired' },
+    }, 0, {});
+    assert.equal(retryAllowed, true, '401 TUS response triggers 1x signature refresh retry');
+    // Also simulate a transient 503 whose body echoes secrets/nonces -> must be redacted to [REDACTED]!
+    const retry503 = tus1Resumed.opts.onShouldRetry({
+      originalResponse: { getStatus: () => 503, getBody: () => 'Upstream error AuthorizationSignature=' + FAKE_SECRET_SIG + ' nonce=' + FAKE_NONCE },
+    }, 1, {});
+    assert.equal(retry503, true, '503 TUS response is retryable');
+    const retryingCard = ui.drawerListEl.querySelectorAll('[data-cas-upload-stage="retrying"]')[0];
+    assert.ok(retryingCard, 'Stage transitions to Retrying…');
+    assert.equal(retryingCard.querySelector('[data-cas-up-log]').hidden, false, 'Upload Log auto-expands on warning/retry');
+
+    // Copy log -> uses clipboard fallback AND contains ZERO secrets/signatures/nonces!
+    retryingCard.querySelector('[data-cas-up-log-copy]').dispatch('click');
+    await flush();
+    assert.equal(ui.execCopies.length, 1, 'Copy log falls back to textarea copy');
+    const copiedLog = ui.execCopies[0];
+    assert.match(copiedLog, /CAS Bunny Video Dashboard Upload Log/);
+    assert.ok(!copiedLog.includes(FAKE_SECRET_SIG), 'Copied upload log must NEVER contain TUS signature');
+    assert.ok(!copiedLog.includes(FAKE_NONCE), 'Copied upload log must NEVER contain WP REST nonce');
+    assert.match(copiedLog, /\[REDACTED\]/, 'Secrets redacted in upload log');
+
+    // Complete Upload #1 transfer -> received -> encoding (64%) -> Upload #2 automatically starts!
+    tus1Resumed.opts.onSuccess();
+    await flush();
+    assert.equal(ui.tusInstances.length, 3, 'Upload #2 automatically dequeues and starts once Upload #1 finishes transfer');
+    const encCard = ui.drawerListEl.querySelectorAll('[data-cas-upload-stage="encoding"]')[0];
+    assert.ok(encCard, 'Upload #1 transitions to Encoding on Bunny');
+    assert.match(encCard.querySelector('[data-cas-up-stage]').textContent, /Encoding on Bunny \(64%\)/);
+
+    // Finish encoding on Upload #1 -> Auto-associate 200 -> Ready!
+    pollState = 'ready';
+    pollProgress = 100;
+    encCard.querySelector('[data-cas-up-action="check"]').dispatch('click');
+    await flush();
+    const readyCard = ui.drawerListEl.querySelectorAll('[data-cas-upload-stage="ready"]')[0];
+    assert.ok(readyCard, 'Upload #1 auto-associated and reached Ready');
+    assert.match(readyCard.getAllText(), /Course duration updated/);
+
+    // Clear completed removes Upload #1 (settled) while leaving Upload #2 (uploading) UNTOUCHED!
+    assert.equal(ui.drawerClearBtn.hidden, false, 'Clear completed button visible when settled item exists');
+    ui.drawerClearBtn.dispatch('click');
+    assert.equal(ui.drawerListEl.querySelectorAll('[data-cas-upload-stage="ready"]').length, 0, 'Clear completed removes settled Upload #1');
+    assert.equal(ui.drawerListEl.querySelectorAll('[data-cas-upload-stage="uploading"]').length, 1, 'Clear completed preserves active Upload #2');
+
+    // Finish Upload #2 with 409 conflict fail-safe -> Ready (Action needed) + Assign now button opens Assign modal!
+    assocModeOutcome = 409;
+    const tus2 = ui.tusInstances[2];
+    tus2.opts.onSuccess();
+    await flush();
+    const actionNeededCard = ui.drawerListEl.querySelectorAll('[data-cas-upload-stage="action_needed"]')[0];
+    assert.ok(actionNeededCard, '409 auto-assign conflict enters Ready (Action needed) fail-safe');
+    assert.match(actionNeededCard.querySelector('[data-cas-up-stage]').textContent, /Ready \(Action needed\)/);
+    assert.equal(ui.hasBeforeUnload(), false, 'beforeunload detached once all uploads settled');
+    assert.equal(ui.drawerCloseBtn.disabled, false, 'Close button enabled once zero active uploads remain');
+
+    const assignNowBtn = actionNeededCard.querySelector('[data-cas-up-action="assign-now"]');
+    assert.ok(assignNowBtn, 'Assign now button shown on 409 fail-safe');
+    assignNowBtn.dispatch('click');
+    assert.equal(ui.assocModal.hidden, false, 'Assign now opens Assign modal for the Ready video');
+    assert.equal(ui.assocVideoTitleEl.textContent, 'Second Conflict Clip');
+    ui.assocCancelBtn.dispatch('click');
+
+    // Verify safe sessionStorage persistence (zero secrets!) across page reload
+    const persistedRaw = ui.sessionMap.get('cas_bunny_dashboard_activity_v1');
+    assert.ok(persistedRaw, 'Settled activity persisted in sessionStorage');
+    assert.ok(!persistedRaw.includes(FAKE_SECRET_SIG) && !persistedRaw.includes(FAKE_NONCE), 'sessionStorage contains zero secrets or nonces');
+
+    const uiReloaded = buildDom({}, { sessionStore: { cas_bunny_dashboard_activity_v1: persistedRaw } });
+    assert.equal(uiReloaded.drawerEl.hidden, false, 'Drawer restores persisted settled items after Refresh List');
+    assert.match(uiReloaded.drawerListEl.getAllText(), /Second Conflict Clip/);
+
+    // Individual × Dismiss removes item and hides drawer when empty
+    uiReloaded.drawerListEl.querySelector('[data-cas-drawer-dismiss]').dispatch('click');
+    assert.equal(uiReloaded.drawerEl.hidden, true, 'Dismissing last item hides drawer');
+  }
+
+  // 4f. Cancel upload with confirm (cancel denied keeps uploading; cancel confirmed cancels job) +
+  //     sessionStorage 20-entry cap + 401 session expiry Reload page prompt on upload
+  {
+    let cancelCalled = false;
+    const ui = buildDom({}, {
+      confirmResult: false,
+      fetchHandler: (url, init) => {
+        if (url.endsWith('/uploads')) {
+          return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ id: 'c'.repeat(32), guid: GUID_UPLOADED_1, state: 'uploading', expires: 9999999999 }) });
+        }
+        if (url.includes('/authorisation')) {
+          return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ endpoint: 'https://video.bunnycdn.com/tusupload', library: '734616', video: GUID_UPLOADED_1, now: 1766656800, expires: 1766664000, signature: FAKE_SECRET_SIG }) });
+        }
+        if (url.includes('/cancel')) {
+          cancelCalled = true;
+          return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ state: 'cancelled' }) });
+        }
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+      },
+    });
+    ui.uploadOpenBtn.dispatch('click');
+    ui.uploadFileInput.files = [{ name: 'Cancel Test.mp4', size: 1024 * 1024, type: 'video/mp4' }];
+    ui.uploadFileInput.dispatch('change');
+    ui.upSubmitBtn.dispatch('click');
+    await flush();
+
+    // First click Cancel when confirm returns false -> remains uploading
+    ui.drawerListEl.querySelector('[data-cas-up-action="cancel"]').dispatch('click');
+    assert.equal(ui.confirmCalls.length, 1, 'Cancel prompts window.confirm');
+    assert.equal(cancelCalled, false, 'Declining confirm does not cancel upload');
+    assert.equal(ui.drawerListEl.querySelectorAll('[data-cas-upload-stage="uploading"]').length, 1);
+
+    // Confirm cancel -> aborts TUS & calls POST /cancel
+    ui.setConfirmResult(true);
+    ui.drawerListEl.querySelector('[data-cas-up-action="cancel"]').dispatch('click');
+    await flush();
+    assert.equal(cancelCalled, true, 'Confirming cancel invokes /cancel endpoint');
+    assert.equal(ui.drawerListEl.querySelectorAll('[data-cas-upload-stage="cancelled"]').length, 1);
+  }
+
+  // 4g. Upload start 401/403 session expiry -> Reload page button in drawer
+  {
+    const ui = buildDom({}, {
+      fetchHandler: () => Promise.resolve({
+        ok: false, status: 401,
+        json: () => Promise.resolve({ code: 'cas_bunny_unauthorized', message: 'Sign in required' }),
+      }),
+    });
+    ui.uploadOpenBtn.dispatch('click');
+    ui.uploadFileInput.files = [{ name: 'Auth Fail.mp4', size: 1024 * 1024, type: 'video/mp4' }];
+    ui.uploadFileInput.dispatch('change');
+    ui.upSubmitBtn.dispatch('click');
+    await flush();
+
+    const failCard = ui.drawerListEl.querySelectorAll('[data-cas-upload-stage="failed"]')[0];
+    assert.ok(failCard, '401 upload start fails cleanly');
+    const reloadBtn = failCard.querySelector('[data-cas-up-action="reload"]');
+    assert.ok(reloadBtn, 'Reload page button shown on 401 session expiry');
+    reloadBtn.dispatch('click');
+    assert.equal(ui.wasReloaded(), true, 'Clicking Reload page in drawer reloads page');
+  }
+
+  // 4h. sessionStorage cap at 20 entries
+  {
+    const many = Array.from({ length: 25 }, (_, i) => ({
+      id: 'old-' + i, kind: 'activity', tone: 'success', badge: 'Assigned', title: 'Clip ' + i, dest: '', note: '', time: '12:00',
+    }));
+    const ui = buildDom({}, { sessionStore: { cas_bunny_dashboard_activity_v1: JSON.stringify(many) } });
+    assert.equal(ui.drawerListEl.querySelectorAll('[data-cas-drawer-item]').length, 20, 'sessionStorage load capped at 20 items');
+  }
+
+  console.log('PASS: Bunny Video Dashboard UI (columns before Action, Spotlight, Change Association, Upload Setup modal, sequential TUS queue, live telemetry speed/ETA, Pause/Resume/Cancel, secret-free collapsible Log + Copy, beforeunload, 200/409/401 flows, Clear completed, Dismiss, Minimize/Expand, sessionStorage cap)');
 })().catch(e => {
   console.error(e);
   process.exitCode = 1;

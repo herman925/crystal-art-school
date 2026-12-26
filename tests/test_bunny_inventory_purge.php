@@ -762,4 +762,34 @@ assert_true( ! isset( $synced_tracker[ $g_now_linked ] ), 'Item 381: Newly linke
 assert_true( $t0 === (int) ( $synced_tracker[ $g_now_unlinked ] ?? 0 ), 'Item 381: Newly unlinked GUID immediately starts 7-day grace window' );
 assert_true( false === get_transient( CAS_Bunny_Inventory::TRANSIENT_CACHE ), 'Item 381: Inventory cache transient immediately cleared' );
 
-echo "PASS: server-side Choose existing denial + Bunny inventory classifier, M5/L2/U6/U7/U8 hardening, Item 381 shared lock/tracker sync & fail-closed 7-day auto-purge\n";
+// 5. Item 387: Active in-flight library upload job (post_id=0) protected from 7-day purge until Ready;
+//    once Ready and still unlinked, normal 7-day grace window applies and Assign action is unlocked.
+$g_lib_uploading = '66666666-6666-4666-8666-666666666601';
+$g_lib_ready     = '66666666-6666-4666-8666-666666666602';
+$all_mock_pages  = array(
+	1 => array(
+		$make_video( $g_lib_uploading, 'In-Flight Library Clip', 2, 0, 50000000 ),
+		$make_video( $g_lib_ready, 'Finished Unlinked Library Clip', 4, 240, 220000000 ),
+	),
+);
+$wpdb->video_rows = $wpdb->free_rows = $wpdb->content_rows = $wpdb->elementor_rows = $wpdb->option_rows = $wpdb->ctx_rows = array();
+$wpdb->job_rows   = array(
+	(object) array( 'id' => str_repeat( 'a', 32 ), 'video_id' => $g_lib_uploading, 'state' => 'processing', 'target' => 'library', 'course_id' => 0, 'lesson_id' => 0, 'course_title' => null, 'course_status' => null, 'lesson_title' => null ),
+	(object) array( 'id' => str_repeat( 'b', 32 ), 'video_id' => $g_lib_ready, 'state' => 'ready', 'target' => 'library', 'course_id' => 0, 'lesson_id' => 0, 'course_title' => null, 'course_status' => null, 'lesson_title' => null ),
+);
+// Simulate both GUIDs having stale >7d tracker entries to verify in-flight library upload is protected while ready unlinked is eligible!
+$GLOBALS['test_options'][ CAS_Bunny_Inventory::OPTION_UNASSOCIATED ] = array(
+	$g_lib_uploading => $t0 - ( 9 * DAY_IN_SECONDS ),
+	$g_lib_ready     => $t0 - ( 8 * DAY_IN_SECONDS ),
+);
+$lib_inv = CAS_Bunny_Inventory::build_inventory( array( 'bypass_cache' => true, 'now' => $t0 ) );
+assert_true( ! is_wp_error( $lib_inv ), 'Item 387: Library job inventory build succeeds' );
+$lib_map = array();
+foreach ( $lib_inv['videos'] as $v ) { $lib_map[ $v['guid'] ] = $v; }
+assert_true( true === $lib_map[ $g_lib_uploading ]['protected'] && true === $lib_map[ $g_lib_uploading ]['active_job'], 'Item 387: In-flight library upload (post_id=0) must be protected from purge' );
+assert_true( null === $lib_map[ $g_lib_uploading ]['estimated_purge_at'], 'Item 387: In-flight library upload must have no purge countdown' );
+assert_true( false === $lib_map[ $g_lib_ready ]['protected'] && 'assign' === $lib_map[ $g_lib_ready ]['action_state'], 'Item 387: Ready unlinked library upload follows normal 7-day grace window and allows Assign' );
+$lib_dry = cas_bunny_run_purge( true, $t0 );
+assert_true( ! is_wp_error( $lib_dry ) && array( $g_lib_ready ) === $lib_dry['candidates'], 'Item 387: Purge sweep protects in-flight library upload and only selects expired unlinked Ready video' );
+
+echo "PASS: server-side Choose existing denial + Bunny inventory classifier, M5/L2/U6/U7/U8 hardening, Item 381 shared lock/tracker sync, Item 387 library upload protection & fail-closed 7-day auto-purge\n";

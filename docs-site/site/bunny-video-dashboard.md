@@ -1,11 +1,11 @@
 # Bunny Video Dashboard
 
 **Bunny Video Dashboard** is a clear list of every film in your Bunny Stream library. It shows
-where each film is used on your website, and lets you **preview**, **assign**, **move**,
-**replace** or **unlink** a **Ready** film without opening Course Builder.
+where each film is used on your website, and lets you **upload**, **preview**, **assign**,
+**move**, **replace** or **unlink** films without opening Course Builder.
 
-You still upload new films in Course Builder. This screen does not upload, delete or rename films.
-The daily automatic cleanup is the only thing that removes an unused film from Bunny.
+This screen does not delete or rename films manually. The daily automatic cleanup is the only
+thing that removes an unused film from Bunny.
 
 ## Open the dashboard
 
@@ -33,7 +33,7 @@ The dashboard is available to the content-editing account. If the link is missin
   <p>The real dashboard for the library at the time of this screenshot. Your film titles and counts will differ. Select a screenshot to open it full size.</p>
 </figure>
 
-The top of the page has the title **Bunny Video Dashboard**, a **Back to Content Hub** link, and a **Refresh List** button. Under the title, **Updated** shows when the list was last fetched, in both UK and Hong Kong time.
+The top of the page has the title **Bunny Video Dashboard**, a **Back to Content Hub** link, a **+ Upload Video** button and a **Refresh List** button. Under the title, **Updated** shows when the list was last fetched, in both UK and Hong Kong time.
 
 ### Summary cards
 
@@ -66,7 +66,7 @@ The **In Use** number includes films used on public pages or Free Videos, even t
 
 ## The eight table columns
 
-The main table always shows these eight columns, from left to right.
+The main table always shows these eight columns, from left to right. Any optional columns you turn on in **Columns** appear before **Action**, so **Action** stays on the far right.
 
 ### Video
 
@@ -275,9 +275,15 @@ When you assign, move or unlink a **lesson** film, the affected course’s total
 
 Check the running time on the course page or in **Lessons → Lesson video durations** if you want to confirm the new total. You do not need to type a total into the course description.
 
-### Uploads still happen in Course Builder
+### Uploading from the dashboard or Course Builder
 
-The dashboard only manages **Ready** films that are already on Bunny. To add a new lesson film or Course Highlights film, use the **Upload video** control in Course Builder:
+You can upload a new film directly from **Bunny Video Dashboard** using **+ Upload Video** in the top right:
+
+- Choose or drop a video file, check the **Video title**, and choose whether to **Upload to library (Assign later)**, **Attach to a Lesson**, or **Attach as Course Highlights** (which asks for public-playback confirmation).
+- Uploads queue sequentially in the **Activity** drawer at the bottom right of the screen, showing live progress, transfer speed, estimated time remaining, **Pause / Resume / Cancel**, and a collapsible upload log you can copy if needed.
+- The same bottom-right **Activity** drawer also collects recent assign, move, replace, unlink and error updates. Use **Clear completed** or the **×** button on any finished card once you have reviewed it.
+
+You can also continue uploading directly inside Course Builder:
 
 - Lesson film: **Content Hub → Courses → Manage Courses → course → Lessons → lesson → Lesson video → Upload video**. See [Upload a lesson video](/lessons#upload-a-lesson-video).
 - Course Highlights: **course → Course → Course Highlights Video**. See [Course Highlights Video](/courses#course-highlights-video-public-preview).
@@ -286,7 +292,7 @@ Never upload lesson films through WordPress **Media** or **Add Media**. A film i
 
 ### Refresh Course Builder if it is open
 
-After saving an association here, the green notice reminds you: **If Course Builder is open in another tab, refresh it to see the updated video.** Reload the course or lesson editor before you save anything there, so it does not write back an old film choice.
+After saving an association here, the bottom-right **Activity** drawer reminds you to refresh Course Builder if it is open in another tab. Reload the course or lesson editor before you save anything there, so it does not write back an old film choice.
 
 ### Active editing and safety checks
 
@@ -316,9 +322,9 @@ The dialog’s error box also offers **Refresh list** and **Reload page** button
 ## Quick checklist
 
 - **Before saving:** read the amber warning and check the named course, lesson and film.
-- **After saving:** check the green notice, the updated row, and the course or lesson page.
+- **After saving:** check the bottom-right **Activity** drawer, the updated row, and the course or lesson page.
 - **Before leaving a film unlinked:** confirm its **Est. Purge** date is not today and that you do not still need it.
 - **For a public Course Highlights film:** tick the consent box only when the film is approved for public viewing.
-- **For a new film:** upload it in Course Builder first, wait for **Ready**, then come here to assign or change it.
+- **For a new film:** use **+ Upload Video** right here (or upload inside Course Builder), keep the tab open until Bunny confirms receipt, and check the **Activity** drawer for completion.
 
 [Course content and photographs](/courses) · [Lessons, notes and reference photos](/lessons) · [Pictures and files](/pictures-and-files)
