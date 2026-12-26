@@ -1,10 +1,10 @@
 <?php
 /**
- * Bunny Video Dashboard and safe video association controls for Content Editors and Administrators.
+ * Bunny Video Dashboard, direct library upload, and safe video association controls for Content Editors and Administrators.
  *
- * Accessible to manage_cas_content and manage_options only. Supports read-only Spotlight previews
- * and safe 1-to-1 Tutor course/lesson association, reassignment, and disassociation for Ready videos.
- * Zero delete, purge, rename, or upload actions are exposed here.
+ * Accessible to manage_cas_content and manage_options only. Supports direct TUS uploads to Bunny Stream,
+ * read-only Spotlight previews, and safe 1-to-1 Tutor course/lesson association, reassignment, and disassociation
+ * for Ready videos. Zero delete, purge, or rename actions are exposed here.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -804,7 +804,7 @@ final class CAS_Bunny_Dashboard {
 	const PAGE_SLUG      = 'cas-bunny-dashboard';
 	const REFRESH_ACTION = 'cas_bunny_dashboard_refresh';
 	const REST_NAMESPACE = 'cas-bunny/v1';
-	const ASSET_VERSION  = '1.4.0';
+	const ASSET_VERSION  = '1.5.0';
 
 	/**
 	 * Register admin menu, allowlist filter, assets, REST API routes, and Heartbeat nonce refresh.
@@ -922,6 +922,170 @@ final class CAS_Bunny_Dashboard {
 				'callback'            => array( __CLASS__, 'rest_associate' ),
 			)
 		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/uploads',
+			array(
+				'methods'             => 'POST',
+				'permission_callback' => array( __CLASS__, 'rest_permission' ),
+				'callback'            => array( __CLASS__, 'rest_create_upload' ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/uploads/(?P<id>[a-f0-9]{32})',
+			array(
+				'methods'             => 'GET',
+				'permission_callback' => array( __CLASS__, 'rest_permission' ),
+				'callback'            => array( __CLASS__, 'rest_get_upload' ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/uploads/(?P<id>[a-f0-9]{32})/authorisation',
+			array(
+				'methods'             => 'POST',
+				'permission_callback' => array( __CLASS__, 'rest_permission' ),
+				'callback'            => array( __CLASS__, 'rest_upload_authorisation' ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/uploads/(?P<id>[a-f0-9]{32})/received',
+			array(
+				'methods'             => 'POST',
+				'permission_callback' => array( __CLASS__, 'rest_permission' ),
+				'callback'            => array( __CLASS__, 'rest_upload_received' ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/uploads/(?P<id>[a-f0-9]{32})/cancel',
+			array(
+				'methods'             => 'POST',
+				'permission_callback' => array( __CLASS__, 'rest_permission' ),
+				'callback'            => array( __CLASS__, 'rest_upload_cancel' ),
+			)
+		);
+	}
+
+	/**
+	 * Convert a CAS_Bunny_Uploader JSON-encoded RuntimeException into a WP_Error.
+	 *
+	 * @param Throwable $e Caught exception.
+	 * @return WP_Error
+	 */
+	private static function upload_exception_to_error( Throwable $e ) {
+		$decoded = json_decode( $e->getMessage(), true );
+		$code    = is_array( $decoded ) && ! empty( $decoded[0] ) ? (string) $decoded[0] : 'unexpected';
+		$message = is_array( $decoded ) && ! empty( $decoded[1] ) ? (string) $decoded[1] : 'The upload operation could not be verified. Please reload.';
+		$status  = is_array( $decoded ) && ! empty( $decoded[2] ) ? (int) $decoded[2] : 503;
+		return new WP_Error( 'cas_bunny_' . $code, $message, array( 'status' => $status ) );
+	}
+
+	/**
+	 * Extract JSON/request parameters from a WP_REST_Request or test array.
+	 *
+	 * @param mixed $request Request object or array.
+	 * @return array
+	 */
+	private static function extract_request_params( $request ) {
+		$params = is_object( $request ) && method_exists( $request, 'get_json_params' )
+			? $request->get_json_params()
+			: ( is_array( $request ) ? $request : array() );
+		if ( ! is_array( $params ) || empty( $params ) ) {
+			$params = is_object( $request ) && method_exists( $request, 'get_params' ) ? (array) $request->get_params() : array();
+		}
+		return is_array( $params ) ? $params : array();
+	}
+
+	/**
+	 * POST /cas-bunny/v1/uploads — create a dashboard-initiated library upload job.
+	 *
+	 * @param mixed $request WP_REST_Request or array.
+	 * @return array|WP_Error
+	 */
+	public static function rest_create_upload( $request ) {
+		$params = self::extract_request_params( $request );
+		try {
+			return CAS_Bunny_Uploader::library_create( $params );
+		} catch ( Throwable $e ) {
+			return self::upload_exception_to_error( $e );
+		} finally {
+			CAS_Bunny_Uploader::unlock();
+		}
+	}
+
+	/**
+	 * GET /cas-bunny/v1/uploads/{id} — refresh a dashboard library upload job from Bunny.
+	 *
+	 * @param mixed $request WP_REST_Request or array.
+	 * @return array|WP_Error
+	 */
+	public static function rest_get_upload( $request ) {
+		$params = self::extract_request_params( $request );
+		$id     = isset( $params['id'] ) ? (string) $params['id'] : ( is_object( $request ) && method_exists( $request, 'get_param' ) ? (string) $request->get_param( 'id' ) : '' );
+		try {
+			return CAS_Bunny_Uploader::library_status( $id );
+		} catch ( Throwable $e ) {
+			return self::upload_exception_to_error( $e );
+		} finally {
+			CAS_Bunny_Uploader::unlock();
+		}
+	}
+
+	/**
+	 * POST /cas-bunny/v1/uploads/{id}/authorisation — mint/refresh TUS signature with server clock.
+	 *
+	 * @param mixed $request WP_REST_Request or array.
+	 * @return array|WP_Error
+	 */
+	public static function rest_upload_authorisation( $request ) {
+		$params = self::extract_request_params( $request );
+		$id     = isset( $params['id'] ) ? (string) $params['id'] : ( is_object( $request ) && method_exists( $request, 'get_param' ) ? (string) $request->get_param( 'id' ) : '' );
+		try {
+			return CAS_Bunny_Uploader::library_authorisation( $id );
+		} catch ( Throwable $e ) {
+			return self::upload_exception_to_error( $e );
+		} finally {
+			CAS_Bunny_Uploader::unlock();
+		}
+	}
+
+	/**
+	 * POST /cas-bunny/v1/uploads/{id}/received — durably record Bunny receipt confirmation.
+	 *
+	 * @param mixed $request WP_REST_Request or array.
+	 * @return array|WP_Error
+	 */
+	public static function rest_upload_received( $request ) {
+		$params = self::extract_request_params( $request );
+		$id     = isset( $params['id'] ) ? (string) $params['id'] : ( is_object( $request ) && method_exists( $request, 'get_param' ) ? (string) $request->get_param( 'id' ) : '' );
+		try {
+			return CAS_Bunny_Uploader::library_received( $id );
+		} catch ( Throwable $e ) {
+			return self::upload_exception_to_error( $e );
+		} finally {
+			CAS_Bunny_Uploader::unlock();
+		}
+	}
+
+	/**
+	 * POST /cas-bunny/v1/uploads/{id}/cancel — cancel an active or failed library upload job.
+	 *
+	 * @param mixed $request WP_REST_Request or array.
+	 * @return array|WP_Error
+	 */
+	public static function rest_upload_cancel( $request ) {
+		$params = self::extract_request_params( $request );
+		$id     = isset( $params['id'] ) ? (string) $params['id'] : ( is_object( $request ) && method_exists( $request, 'get_param' ) ? (string) $request->get_param( 'id' ) : '' );
+		try {
+			return CAS_Bunny_Uploader::library_cancel( $id );
+		} catch ( Throwable $e ) {
+			return self::upload_exception_to_error( $e );
+		} finally {
+			CAS_Bunny_Uploader::unlock();
+		}
 	}
 
 	/**
@@ -1038,11 +1202,18 @@ final class CAS_Bunny_Dashboard {
 		);
 		if ( function_exists( 'wp_enqueue_script' ) ) {
 			wp_enqueue_script( 'heartbeat' );
+			wp_enqueue_script(
+				'cas-bunny-tus',
+				plugins_url( 'vendor/tus.min.js', __FILE__ ),
+				array(),
+				'4.3.1',
+				true
+			);
 		}
 		wp_enqueue_script(
 			'cas-bunny-dashboard',
 			plugins_url( 'assets/dashboard.js', __FILE__ ),
-			array(),
+			array( 'cas-bunny-tus' ),
 			self::ASSET_VERSION,
 			true
 		);
@@ -1237,10 +1408,15 @@ final class CAS_Bunny_Dashboard {
 					<div class="cas-bd-title-row">
 						<h1>Bunny Video Dashboard</h1>
 					</div>
-					<p class="cas-bd-subtitle">Overview of your Bunny Stream library. Safely preview, assign, move, or unlink Ready videos here. New videos are uploaded inside Course Builder; unlinked videos auto-purge after 7 days.</p>
+					<p class="cas-bd-subtitle">Overview of your Bunny Stream library. Upload new videos directly, preview Ready videos, or assign, move, and unlink them across your courses and lessons. Unlinked videos auto-purge after 7 days.</p>
 				</div>
 				<div class="cas-bd-header-actions">
-					<a class="button button-primary cas-bd-refresh-btn" href="<?php echo $esc_url( $refresh_url ); ?>">Refresh List</a>
+					<div class="cas-bd-header-buttons">
+						<?php if ( ! is_wp_error( $inventory ) ) : ?>
+							<button type="button" class="button button-primary cas-bd-upload-btn" id="cas-bd-upload-open">+ Upload Video</button>
+						<?php endif; ?>
+						<a class="button cas-bd-refresh-btn" id="cas-bd-refresh-btn" href="<?php echo $esc_url( $refresh_url ); ?>">Refresh List</a>
+					</div>
 					<?php if ( ! is_wp_error( $inventory ) && ! empty( $inventory['summary'] ) ) : ?>
 						<p class="cas-bd-refreshed" id="cas-bd-refreshed" aria-live="polite">
 							<?php echo $just_refreshed ? 'Freshly loaded · ' : 'Updated · '; ?>
@@ -1310,14 +1486,6 @@ final class CAS_Bunny_Dashboard {
 			: json_encode( $bootstrap_payload );
 		$bootstrap_json    = str_replace( '</', '<\/', (string) $bootstrap_json );
 		?>
-
-			<div class="cas-bd-notice" id="cas-bd-notice" role="status" aria-live="polite" hidden>
-				<div class="cas-bd-notice-body">
-					<strong class="cas-bd-notice-title" id="cas-bd-notice-title"></strong>
-					<span class="cas-bd-notice-note" id="cas-bd-notice-note"></span>
-				</div>
-				<button type="button" class="cas-bd-notice-dismiss" id="cas-bd-notice-dismiss" aria-label="Dismiss notice">&times;</button>
-			</div>
 
 			<section class="cas-bd-kpis" aria-label="Library summary">
 				<div class="cas-bd-kpi cas-leather">
@@ -1399,12 +1567,12 @@ final class CAS_Bunny_Dashboard {
 								<th scope="col" class="cas-bd-col-purge">Est. Purge (UK &amp; HK)</th>
 								<th scope="col" data-cas-col="status">Status</th>
 								<th scope="col" data-cas-col="duration">Duration</th>
-								<th scope="col" class="cas-bd-col-action">Action</th>
 								<th scope="col" data-cas-col="storage" hidden>Storage Size</th>
 								<th scope="col" data-cas-col="resolution" hidden>Resolution &amp; Encoding</th>
 								<th scope="col" data-cas-col="format" hidden>Format / Extension</th>
 								<th scope="col" data-cas-col="guid" hidden>Bunny Video ID (GUID)</th>
 								<th scope="col" data-cas-col="views" hidden>Views</th>
+								<th scope="col" class="cas-bd-col-action">Action</th>
 							</tr>
 						</thead>
 						<tbody id="cas-bd-tbody">
@@ -1550,6 +1718,21 @@ final class CAS_Bunny_Dashboard {
 
 										<td data-cas-col="duration" class="cas-bd-num"><?php echo $esc_html( $v['duration_formatted'] ); ?></td>
 
+										<td data-cas-col="storage" class="cas-bd-num" hidden><?php echo $esc_html( $v['storage_formatted'] ); ?></td>
+
+										<td data-cas-col="resolution" hidden><?php echo $esc_html( $v['resolution_label'] ); ?></td>
+
+										<td data-cas-col="format" hidden><?php echo $esc_html( $v['format_label'] ); ?></td>
+
+										<td data-cas-col="guid" hidden>
+											<div class="cas-bd-guid-wrap">
+												<code class="cas-bd-guid"><?php echo $esc_html( $v['guid'] ); ?></code>
+												<button type="button" class="cas-bd-copy-guid" data-copy-guid="<?php echo $esc_attr( $v['guid'] ); ?>">Copy</button>
+											</div>
+										</td>
+
+										<td data-cas-col="views" class="cas-bd-num" hidden><?php echo $esc_html( number_format( (int) $v['views'] ) ); ?></td>
+
 										<td class="cas-bd-cell-action">
 											<?php if ( 'assign' === $v['action_state'] ) : ?>
 												<button type="button" class="cas-bd-action-btn" data-cas-assoc-trigger data-guid="<?php echo $esc_attr( $v['guid'] ); ?>">Assign</button>
@@ -1565,21 +1748,6 @@ final class CAS_Bunny_Dashboard {
 												<span class="cas-bd-action-muted">Not ready</span>
 											<?php endif; ?>
 										</td>
-
-										<td data-cas-col="storage" class="cas-bd-num" hidden><?php echo $esc_html( $v['storage_formatted'] ); ?></td>
-
-										<td data-cas-col="resolution" hidden><?php echo $esc_html( $v['resolution_label'] ); ?></td>
-
-										<td data-cas-col="format" hidden><?php echo $esc_html( $v['format_label'] ); ?></td>
-
-										<td data-cas-col="guid" hidden>
-											<div class="cas-bd-guid-wrap">
-												<code class="cas-bd-guid"><?php echo $esc_html( $v['guid'] ); ?></code>
-												<button type="button" class="cas-bd-copy-guid" data-copy-guid="<?php echo $esc_attr( $v['guid'] ); ?>">Copy</button>
-											</div>
-										</td>
-
-										<td data-cas-col="views" class="cas-bd-num" hidden><?php echo $esc_html( number_format( (int) $v['views'] ) ); ?></td>
 									</tr>
 								<?php endforeach; ?>
 							<?php endif; ?>
@@ -1708,6 +1876,123 @@ final class CAS_Bunny_Dashboard {
 					</div>
 				</div>
 			</div>
+
+			<div class="cas-bd-modal cas-bd-upload-modal" id="cas-bd-upload-modal" role="dialog" aria-modal="true" aria-labelledby="cas-bd-upload-title" hidden>
+				<div class="cas-bd-modal-backdrop" data-cas-upload-close></div>
+				<div class="cas-bd-assoc-dialog cas-bd-upload-dialog">
+					<div class="cas-bd-assoc-head cas-leather">
+						<div class="cas-bd-assoc-head-text">
+							<span class="cas-bd-assoc-kicker">Direct Upload</span>
+							<h2 id="cas-bd-upload-title">Upload video</h2>
+						</div>
+						<button type="button" class="cas-bd-assoc-close cas-bd-upload-close" data-cas-upload-close aria-label="Close upload dialog">&times;</button>
+					</div>
+
+					<div class="cas-bd-assoc-body">
+						<input type="file" id="cas-bd-upload-file" accept="video/*" hidden />
+						<div class="cas-bd-dropzone" id="cas-bd-upload-dropzone" tabindex="0" role="button" aria-label="Choose or drop a video file to upload">
+							<div class="cas-bd-dropzone-empty" id="cas-bd-upload-dropzone-empty">
+								<span class="cas-bd-dropzone-icon" aria-hidden="true">&#8682;</span>
+								<strong class="cas-bd-dropzone-heading">Drop a video file here, or click to browse</strong>
+								<span class="cas-bd-dropzone-hint">Uploads directly to Bunny Stream (MP4, MOV, WebM, MKV). Keep this tab open until Bunny confirms receipt.</span>
+							</div>
+							<div class="cas-bd-dropzone-selected" id="cas-bd-upload-dropzone-selected" hidden>
+								<div class="cas-bd-dropzone-file-info">
+									<strong class="cas-bd-dropzone-file-name" id="cas-bd-upload-file-name"></strong>
+									<span class="cas-bd-dropzone-file-meta" id="cas-bd-upload-file-meta"></span>
+								</div>
+								<button type="button" class="button cas-bd-dropzone-change" id="cas-bd-upload-file-change">Change file</button>
+							</div>
+						</div>
+
+						<div class="cas-bd-field">
+							<label for="cas-bd-upload-title-input">Video title</label>
+							<input type="text" id="cas-bd-upload-title-input" class="cas-bd-input" maxlength="200" placeholder="Enter a clear title for this video…" autocomplete="off" />
+						</div>
+
+						<fieldset class="cas-bd-assoc-modes">
+							<legend class="cas-bd-assoc-legend">Destination after encoding</legend>
+							<label class="cas-bd-mode-option is-selected" data-cas-upload-dest-wrap="library">
+								<input type="radio" name="cas_bd_upload_dest" value="library" id="cas-bd-upload-dest-library" checked />
+								<span class="cas-bd-mode-content">
+									<strong>Upload to library (Assign later)</strong>
+									<span>Starts unlinked in Bunny Stream. Unlinked videos stay available for 7 days before auto-purge.</span>
+								</span>
+							</label>
+							<label class="cas-bd-mode-option" data-cas-upload-dest-wrap="lesson">
+								<input type="radio" name="cas_bd_upload_dest" value="lesson" id="cas-bd-upload-dest-lesson" />
+								<span class="cas-bd-mode-content">
+									<strong>Attach to a Lesson</strong>
+									<span>Automatically assigns to this lesson once Ready and updates total course duration.</span>
+								</span>
+							</label>
+							<label class="cas-bd-mode-option" data-cas-upload-dest-wrap="highlights">
+								<input type="radio" name="cas_bd_upload_dest" value="highlights" id="cas-bd-upload-dest-highlights" />
+								<span class="cas-bd-mode-content">
+									<strong>Attach as Course Highlights</strong>
+									<span>Public preview video shown on the course page before enrollment once Ready.</span>
+								</span>
+							</label>
+						</fieldset>
+
+						<div class="cas-bd-assoc-panel" id="cas-bd-upload-panel-library">
+							<div class="cas-bd-library-note">
+								Your video will appear in the library once encoding finishes. You can assign it to any lesson or Course Highlights anytime within the <strong>7-day</strong> grace window.
+							</div>
+						</div>
+
+						<div class="cas-bd-assoc-panel" id="cas-bd-upload-panel-lesson" hidden>
+							<div class="cas-bd-field">
+								<label for="cas-bd-upload-course">Course</label>
+								<select id="cas-bd-upload-course" class="cas-bd-select"></select>
+							</div>
+							<div class="cas-bd-field">
+								<label for="cas-bd-upload-lesson">Lesson</label>
+								<select id="cas-bd-upload-lesson" class="cas-bd-select"></select>
+							</div>
+						</div>
+
+						<div class="cas-bd-assoc-panel" id="cas-bd-upload-panel-highlights" hidden>
+							<div class="cas-bd-field">
+								<label for="cas-bd-upload-highlights-course">Course</label>
+								<select id="cas-bd-upload-highlights-course" class="cas-bd-select"></select>
+							</div>
+							<label class="cas-bd-consent-box" for="cas-bd-upload-public-consent">
+								<input type="checkbox" id="cas-bd-upload-public-consent" />
+								<span>I confirm this video is approved for public Course Highlights playback (anyone visiting the course page can watch it without enrolling).</span>
+							</label>
+						</div>
+
+						<div class="cas-bd-assoc-warning" id="cas-bd-upload-warning" role="status" aria-live="polite" hidden></div>
+
+						<div class="cas-bd-assoc-error" id="cas-bd-upload-error" role="alert" hidden>
+							<p class="cas-bd-assoc-error-text" id="cas-bd-upload-error-text"></p>
+						</div>
+					</div>
+
+					<div class="cas-bd-assoc-foot">
+						<button type="button" class="button" data-cas-upload-close id="cas-bd-upload-cancel">Cancel</button>
+						<button type="button" class="button button-primary cas-bd-upload-submit-btn" id="cas-bd-upload-submit" disabled>Start Upload</button>
+					</div>
+				</div>
+			</div>
+
+			<aside class="cas-bd-drawer" id="cas-bd-activity-drawer" role="region" aria-label="Activity and uploads" aria-live="polite" hidden>
+				<div class="cas-bd-drawer-head cas-leather">
+					<div class="cas-bd-drawer-title-wrap">
+						<span class="cas-bd-drawer-dot" id="cas-bd-drawer-dot" aria-hidden="true"></span>
+						<span class="cas-bd-drawer-summary" id="cas-bd-drawer-summary">Activity</span>
+					</div>
+					<div class="cas-bd-drawer-controls">
+						<button type="button" class="cas-bd-drawer-clear" id="cas-bd-drawer-clear" hidden>Clear completed</button>
+						<button type="button" class="cas-bd-drawer-icon-btn" id="cas-bd-drawer-toggle" aria-expanded="true" aria-label="Minimize activity drawer" title="Minimize">&minus;</button>
+						<button type="button" class="cas-bd-drawer-icon-btn" id="cas-bd-drawer-close" aria-label="Close activity drawer" title="Close">&times;</button>
+					</div>
+				</div>
+				<div class="cas-bd-drawer-body" id="cas-bd-drawer-body">
+					<div class="cas-bd-drawer-list" id="cas-bd-drawer-list" role="list"></div>
+				</div>
+			</aside>
 		</div>
 		<?php
 		return (string) ob_get_clean();

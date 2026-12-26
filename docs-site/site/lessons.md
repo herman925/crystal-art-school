@@ -48,7 +48,7 @@ paid materials; do not permanently delete a shared file while another course use
 
 ## Upload a lesson video
 
-**You can upload the film here in WordPress. You do not need a Bunny login or any embed code.** Start from **Content Hub → Courses → Manage Courses → course → Lessons**, open the intended lesson, and find **Lesson video** in the right sidebar (do not insert lesson videos into **Content** on the left). For a new lesson, enter its name first.
+**You can upload the film here in WordPress. You do not need a Bunny login or any embed code.** Start from **Content Hub → Courses → Manage Courses → course → Lessons**, open the intended lesson, and find **Lesson video** in the right sidebar (do not insert lesson videos into **Content** on the left). For a new lesson, enter its name first. You can also upload a film directly from the [Bunny Video Dashboard](/bunny-video-dashboard) using **+ Upload Video** and either attach it to a lesson or assign it later once **Ready**.
 
 1. In the right sidebar under **Lesson video**, choose **Upload video** and select the original file. The upload starts immediately and goes straight to Bunny — there is no separate existing-film picker.
 2. Keep this tab open while **Uploading** shows the progress bar and percentage. You can open **Show upload log** (or **Copy log**) if you ever need to share transfer details with the site administrator. The file goes directly to Bunny; it is not added to the ordinary WordPress Media library.

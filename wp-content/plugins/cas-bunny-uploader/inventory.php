@@ -589,6 +589,7 @@ final class CAS_Bunny_Inventory {
 						 WHERE j.kind = 'video'
 						   AND j.video_id <> ''
 						   AND j.state IN ('creating', 'uploading', 'processing', 'ready')
+						   AND NOT (j.target = 'library' AND j.state = 'ready')
 						   AND j.expires > %d",
 						(int) $now
 					)
@@ -600,6 +601,31 @@ final class CAS_Bunny_Inventory {
 				foreach ( $job_rows as $job ) {
 					$guid = self::normalize_guid( (string) $job->video_id );
 					if ( '' === $guid ) {
+						continue;
+					}
+					if ( 'library' === (string) ( $job->target ?? '' ) ) {
+						if ( 'ready' === (string) ( $job->state ?? '' ) ) {
+							continue;
+						}
+						$add_ref(
+							$active,
+							$guid,
+							array(
+								'post_id'         => 0,
+								'post_type'       => 'library',
+								'course_id'       => 0,
+								'course_title'    => '',
+								'course_status'   => '',
+								'lesson_title'    => '',
+								'source_label'    => '',
+								'placement_type'  => 'active_job',
+								'placement_label' => 'Library upload in progress',
+								'post_status'     => 'draft',
+								'active_job'      => true,
+								'job_target'      => 'library',
+								'job_state'       => (string) $job->state,
+							)
+						);
 						continue;
 					}
 					$course_title = ! empty( $job->course_title )
@@ -1235,13 +1261,20 @@ final class CAS_Bunny_Inventory {
 						$course_status         = (string) ( $primary_external['post_status'] ?? '' );
 						$course_status_short   = self::format_short_status( $course_status );
 					} elseif ( ! empty( $job_refs ) ) {
-						$primary_job         = $job_refs[0];
-						$is_course_job       = 'course' === ( $primary_job['job_target'] ?? '' )
-							|| str_contains( (string) ( $primary_job['placement_label'] ?? '' ), 'Course Highlights' );
-						$role_type           = $is_course_job ? 'highlights' : 'lesson';
-						$role_label          = $is_course_job ? 'Highlights' : 'Lesson';
-						$lesson_title        = (string) ( $primary_job['lesson_title'] ?? '' );
-						$lesson_status_short = 'staged' === ( $primary_job['job_state'] ?? '' ) ? 'Staged' : ( 'ready' === ( $primary_job['job_state'] ?? '' ) ? 'Unsaved' : 'Uploading' );
+						$primary_job = $job_refs[0];
+						if ( 'library' === ( $primary_job['job_target'] ?? '' ) ) {
+							$role_type           = 'unassociated';
+							$role_label          = '';
+							$lesson_title        = '';
+							$lesson_status_short = '';
+						} else {
+							$is_course_job       = 'course' === ( $primary_job['job_target'] ?? '' )
+								|| str_contains( (string) ( $primary_job['placement_label'] ?? '' ), 'Course Highlights' );
+							$role_type           = $is_course_job ? 'highlights' : 'lesson';
+							$role_label          = $is_course_job ? 'Highlights' : 'Lesson';
+							$lesson_title        = (string) ( $primary_job['lesson_title'] ?? '' );
+							$lesson_status_short = 'staged' === ( $primary_job['job_state'] ?? '' ) ? 'Staged' : ( 'ready' === ( $primary_job['job_state'] ?? '' ) ? 'Unsaved' : 'Uploading' );
+						}
 					}
 				}
 

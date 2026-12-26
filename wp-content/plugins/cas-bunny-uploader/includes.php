@@ -82,7 +82,13 @@ final class CAS_Bunny_Uploader {
  static function target($row){return $row['target']??'lesson';}
  static function object_id($row){return 'course'===self::target($row)?(int)$row['course_id']:(int)$row['lesson_id'];}
  static function authority($row,$creator=true){
-  if(!$row || !self::course((int)$row['course_id']) || ($creator && (int)$row['user_id']!==get_current_user_id()))self::fail('forbidden','You cannot manage this video.',403);
+  if(!$row)self::fail('forbidden','You cannot manage this video.',403);
+  if('library'===self::target($row)){
+   $u=get_current_user_id();
+   if(!$u||!(current_user_can('manage_cas_content')||current_user_can('manage_options'))||($creator&&(int)$row['user_id']!==$u))self::fail('forbidden','You cannot manage this video.',403);
+   return;
+  }
+  if(!self::course((int)$row['course_id']) || ($creator && (int)$row['user_id']!==get_current_user_id()))self::fail('forbidden','You cannot manage this video.',403);
   if($creator && (int)$row['lesson_id'] && !current_user_can('edit_post',(int)$row['lesson_id']))self::fail('forbidden','You cannot edit this lesson.',403);
   if((int)$row['lesson_id'] && self::lesson_course((int)$row['lesson_id'])!==(int)$row['course_id'])self::fail('moved','The lesson moved or is unavailable. Reopen it before continuing.',409);
  }
@@ -148,7 +154,11 @@ final class CAS_Bunny_Uploader {
   self::authority($job,false);if(in_array($job['state'],array('cancelled','unknown','creating'),true))return $job;
   $v=self::http('GET',$job['video_id']);$cfg=self::config();
   if(($v['guid']??'')!==$job['video_id']||(string)($v['videoLibraryId']??'')!==(string)$cfg['library_id'])self::fail('provider_identity','Bunny returned an unexpected video.',503);
-  $state=(int)($v['status']??-1);$ready=4===$state && (int)($v['length']??0)>0 && !empty($v['availableResolutions']) && !empty($v['outputCodecs']);
+  $state=(int)($v['status']??-1);
+  $is_library='library'===self::target($job);
+  $ready=$is_library
+   ?(4===$state && 100===(int)($v['encodeProgress']??0) && (int)($v['length']??0)>0 && !empty($v['availableResolutions']))
+   :(4===$state && (int)($v['length']??0)>0 && !empty($v['availableResolutions']) && !empty($v['outputCodecs']));
   // Merge onto the freshest stored record under a job lock, so an overlapping receipt
   // write cannot be erased by this refresh and this refresh cannot be erased by it.
   global $wpdb;self::lockjob($job['id']);try{$fresh=self::row($job['id']);if(!$fresh)return $job;
@@ -219,6 +229,135 @@ final class CAS_Bunny_Uploader {
    register_rest_route('cas-video/v1','/'.$route,array('methods'=>$method,'permission_callback'=>array(__CLASS__,'permission'),'callback'=>static function($r)use($route){try{return CAS_Bunny_Uploader::api($route,$r);}catch(Throwable $e){$d=json_decode($e->getMessage(),true);return CAS_Bunny_Uploader::error($d[0]??'unexpected',$d[1]??'The video operation could not be verified. Please reload.',(int)($d[2]??503));}finally{CAS_Bunny_Uploader::unlock();}}));
   }
  }
+ static function enforce_upload_quotas($uid,$now){
+  global $wpdb;$since=$now-DAY_IN_SECONDS;
+  $raw_count=(int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table()." WHERE kind='video' AND user_id=%d AND created>%d",$uid,$since));
+  if($raw_count>=40)self::fail('quota','The daily upload-attempt safety limit (40) has been reached. Wait 24 hours or ask the administrator.',429);
+  $count=(int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table()." WHERE kind='video' AND user_id=%d AND state NOT IN ('failed','cancelled') AND created>%d",$uid,$since));
+  if($count>=20)self::fail('quota','The daily upload-job allowance (20 completed or in-progress uploads in 24 hours; failed and cancelled uploads do not count) has been reached. Ask the administrator.',429);
+  $active=(int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table()." WHERE kind='video' AND user_id=%d AND state IN ('creating','uploading','processing') AND expires>%d",$uid,$now));
+  if($active>=2){
+   $active_rows=$wpdb->get_results($wpdb->prepare('SELECT target,course_id,lesson_id,state,data FROM '.self::table()." WHERE kind='video' AND user_id=%d AND state IN ('creating','uploading','processing') AND expires>%d ORDER BY created DESC LIMIT 5",$uid,$now),ARRAY_A);
+   $labels=array();
+   foreach((array)$active_rows as $ar){
+    $t=self::target($ar);
+    $course_post=!empty($ar['course_id'])?get_post((int)$ar['course_id']):null;
+    $course_name=$course_post&&!empty($course_post->post_title)?trim((string)$course_post->post_title):'';
+    $lesson_post=!empty($ar['lesson_id'])?get_post((int)$ar['lesson_id']):null;
+    $lesson_name=$lesson_post&&!empty($lesson_post->post_title)?trim((string)$lesson_post->post_title):'';
+    $job_title=trim((string)(self::data($ar)['title']??''));
+    if('library'===$t){
+     $part=$job_title?($job_title.' (Library upload)'):'Library upload';
+    }elseif('course'===$t){
+     $part=$course_name?($course_name.' (Course Highlights)'):($job_title?$job_title.' (Course Highlights)':'Course Highlights');
+    }else{
+     $lname=$lesson_name?:$job_title;
+     if($course_name&&$lname)$part=$course_name.' — '.$lname;
+     elseif($lname)$part=$lname;
+     elseif($course_name)$part=$course_name.' (new lesson)';
+     else $part='another lesson';
+    }
+    if(!in_array($part,$labels,true))$labels[]=$part;
+   }
+   $where=$labels?' Active uploads: '.implode('; ',$labels).'.':'';
+   self::fail('active','Finish or cancel an existing upload first (up to 2 active uploads allowed).'.$where,429);
+  }
+ }
+ static function build_tus_authorisation($row){
+  $cfg=self::config();$now=time();$expires=min((int)$row['expires'],$now+2*HOUR_IN_SECONDS);$endpoint='https://video.bunnycdn.com/tusupload';
+  if('local'===wp_get_environment_type())$endpoint=apply_filters('cas_bunny_test_upload_endpoint',$endpoint,$row);
+  return array('endpoint'=>$endpoint,'video'=>$row['video_id'],'library'=>(string)$cfg['library_id'],'now'=>$now,'expires'=>$expires,'signature'=>hash('sha256',$cfg['library_id'].$cfg['library_key'].$expires.$row['video_id']));
+ }
+ static function sanitize_library_title($raw){
+  $s=is_scalar($raw)?(string)$raw:'';
+  $s=preg_replace('/[\x00-\x1F\x7F]+/u',' ',$s);
+  $s=sanitize_text_field($s);
+  $s=trim(preg_replace('/\s+/u',' ',$s));
+  if(''===$s)return 'Untitled Video';
+  if(function_exists('mb_substr'))return trim(mb_substr($s,0,200,'UTF-8'))?:'Untitled Video';
+  return trim(substr($s,0,200))?:'Untitled Video';
+ }
+ static function library_view($row){
+  $data=self::data($row);
+  $out=array('id'=>$row['id'],'guid'=>(string)($row['video_id']??''),'title'=>(string)($data['title']??''),'target'=>'library','target_type'=>'library','post_id'=>0,'state'=>$row['state'],'duration'=>(int)($data['duration']??0),'progress'=>(int)($data['progress']??0),'received'=>(int)($data['received']??0),'expires'=>(int)$row['expires']);
+  if('ready'===$row['state']&&!empty($row['video_id']))$out['preview']=self::preview($row['video_id']);
+  return $out;
+ }
+ static function library_create(array $params){
+  global $wpdb;
+  if(!self::enabled())self::fail('unconfigured','Bunny Stream is awaiting server configuration.',503);
+  $uid=get_current_user_id();
+  if(!$uid)self::fail('unauthorized','Sign in to upload Bunny videos.',401);
+  if(!(current_user_can('manage_cas_content')||current_user_can('manage_options')))self::fail('forbidden','You do not have permission to upload Bunny videos.',403);
+  $target_type=isset($params['target_type'])&&is_string($params['target_type'])?trim($params['target_type']):'library';
+  if('library'!==$target_type)self::fail('target','Dashboard uploads must use target_type=library.',400);
+  $post_id=isset($params['post_id'])?(int)$params['post_id']:0;
+  if(0!==$post_id)self::fail('post_id','Library uploads must use post_id=0.',400);
+  $request=isset($params['request'])&&is_string($params['request'])?trim($params['request']):'';
+  if(''===$request){$request=bin2hex(random_bytes(16));}
+  elseif(!preg_match('/^[a-f0-9]{32}$/',$request))self::fail('request','Invalid upload request.',400);
+  $title=self::sanitize_library_title($params['title']??'');
+  $key=hash('sha256',$uid.':library:'.$request);
+  $existing_id=$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::table().' WHERE request_key=%s',$key));
+  if($existing_id){
+   $existing=self::row($existing_id);
+   if($existing&&(int)$existing['user_id']===$uid&&'library'===self::target($existing))return self::library_view($existing);
+  }
+  self::lock('library-'.$uid);
+  self::enforce_upload_quotas($uid,time());
+  $job=self::insert('video',0,0,array('target'=>'library','context_id'=>'','state'=>'creating','request_key'=>$key,'data'=>wp_json_encode(array('title'=>$title))));
+  self::unlock();
+  try{
+   $v=self::http('POST','',array('title'=>$title));
+   if((isset($v['videoLibraryId'])&&(string)$v['videoLibraryId']!==(string)self::config()['library_id'])||!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i',$v['guid']??''))self::fail('provider','Bunny did not confirm a video ID.',503);
+   $guid=strtolower($v['guid']);
+   self::update($job['id'],array('video_id'=>$guid));
+   $wpdb->query($wpdb->prepare('UPDATE '.self::table()." SET state='uploading' WHERE id=%s AND state='creating'",$job['id']));
+   if(function_exists('cas_audit_log'))cas_audit_log('bunny_library_upload_created','job='.substr($job['id'],0,8).' guid='.$guid);
+  }catch(Throwable $e){
+   $wpdb->query($wpdb->prepare('UPDATE '.self::table()." SET state='unknown' WHERE id=%s AND state='creating'",$job['id']));
+   throw $e;
+  }
+  return self::library_view(self::row($job['id']));
+ }
+ static function library_authorisation($id){
+  $row=self::row($id);self::authority($row,true);
+  if('video'!==$row['kind']||'library'!==self::target($row))self::fail('wrong_job','Invalid upload job.',400);
+  if(!in_array($row['state'],array('uploading','processing'),true)||(int)$row['expires']<time()||!$row['video_id'])self::fail('expired','This upload cannot be resumed. Check its status.',409);
+  return self::build_tus_authorisation($row);
+ }
+ static function library_received($id){
+  $row=self::row($id);self::authority($row,true);
+  if('video'!==$row['kind']||'library'!==self::target($row))self::fail('wrong_job','Invalid upload job.',400);
+  if(!in_array($row['state'],array('uploading','processing','ready'),true))self::fail('state','This upload is not awaiting receipt confirmation.',409);
+  self::lockjob($row['id']);
+  try{
+   $fresh=self::row($row['id']);
+   $data=self::data($fresh);
+   if(empty($data['received'])){$data['received']=time();self::update($row['id'],array('data'=>wp_json_encode($data)));}
+  }finally{self::unlockjob($row['id']);}
+  return self::library_view(self::row($row['id']));
+ }
+ static function library_status($id){
+  $row=self::row($id);self::authority($row,true);
+  if('video'!==$row['kind']||'library'!==self::target($row))self::fail('wrong_job','Invalid upload job.',400);
+  $refreshed=self::refresh($row);
+  if('ready'===$refreshed['state']&&class_exists('CAS_Bunny_Inventory'))CAS_Bunny_Inventory::clear_cache();
+  return self::library_view($refreshed);
+ }
+ static function library_cancel($id){
+  global $wpdb;
+  $row=self::row($id);self::authority($row,true);
+  if('video'!==$row['kind']||'library'!==self::target($row))self::fail('wrong_job','Invalid upload job.',400);
+  self::lockjob($id);
+  try{
+   $changed=$wpdb->query($wpdb->prepare('UPDATE '.self::table()." SET state='cancelled' WHERE id=%s AND state IN ('creating','uploading','processing','failed','unknown')",$id));
+   if(1!==$changed)self::fail('complete','The upload is complete or already cancelled.',409);
+  }finally{self::unlockjob($id);}
+  if(class_exists('CAS_Bunny_Inventory'))CAS_Bunny_Inventory::clear_cache();
+  if(function_exists('cas_audit_log'))cas_audit_log('bunny_library_upload_cancelled','job='.substr($id,0,8).' guid='.($row['video_id']?:'none'));
+  return self::library_view(self::row($id));
+ }
  static function api($route,$r){
   global $wpdb;$course=absint($r['course']);$id=$r['id'];
   if('contexts'===$route)return self::view(self::context($course,absint($r['lesson']),$r['target']??'lesson'));
@@ -231,36 +370,7 @@ final class CAS_Bunny_Uploader {
    $title=sanitize_text_field((string)$r['title']);if(!$title||strlen($title)>500)self::fail('title','Enter a '.$dest.' name before uploading.');
    $key=hash('sha256',get_current_user_id().':'.$ctx['id'].':'.$request);$existing=$wpdb->get_var($wpdb->prepare('SELECT id FROM '.self::table().' WHERE request_key=%s',$key));if($existing)return self::view(self::row($existing));
    self::lock((int)$ctx['course_id']);
-   $uid=get_current_user_id();$now=time();$since=$now-DAY_IN_SECONDS;
-   $raw_count=(int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table()." WHERE kind='video' AND user_id=%d AND created>%d",$uid,$since));
-   if($raw_count>=40)self::fail('quota','The daily upload-attempt safety limit (40) has been reached. Wait 24 hours or ask the administrator.',429);
-   $count=(int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table()." WHERE kind='video' AND user_id=%d AND state NOT IN ('failed','cancelled') AND created>%d",$uid,$since));
-   if($count>=20)self::fail('quota','The daily upload-job allowance (20 completed or in-progress uploads in 24 hours; failed and cancelled uploads do not count) has been reached. Ask the administrator.',429);
-   $active=(int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table()." WHERE kind='video' AND user_id=%d AND state IN ('creating','uploading','processing') AND expires>%d",$uid,$now));
-   if($active>=2){
-    $active_rows=$wpdb->get_results($wpdb->prepare('SELECT target,course_id,lesson_id,state,data FROM '.self::table()." WHERE kind='video' AND user_id=%d AND state IN ('creating','uploading','processing') AND expires>%d ORDER BY created DESC LIMIT 5",$uid,$now),ARRAY_A);
-    $labels=array();
-    foreach((array)$active_rows as $ar){
-     $t='course'===self::target($ar)?'course':'lesson';
-     $course_post=!empty($ar['course_id'])?get_post((int)$ar['course_id']):null;
-     $course_name=$course_post&&!empty($course_post->post_title)?trim((string)$course_post->post_title):'';
-     $lesson_post=!empty($ar['lesson_id'])?get_post((int)$ar['lesson_id']):null;
-     $lesson_name=$lesson_post&&!empty($lesson_post->post_title)?trim((string)$lesson_post->post_title):'';
-     $job_title=trim((string)(self::data($ar)['title']??''));
-     if('course'===$t){
-      $part=$course_name?($course_name.' (Course Highlights)'):($job_title?$job_title.' (Course Highlights)':'Course Highlights');
-     }else{
-      $lname=$lesson_name?:$job_title;
-      if($course_name&&$lname)$part=$course_name.' — '.$lname;
-      elseif($lname)$part=$lname;
-      elseif($course_name)$part=$course_name.' (new lesson)';
-      else $part='another lesson';
-     }
-     if(!in_array($part,$labels,true))$labels[]=$part;
-    }
-    $where=$labels?' Active uploads: '.implode('; ',$labels).'.':'';
-    self::fail('active','Finish or cancel an existing upload first (up to 2 active uploads allowed).'.$where,429);
-   }
+   self::enforce_upload_quotas(get_current_user_id(),time());
    $job=self::insert('video',(int)$ctx['course_id'],(int)$ctx['lesson_id'],array('target'=>self::target($ctx),'context_id'=>$ctx['id'],'state'=>'creating','request_key'=>$key,'data'=>wp_json_encode(array('title'=>$title))));self::unlock();
    try{$v=self::http('POST','',array('title'=>$title.' ['.substr($job['id'],0,8).']'));if((isset($v['videoLibraryId'])&&(string)$v['videoLibraryId']!==(string)self::config()['library_id'])||!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i',$v['guid']??''))self::fail('provider','Bunny did not confirm a video ID.',503);self::update($job['id'],array('video_id'=>strtolower($v['guid'])));$wpdb->query($wpdb->prepare('UPDATE '.self::table()." SET state='uploading' WHERE id=%s AND state='creating'",$job['id']));}catch(Throwable $e){$wpdb->query($wpdb->prepare('UPDATE '.self::table()." SET state='unknown' WHERE id=%s AND state='creating'",$job['id']));throw $e;}
    return self::view(self::row($job['id']));
@@ -285,8 +395,7 @@ final class CAS_Bunny_Uploader {
   if(str_ends_with($route,'/cancel')){self::lock((int)$row['course_id']);$ctx=self::row($row['context_id']);if(!$ctx||'editing'!==$ctx['state'])self::fail('saved','This video may already be saved. Reopen the '.$dest.' to check.',409);$changed=$wpdb->query($wpdb->prepare('UPDATE '.self::table()." SET state='cancelled' WHERE id=%s AND state IN ('creating','uploading','processing','failed','unknown')",$id));if(1!==$changed)self::fail('complete','The upload is complete or already cancelled. Keep or remove its '.$dest.' selection instead.',409);if($ctx['selected_id']===$id)self::update($ctx['id'],array('selected_id'=>'','selection'=>'keep','revision'=>(int)$ctx['revision']+1));return self::view(self::row($id));}
   if(str_ends_with($route,'/authorisation')){
    $ctx=self::row($row['context_id']);$next=$r['context']?self::row($r['context']):null;if($next){self::authority($next);if('context'!==$next['kind']||'editing'!==$next['state']||(int)$next['course_id']!==(int)$row['course_id']||self::target($next)!==self::target($row)||((int)$row['lesson_id'] && (int)$next['lesson_id']!==(int)$row['lesson_id']))self::fail('context','Resume this upload in its original '.$dest.'.',409);self::update($row['id'],array('context_id'=>$next['id']));$ctx=$next;}if(!$ctx||'editing'!==$ctx['state']||(int)$ctx['expires']<time()||!in_array($row['state'],array('uploading','processing'),true)||(int)$row['expires']<time()||!$row['video_id'])self::fail('expired','This upload cannot be resumed. Check its status.',409);
-   $cfg=self::config();$now=time();$expires=min((int)$row['expires'],$now+2*HOUR_IN_SECONDS);$endpoint='https://video.bunnycdn.com/tusupload';if('local'===wp_get_environment_type())$endpoint=apply_filters('cas_bunny_test_upload_endpoint',$endpoint,$row);
-   return array('endpoint'=>$endpoint,'video'=>$row['video_id'],'library'=>(string)$cfg['library_id'],'now'=>$now,'expires'=>$expires,'signature'=>hash('sha256',$cfg['library_id'].$cfg['library_key'].$expires.$row['video_id']));
+   return self::build_tus_authorisation($row);
   }
   if(str_ends_with($route,'/received')){
    // Bunny answered the whole transfer. Record that once, so a departure message is

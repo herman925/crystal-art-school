@@ -369,7 +369,7 @@ $inventory = array(
 $html = CAS_Bunny_Dashboard::render_markup( $inventory, 'https://crystalau.com/wp-admin/admin.php?page=cas-content-hub', 'https://crystalau.com/wp-admin/admin.php?page=cas-bunny-dashboard&refresh=1&_wpnonce=abc', false );
 
 // Asset version & Content Hub alignment assertions.
-assert_true( '1.4.0' === CAS_Bunny_Dashboard::ASSET_VERSION, 'Dashboard asset version must be bumped to 1.4.0' );
+assert_true( '1.5.0' === CAS_Bunny_Dashboard::ASSET_VERSION, 'Dashboard asset version must be bumped to 1.5.0' );
 assert_true( str_contains( $html, 'data-cas-bunny-dashboard="manage"' ), 'Dashboard root uses manage mode' );
 assert_true( str_contains( $html, 'data-cas-rendered-at="' ), 'Dashboard root must include render timestamp attribute' );
 assert_true( str_contains( $html, 'id="cas-bd-spotlight-expiry"' ) && str_contains( $html, 'Refresh List' ), 'Spotlight modal must include hidden 1-hour expiry notice prompting Refresh List' );
@@ -378,7 +378,72 @@ assert_true( str_contains( $html, 'cas-editor-header cas-bd-header' ), 'Dashboar
 assert_true( str_contains( $html, 'cas-bd-kpi cas-leather' ), 'KPI cards must use Content Hub .cas-leather stitched texture' );
 assert_true( str_contains( $html, '<thead class="cas-leather">' ), 'Table header must use Content Hub .cas-leather texture' );
 assert_true( ! str_contains( $html, 'Read-Only</span>' ), 'Header must drop legacy Read-Only pill now that safe association controls exist' );
-assert_true( str_contains( $html, 'Safely preview, assign, move, or unlink Ready videos here' ), 'Subtitle explains safe association controls & Course Builder uploads' );
+assert_true( str_contains( $html, 'Upload new videos directly, preview Ready videos, or assign, move, and unlink them' ), 'Subtitle accurately describes direct upload, preview, assign/move/unlink, and 7-day purge' );
+
+// Header button hierarchy: + Upload Video is primary; Refresh List is secondary.
+assert_true( str_contains( $html, 'class="button button-primary cas-bd-upload-btn" id="cas-bd-upload-open">+ Upload Video</button>' ), '+ Upload Video must be the single primary header button' );
+assert_true( str_contains( $html, 'class="button cas-bd-refresh-btn" id="cas-bd-refresh-btn"' ), 'Refresh List must be demoted to quiet secondary button (no button-primary)' );
+assert_true( ! str_contains( $html, 'button-primary cas-bd-refresh-btn' ), 'Refresh List must NOT have button-primary class' );
+
+// Item 387: All optional columns rendered BEFORE Action in BOTH <thead> and <tbody>!
+$thead_html = '';
+if ( preg_match( '#<thead[^>]*>(.*?)</thead>#s', $html, $tm ) ) {
+	$thead_html = $tm[1];
+}
+assert_true( '' !== $thead_html, 'Table head must exist' );
+$pos_action_th = strpos( $thead_html, 'class="cas-bd-col-action"' );
+assert_true( false !== $pos_action_th, 'Action header column must exist' );
+foreach ( array( 'status', 'duration', 'storage', 'resolution', 'format', 'guid', 'views' ) as $opt_col ) {
+	$pos_col = strpos( $thead_html, 'data-cas-col="' . $opt_col . '"' );
+	assert_true( false !== $pos_col && $pos_col < $pos_action_th, "Optional header column {$opt_col} must render BEFORE Action" );
+}
+if ( preg_match( '#<tr\s+class="cas-bd-row[^>]*>(.*?)</tr>#s', $html, $rm ) ) {
+	$first_row     = $rm[1];
+	$pos_action_td = strpos( $first_row, 'class="cas-bd-cell-action"' );
+	assert_true( false !== $pos_action_td, 'Action body cell must exist' );
+	foreach ( array( 'status', 'duration', 'storage', 'resolution', 'format', 'guid', 'views' ) as $opt_col ) {
+		$pos_td = strpos( $first_row, 'data-cas-col="' . $opt_col . '"' );
+		assert_true( false !== $pos_td && $pos_td < $pos_action_td, "Optional body cell {$opt_col} must render BEFORE Action" );
+	}
+} else {
+	assert_true( false, 'At least one video row must exist' );
+}
+
+// Item 387: Upload Setup Modal & Bottom-Right Activity Drawer markup.
+assert_true( str_contains( $html, 'id="cas-bd-upload-modal" role="dialog" aria-modal="true"' ), 'Accessible Upload Video setup modal must exist' );
+assert_true( str_contains( $html, 'id="cas-bd-upload-dropzone"' ) && str_contains( $html, 'id="cas-bd-upload-title-input"' ), 'Upload modal includes dropzone and editable title input' );
+assert_true( str_contains( $html, 'id="cas-bd-upload-dest-library"' ) && str_contains( $html, 'id="cas-bd-upload-dest-lesson"' ) && str_contains( $html, 'id="cas-bd-upload-dest-highlights"' ), 'Upload modal includes 3 destination radio cards' );
+assert_true( str_contains( $html, 'id="cas-bd-upload-public-consent"' ) && str_contains( $html, 'id="cas-bd-upload-submit"' ), 'Upload modal includes public playback consent checkbox and submit button' );
+assert_true( str_contains( $html, 'id="cas-bd-activity-drawer" role="region" aria-label="Activity and uploads" aria-live="polite"' ), 'Bottom-right Activity & Uploads drawer present with aria-live' );
+assert_true( str_contains( $html, 'id="cas-bd-drawer-clear"' ) && str_contains( $html, 'Clear completed' ), 'Activity drawer includes Clear completed button' );
+assert_true( str_contains( $html, 'id="cas-bd-drawer-toggle"' ) && str_contains( $html, 'id="cas-bd-drawer-close"' ), 'Activity drawer includes minimize/expand and close buttons' );
+assert_true( ! str_contains( $html, 'id="cas-bd-notice"' ), 'Jumping top confirmation banner removed in favour of bottom-right Activity drawer' );
+
+// Item 387: Fluid wide-screen CSS and full-width modal dropdown CSS checks.
+$css_src = (string) file_get_contents( __DIR__ . '/../wp-content/plugins/cas-bunny-uploader/assets/dashboard.css' );
+assert_true( str_contains( $css_src, 'max-width: 1920px' ) && str_contains( $css_src, 'margin: 0 auto' ), 'dashboard.css must enable fluid centered wide-screen container up to 1920px' );
+assert_true( str_contains( $css_src, '96px' ), 'dashboard.css must reserve generous bottom padding (96px) for bottom-right drawer clearance' );
+assert_true( str_contains( $css_src, '.cas-bd-modal select' ) && str_contains( $css_src, 'max-width: 100%' ), 'dashboard.css must force modal <select> dropdowns to full 100% width' );
+assert_true( str_contains( $css_src, '#3d7489' ), 'dashboard.css must use Content Hub marine-teal #3d7489 for primary upload CTA' );
+
+// Item 387: Local tus-js-client enqueued on dashboard screen (zero external CDN).
+$GLOBALS['test_enqueued_scripts'] = array();
+$GLOBALS['test_enqueued_styles']  = array();
+function plugins_url( $path = '', $file = '' ) { return 'https://crystalau.com/wp-content/plugins/cas-bunny-uploader/' . ltrim( $path, '/' ); }
+function wp_enqueue_style( $h, $src = '', $deps = array(), $ver = false ) { $GLOBALS['test_enqueued_styles'][ $h ] = array( 'src' => $src, 'deps' => $deps, 'ver' => $ver ); }
+function wp_enqueue_script( $h, $src = '', $deps = array(), $ver = false, $in_footer = false ) { $GLOBALS['test_enqueued_scripts'][ $h ] = array( 'src' => $src, 'deps' => $deps, 'ver' => $ver ); }
+function wp_localize_script( $h, $name, $data ) { $GLOBALS['test_localized'][ $h ] = array( 'name' => $name, 'data' => $data ); }
+function wp_style_is( $h, $list = 'enqueued' ) { return 'cas-content-ui' === $h; }
+function rest_url( $p = '' ) { return 'https://crystalau.com/wp-json/' . ltrim( $p, '/' ); }
+function wp_create_nonce( $a = '' ) { return 'nonce-test'; }
+$_GET['page']         = 'cas-bunny-dashboard';
+$GLOBALS['test_caps'] = array( 'manage_cas_content' => true );
+CAS_Bunny_Dashboard::enqueue_assets();
+unset( $_GET['page'] );
+assert_true( isset( $GLOBALS['test_enqueued_scripts']['cas-bunny-tus'] ), 'Local tus-js-client (cas-bunny-tus) must be enqueued on dashboard screen' );
+assert_true( str_contains( $GLOBALS['test_enqueued_scripts']['cas-bunny-tus']['src'], 'vendor/tus.min.js' ), 'cas-bunny-tus must load locally bundled vendor/tus.min.js' );
+assert_true( in_array( 'cas-bunny-tus', $GLOBALS['test_enqueued_scripts']['cas-bunny-dashboard']['deps'], true ), 'cas-bunny-dashboard script must depend on cas-bunny-tus' );
+assert_true( '1.5.0' === $GLOBALS['test_enqueued_scripts']['cas-bunny-dashboard']['ver'], 'Enqueued dashboard.js version must be 1.5.0' );
 
 // Part 1 decluttered table ("Zero Pill Soup") assertions.
 assert_true( str_contains( $html, '<th scope="col" class="cas-bd-col-lesson">Associated Lesson</th>' ), 'Column renamed to Associated Lesson' );
@@ -412,10 +477,10 @@ assert_true( str_contains( $html, 'id="cas-bd-assoc-modal" role="dialog" aria-mo
 assert_true( str_contains( $html, 'id="cas-bd-public-consent"' ), 'Course Highlights public-playback consent checkbox present' );
 assert_true( str_contains( $html, 'id="cas-bd-assoc-warning"' ), 'Live inline warning banner present in modal' );
 
-// Security: zero delete/purge/rename/upload controls, zero secrets, unsigned b-cdn thumbnails skipped.
+// Security: zero delete/purge/rename controls, zero secrets, unsigned b-cdn thumbnails skipped.
 assert_true( ! str_contains( $html, 'vz-test.b-cdn.net/50a79b27' ), 'Unsigned b-cdn.net thumbnail must not render a broken <img> tag' );
 assert_true( ! str_contains( $html, CAS_BUNNY_TOKEN_KEY ), 'Signing key must NEVER appear in dashboard HTML' );
-assert_true( ! preg_match( '/<button[^>]*>\s*(?:Delete|Purge|Rename|Upload)\b/i', $html ), 'Dashboard must expose zero delete/purge/rename/upload buttons' );
+assert_true( ! preg_match( '/<button[^>]*>\s*(?:Delete|Purge|Rename)\b/i', $html ), 'Dashboard must expose zero delete/purge/rename buttons' );
 
 // Bootstrap JSON must not leak signed preview tokens.
 if ( preg_match( '#<script type="application/json" id="cas-bd-bootstrap">(.*?)</script>#s', $html, $bm ) ) {
