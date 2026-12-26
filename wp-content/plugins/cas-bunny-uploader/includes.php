@@ -4,6 +4,7 @@ final class CAS_Bunny_Uploader {
  const VERSION = 2;
  private static $tx = null;
  private static $locks = array();
+ private static $association_scope = null;
  static function boot() {
   add_action('init',array(__CLASS__,'install'));
   add_action('rest_api_init',array(__CLASS__,'routes'));
@@ -433,11 +434,25 @@ final class CAS_Bunny_Uploader {
    self::$tx['expected']=self::identity($posted);
   }catch(Throwable $e){self::rollback();$d=json_decode($e->getMessage(),true);wp_send_json(array('status_code'=>(int)($d[2]??503),'message'=>$d[1]??'The save could not be verified. Reopen the editor before retrying.'),(int)($d[2]??503));}
  }
+ static function build_video_meta($guid,$seconds,$existing=array(),$preserve_poster=false){
+  $cfg=self::config();$seconds=max(0,(int)$seconds);
+  $meta=array('source'=>'embedded','source_embedded'=>'<iframe src="https://iframe.mediadelivery.net/embed/'.(int)$cfg['library_id'].'/'.$guid.'?autoplay=false&amp;preload=false" loading="lazy" allow="accelerometer;gyroscope;encrypted-media;picture-in-picture" allowfullscreen></iframe>','runtime'=>array('hours'=>(int)floor($seconds/3600),'minutes'=>(int)floor($seconds%3600/60),'seconds'=>$seconds%60));
+  if($preserve_poster&&is_array($existing)){
+   if(!empty($existing['poster']))$meta['poster']=(int)$existing['poster'];
+   if(isset($existing['poster_url'])&&is_string($existing['poster_url'])&&''!==$existing['poster_url'])$meta['poster_url']=$existing['poster_url'];
+  }
+  return $meta;
+ }
+ static function with_association_scope(array $allowed_posts,callable $callback){
+  $prev=self::$association_scope;self::$association_scope=$allowed_posts;
+  try{return $callback();}finally{self::$association_scope=$prev;}
+ }
  static function guard_meta($check,$id,$key,$value=null,$previous=null){
   if('_video'!==$key||!in_array(get_post_type($id),array('lesson','courses'),true)||!self::enabled())return $check;
   try{
    $type=get_post_type($id);$dest='courses'===$type?'course':'lesson';$course='courses'===$type?(int)$id:self::lesson_course((int)$id);if(!$course)self::fail('graph','The lesson has no valid owning course.',403);
    if(self::$tx){if(self::connection()!==self::$tx['connection'])self::fail('uncertain','The database connection changed. Check the '.$dest.' before retrying.',503);if($course!==self::$tx['course']||('course'===self::$tx['target']?'courses'!==$type||self::$tx['object']!==(int)$id:'lesson'!==$type||(self::$tx['lesson']&&(int)$id!==self::$tx['lesson'])))self::fail('target','The save targeted a different video destination.',409);self::$tx['object']=(int)$id;if('lesson'===self::$tx['target'])self::$tx['lesson']=(int)$id;self::$tx['touched'][]=(int)$id;}
+   elseif(is_array(self::$association_scope)&&isset(self::$association_scope[(int)$id])&&(int)self::$association_scope[(int)$id]===$course&&current_user_can('edit_post',$id)){self::lock($course);}
    else{if(!((defined('WP_CLI')&&WP_CLI)||(current_user_can('manage_options')&&current_user_can('edit_post',$id))))self::fail('context','Use the native '.$dest.' editor to change its video.',403);self::lock($course);}
   }catch(Throwable $e){self::rollback();$d=json_decode($e->getMessage(),true);wp_die(esc_html($d[1]??'The video write was refused.'),'',array('response'=>(int)($d[2]??403)));}return $check;
  }

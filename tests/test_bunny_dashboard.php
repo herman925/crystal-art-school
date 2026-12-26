@@ -1,10 +1,13 @@
 <?php
 /**
- * Offline unit tests for the Read-Only Bunny Video Dashboard & Courses Hub entry point:
+ * Offline unit tests for the Bunny Video Dashboard & Courses Hub entry point:
  * - Access control: cas_owner (manage_cas_content) & admin allowed; subscriber/logged-out denied (403)
  * - cas_content_allowed_pages includes 'cas-bunny-dashboard'
- * - Zero delete/purge/edit/upload controls or secrets in HTML output
- * - UK & HK timestamps rendered; Estimated Purge rendered ONLY on unassociated rows
+ * - Decluttered table markup: zero Published pill, single role badge in Associated Course,
+ *   clean Associated Lesson (no "Lesson:" prefix), plain Est. Purge & dot-text Status (no pills),
+ *   Action states (Assign / Change / Managed on page / Not ready / In Trash)
+ * - Accessible Change Association modal & ASSET_VERSION 1.4.0
+ * - Zero delete/purge/rename/upload controls or secrets in HTML output
  * - Ready videos get server-signed preview URLs; Processing/Failed videos have no preview trigger
  * - Content Hub Courses card links directly to View Bunny Video Dashboard
  */
@@ -18,9 +21,11 @@ define( 'CAS_BUNNY_TOKEN_KEY', 'super-secret-signing-key-never-in-html' );
 class WP_Error {
 	public $code;
 	public $message;
-	public function __construct( $c = '', $m = '' ) { $this->code = $c; $this->message = $m; }
+	public $data;
+	public function __construct( $c = '', $m = '', $d = '' ) { $this->code = $c; $this->message = $m; $this->data = $d; }
 	public function get_error_code() { return $this->code; }
 	public function get_error_message() { return $this->message; }
+	public function get_error_data() { return $this->data; }
 }
 function is_wp_error( $v ) { return $v instanceof WP_Error; }
 function add_action( ...$a ) {}
@@ -87,7 +92,7 @@ try {
 assert_true( $denied_403, 'Unauthorized render_page() must abort with HTTP 403' );
 
 $GLOBALS['test_caps'] = array( 'manage_cas_content' => true ); // cas_owner
-assert_true( CAS_Bunny_Dashboard::can_view(), 'cas_owner (manage_cas_content) must have read-only access' );
+assert_true( CAS_Bunny_Dashboard::can_view(), 'cas_owner (manage_cas_content) must have dashboard access' );
 
 $GLOBALS['test_caps'] = array( 'manage_options' => true ); // admin
 assert_true( CAS_Bunny_Dashboard::can_view(), 'Administrator (manage_options) must have access' );
@@ -96,7 +101,7 @@ assert_true( CAS_Bunny_Dashboard::can_view(), 'Administrator (manage_options) mu
 $allowed = apply_filters( 'cas_content_allowed_pages', array( 'cas-content-hub' ) );
 assert_true( in_array( 'cas-bunny-dashboard', $allowed, true ), 'cas_content_allowed_pages must include cas-bunny-dashboard' );
 
-// 3. Render dashboard markup with associated Ready, unassociated Ready, and Processing videos.
+// 3. Render dashboard markup covering Lesson, Highlights, Unassociated, Processing, External (Free Video), and Trashed rows.
 $t0 = strtotime( '2026-12-25 10:00:00 UTC' );
 $up = CAS_Bunny_Inventory::format_uk_hk( strtotime( '2026-12-24 13:28:00 UTC' ) );
 $pg = CAS_Bunny_Inventory::format_uk_hk( $t0 + 6 * DAY_IN_SECONDS );
@@ -105,8 +110,8 @@ $gn = CAS_Bunny_Inventory::format_uk_hk( $t0 );
 
 $inventory = array(
 	'summary' => array(
-		'total_count'             => 4,
-		'in_use_count'            => 3,
+		'total_count'             => 6,
+		'in_use_count'            => 5,
 		'unassociated_count'      => 1,
 		'processing_failed_count' => 1,
 		'total_storage_bytes'     => 2500000000,
@@ -136,9 +141,23 @@ $inventory = array(
 			'associated'               => true,
 			'in_trash'                 => false,
 			'protected'                => true,
+			'course_id'                => 34,
 			'course_title'             => 'Watercolour Trees',
 			'course_status'            => 'publish',
 			'course_status_label'      => 'Published',
+			'course_status_short'      => '',
+			'role_type'                => 'lesson',
+			'role_label'               => 'Lesson',
+			'lesson_id'                => 101,
+			'lesson_title'             => 'Introduction to Sketching Tools',
+			'lesson_status'            => 'publish',
+			'lesson_status_short'      => '',
+			'external_source_label'    => '',
+			'has_external_refs'        => false,
+			'tutor_slots'              => array(
+				array( 'key' => 'lesson:101', 'post_type' => 'lesson', 'post_id' => 101, 'role' => 'lesson', 'course_id' => 34, 'course_title' => 'Watercolour Trees', 'lesson_title' => 'Introduction to Sketching Tools' ),
+			),
+			'action_state'             => 'change',
 			'placement_label'          => 'Lesson: Introduction to Sketching Tools',
 			'trash_note'               => '',
 			'estimated_purge_at'       => null,
@@ -146,6 +165,47 @@ $inventory = array(
 			'estimated_purge_hk'       => '',
 			'estimated_purge_relative' => '',
 			'preview_url'              => 'https://iframe.mediadelivery.net/embed/734616/50a79b27-a32b-4a0f-9d53-81bbc065c7c3?autoplay=false&preload=false&token=signedtok123&expires=1800000000',
+		),
+		array(
+			'guid'                     => '11111111-1111-4111-8111-111111111111',
+			'title'                    => 'Watercolour Trees Trailer',
+			'status_key'               => 'ready',
+			'status_label'             => 'Ready',
+			'duration_formatted'       => '1:18',
+			'storage_formatted'        => '88.4 MB',
+			'resolution_label'         => '1080p · 1920×1080 · x264',
+			'format_label'             => 'HLS Stream',
+			'views'                    => 45,
+			'thumbnail_url'            => '',
+			'uploaded_uk'              => $up['uk'],
+			'uploaded_hk'              => $up['hk'],
+			'associated'               => true,
+			'in_trash'                 => false,
+			'protected'                => true,
+			'course_id'                => 34,
+			'course_title'             => 'Watercolour Trees',
+			'course_status'            => 'publish',
+			'course_status_label'      => 'Published',
+			'course_status_short'      => '',
+			'role_type'                => 'highlights',
+			'role_label'               => 'Highlights',
+			'lesson_id'                => 0,
+			'lesson_title'             => '',
+			'lesson_status'            => '',
+			'lesson_status_short'      => '',
+			'external_source_label'    => '',
+			'has_external_refs'        => false,
+			'tutor_slots'              => array(
+				array( 'key' => 'courses:34', 'post_type' => 'courses', 'post_id' => 34, 'role' => 'highlights', 'course_id' => 34, 'course_title' => 'Watercolour Trees', 'lesson_title' => '' ),
+			),
+			'action_state'             => 'change',
+			'placement_label'          => 'Course Highlights',
+			'trash_note'               => '',
+			'estimated_purge_at'       => null,
+			'estimated_purge_uk'       => '',
+			'estimated_purge_hk'       => '',
+			'estimated_purge_relative' => '',
+			'preview_url'              => 'https://iframe.mediadelivery.net/embed/734616/11111111-1111-4111-8111-111111111111?autoplay=false&preload=false&token=signedtok111&expires=1800000000',
 		),
 		array(
 			'guid'                     => '9846596e-5f9c-47cc-8f4a-acd37762e75e',
@@ -163,15 +223,27 @@ $inventory = array(
 			'associated'               => false,
 			'in_trash'                 => false,
 			'protected'                => false,
+			'course_id'                => 0,
 			'course_title'             => '',
 			'course_status'            => '',
 			'course_status_label'      => '',
+			'course_status_short'      => '',
+			'role_type'                => 'unassociated',
+			'role_label'               => '',
+			'lesson_id'                => 0,
+			'lesson_title'             => '',
+			'lesson_status'            => '',
+			'lesson_status_short'      => '',
+			'external_source_label'    => '',
+			'has_external_refs'        => false,
+			'tutor_slots'              => array(),
+			'action_state'             => 'assign',
 			'placement_label'          => 'Not linked on site',
 			'trash_note'               => '',
 			'estimated_purge_at'       => $t0 + 6 * DAY_IN_SECONDS,
 			'estimated_purge_uk'       => $pg['uk'],
 			'estimated_purge_hk'       => $pg['hk'],
-			'estimated_purge_relative' => 'in 6 days',
+			'estimated_purge_relative' => 'In 6 days',
 			'preview_url'              => 'https://iframe.mediadelivery.net/embed/734616/9846596e-5f9c-47cc-8f4a-acd37762e75e?autoplay=false&preload=false&token=signedtok456&expires=1800000000',
 		),
 		array(
@@ -190,16 +262,67 @@ $inventory = array(
 			'associated'               => true,
 			'in_trash'                 => false,
 			'protected'                => true,
-			'course_title'             => 'Watercolour Trees',
+			'course_id'                => 35,
+			'course_title'             => 'Autumn Landscapes',
 			'course_status'            => 'draft',
 			'course_status_label'      => 'Draft',
-			'placement_label'          => 'Upload in progress: Lesson 2',
+			'course_status_short'      => 'Draft',
+			'role_type'                => 'lesson',
+			'role_label'               => 'Lesson',
+			'lesson_id'                => 102,
+			'lesson_title'             => 'Sky Washes',
+			'lesson_status'            => 'draft',
+			'lesson_status_short'      => 'Draft',
+			'external_source_label'    => '',
+			'has_external_refs'        => false,
+			'tutor_slots'              => array(),
+			'action_state'             => 'not_ready',
+			'placement_label'          => 'Upload in progress: Sky Washes',
 			'trash_note'               => '',
 			'estimated_purge_at'       => null,
 			'estimated_purge_uk'       => '',
 			'estimated_purge_hk'       => '',
 			'estimated_purge_relative' => '',
 			'preview_url'              => '',
+		),
+		array(
+			'guid'                     => '66666666-6666-4666-8666-666666666666',
+			'title'                    => 'Brush Control Free Tip',
+			'status_key'               => 'ready',
+			'status_label'             => 'Ready',
+			'duration_formatted'       => '3:12',
+			'storage_formatted'        => '145.0 MB',
+			'resolution_label'         => '1080p · 1920×1080 · x264',
+			'format_label'             => 'HLS Stream',
+			'views'                    => 200,
+			'thumbnail_url'            => '',
+			'uploaded_uk'              => $up['uk'],
+			'uploaded_hk'              => $up['hk'],
+			'associated'               => true,
+			'in_trash'                 => false,
+			'protected'                => true,
+			'course_id'                => 0,
+			'course_title'             => '',
+			'course_status'            => 'publish',
+			'course_status_label'      => 'Published',
+			'course_status_short'      => '',
+			'role_type'                => 'external',
+			'role_label'               => 'Free Video',
+			'lesson_id'                => 0,
+			'lesson_title'             => '',
+			'lesson_status'            => '',
+			'lesson_status_short'      => '',
+			'external_source_label'    => 'Brush Control Tip',
+			'has_external_refs'        => true,
+			'tutor_slots'              => array(),
+			'action_state'             => 'managed_externally',
+			'placement_label'          => 'Free Video: Brush Control Tip',
+			'trash_note'               => '',
+			'estimated_purge_at'       => null,
+			'estimated_purge_uk'       => '',
+			'estimated_purge_hk'       => '',
+			'estimated_purge_relative' => '',
+			'preview_url'              => 'https://iframe.mediadelivery.net/embed/734616/66666666-6666-4666-8666-666666666666?autoplay=false&preload=false&token=signedtok666&expires=1800000000',
 		),
 		array(
 			'guid'                     => '88888888-8888-4888-8888-888888888888',
@@ -217,9 +340,21 @@ $inventory = array(
 			'associated'               => false,
 			'in_trash'                 => true,
 			'protected'                => true,
+			'course_id'                => 36,
 			'course_title'             => 'Archived Demo Course',
 			'course_status'            => 'trash',
 			'course_status_label'      => 'In Trash (protected until emptied)',
+			'course_status_short'      => 'In Trash',
+			'role_type'                => 'lesson',
+			'role_label'               => 'Lesson',
+			'lesson_id'                => 103,
+			'lesson_title'             => 'Old Demo',
+			'lesson_status'            => 'trash',
+			'lesson_status_short'      => 'Trash',
+			'external_source_label'    => '',
+			'has_external_refs'        => false,
+			'tutor_slots'              => array(),
+			'action_state'             => 'trashed',
 			'placement_label'          => 'In Trash (protected until emptied) — Lesson: Old Demo',
 			'trash_note'               => 'In Trash (protected until emptied) — Lesson: Old Demo',
 			'estimated_purge_at'       => null,
@@ -233,21 +368,61 @@ $inventory = array(
 
 $html = CAS_Bunny_Dashboard::render_markup( $inventory, 'https://crystalau.com/wp-admin/admin.php?page=cas-content-hub', 'https://crystalau.com/wp-admin/admin.php?page=cas-bunny-dashboard&refresh=1&_wpnonce=abc', false );
 
-// Read-only security & Content Hub theme alignment assertions.
-assert_true( '1.3.2' === CAS_Bunny_Dashboard::ASSET_VERSION, 'Dashboard asset version must be bumped to 1.3.2' );
+// Asset version & Content Hub alignment assertions.
+assert_true( '1.4.0' === CAS_Bunny_Dashboard::ASSET_VERSION, 'Dashboard asset version must be bumped to 1.4.0' );
+assert_true( str_contains( $html, 'data-cas-bunny-dashboard="manage"' ), 'Dashboard root uses manage mode' );
 assert_true( str_contains( $html, 'data-cas-rendered-at="' ), 'Dashboard root must include render timestamp attribute' );
 assert_true( str_contains( $html, 'id="cas-bd-spotlight-expiry"' ) && str_contains( $html, 'Refresh List' ), 'Spotlight modal must include hidden 1-hour expiry notice prompting Refresh List' );
-assert_true( str_contains( $html, 'In Trash (protected until emptied)' ), 'Trashed video row must clearly render In Trash (protected until emptied)' );
-assert_true( str_contains( $html, 'Protected while in WordPress Trash until emptied' ), 'Trashed video purge cell must explain Trash protection' );
 assert_true( str_contains( $html, 'wrap cas-content-ui cas-bd-wrap' ), 'Dashboard must use shared Content Hub .cas-content-ui wrapper' );
 assert_true( str_contains( $html, 'cas-editor-header cas-bd-header' ), 'Dashboard header must align with Content Hub .cas-editor-header' );
 assert_true( str_contains( $html, 'cas-bd-kpi cas-leather' ), 'KPI cards must use Content Hub .cas-leather stitched texture' );
 assert_true( str_contains( $html, '<thead class="cas-leather">' ), 'Table header must use Content Hub .cas-leather texture' );
+assert_true( ! str_contains( $html, 'Read-Only</span>' ), 'Header must drop legacy Read-Only pill now that safe association controls exist' );
+assert_true( str_contains( $html, 'Safely preview, assign, move, or unlink Ready videos here' ), 'Subtitle explains safe association controls & Course Builder uploads' );
+
+// Part 1 decluttered table ("Zero Pill Soup") assertions.
+assert_true( str_contains( $html, '<th scope="col" class="cas-bd-col-lesson">Associated Lesson</th>' ), 'Column renamed to Associated Lesson' );
+assert_true( str_contains( $html, '<th scope="col" class="cas-bd-col-purge">Est. Purge (UK &amp; HK)</th>' ), 'Column header is Est. Purge (UK & HK)' );
+assert_true( str_contains( $html, '<th scope="col" class="cas-bd-col-action">Action</th>' ), 'Action column present' );
+assert_true( ! str_contains( $html, 'cas-bd-pill--course-publish' ) && ! str_contains( $html, '>Published<' ), 'Normal published rows must NOT render a Published pill' );
+assert_true( ! str_contains( $html, 'cas-bd-pill--unassociated' ), 'Unassociated rows must NOT render an amber pill' );
+assert_true( ! str_contains( $html, 'cas-bd-pill--purge' ), 'Est. Purge must NOT render a pill background/border' );
+assert_true( ! str_contains( $html, 'cas-bd-pill--status-' ), 'Status must NOT render a pill background/border' );
+assert_true( str_contains( $html, 'cas-bd-role-badge cas-bd-role-badge--highlights">Highlights</span>' ), 'Highlights role badge rendered in Associated Course' );
+assert_true( str_contains( $html, 'cas-bd-role-badge cas-bd-role-badge--lesson">Lesson</span>' ), 'Lesson role badge rendered in Associated Course' );
+assert_true( str_contains( $html, 'cas-bd-role-badge cas-bd-role-badge--external">Free Video</span>' ), 'External reference shows quiet role tag' );
+assert_true( str_contains( $html, '<span class="cas-bd-status-note">&middot; Draft</span>' ), 'Draft course/lesson status rendered as plain muted text' );
+assert_true( str_contains( $html, '<span class="cas-bd-not-linked">Not linked</span>' ), 'Unassociated row renders quiet muted italic Not linked' );
+assert_true( str_contains( $html, '<span class="cas-bd-lesson-title">Introduction to Sketching Tools</span>' ), 'Associated Lesson shows exact lesson title without Lesson: prefix' );
+assert_true( ! str_contains( $html, '>Lesson: Introduction to Sketching Tools<' ), 'Associated Lesson must drop Lesson: prefix' );
+assert_true( str_contains( $html, '<div class="cas-bd-purge-rel">In 6 days</div>' ), 'Unassociated Est. Purge renders plain countdown text' );
+assert_true( str_contains( $html, '<span class="cas-bd-trash-protected"' ) && str_contains( $html, '>In Trash (protected)</span>' ), 'Trashed row renders plain muted In Trash (protected)' );
+assert_true( str_contains( $html, 'cas-bd-status cas-bd-status--ready' ) && str_contains( $html, 'cas-bd-status-dot' ), 'Status renders colored dot + plain text' );
+
+// Action column states.
+assert_true( str_contains( $html, 'data-cas-assoc-trigger data-guid="9846596e-5f9c-47cc-8f4a-acd37762e75e">Assign</button>' ), 'Unassociated Ready video renders Assign button' );
+assert_true( str_contains( $html, 'data-cas-assoc-trigger data-guid="50a79b27-a32b-4a0f-9d53-81bbc065c7c3">Change</button>' ), 'Linked Ready lesson video renders Change button' );
+assert_true( str_contains( $html, 'data-cas-assoc-trigger data-guid="11111111-1111-4111-8111-111111111111">Change</button>' ), 'Linked Ready highlights video renders Change button' );
+assert_true( str_contains( $html, '<span class="cas-bd-action-muted">Managed on page</span>' ), 'External video renders Managed on page muted indicator' );
+assert_true( str_contains( $html, '<span class="cas-bd-action-muted">Not ready</span>' ), 'Processing video renders Not ready muted indicator' );
+assert_true( str_contains( $html, '<span class="cas-bd-action-muted">In Trash</span>' ), 'Trashed video renders In Trash muted indicator' );
+
+// Accessible Change Association modal present.
+assert_true( str_contains( $html, 'id="cas-bd-assoc-modal" role="dialog" aria-modal="true"' ), 'Accessible Change Association modal present' );
+assert_true( str_contains( $html, 'id="cas-bd-public-consent"' ), 'Course Highlights public-playback consent checkbox present' );
+assert_true( str_contains( $html, 'id="cas-bd-assoc-warning"' ), 'Live inline warning banner present in modal' );
+
+// Security: zero delete/purge/rename/upload controls, zero secrets, unsigned b-cdn thumbnails skipped.
 assert_true( ! str_contains( $html, 'vz-test.b-cdn.net/50a79b27' ), 'Unsigned b-cdn.net thumbnail must not render a broken <img> tag' );
 assert_true( ! str_contains( $html, CAS_BUNNY_TOKEN_KEY ), 'Signing key must NEVER appear in dashboard HTML' );
-assert_true( ! str_contains( $html, '<form' ), 'Read-only dashboard must contain zero mutation forms' );
-assert_true( ! preg_match( '/<button[^>]*>\s*(?:Delete|Purge|Rename|Remove|Upload|Edit)\b/i', $html ), 'Read-only dashboard must expose zero delete/purge/rename/upload/edit buttons' );
-assert_true( str_contains( $html, 'data-cas-bunny-dashboard="readonly"' ), 'Readonly dashboard root present' );
+assert_true( ! preg_match( '/<button[^>]*>\s*(?:Delete|Purge|Rename|Upload)\b/i', $html ), 'Dashboard must expose zero delete/purge/rename/upload buttons' );
+
+// Bootstrap JSON must not leak signed preview tokens.
+if ( preg_match( '#<script type="application/json" id="cas-bd-bootstrap">(.*?)</script>#s', $html, $bm ) ) {
+	assert_true( ! str_contains( $bm[1], 'signedtok' ), 'Bootstrap JSON must not contain signed preview tokens' );
+} else {
+	assert_true( false, 'Bootstrap JSON element must be present' );
+}
 
 // Content Hub shared stylesheet screen hook includes cas-bunny-dashboard.
 $_GET['page']         = 'cas-bunny-dashboard';
@@ -256,10 +431,9 @@ assert_true( cas_content_ui_screen(), 'cas_content_ui_screen() must include cas-
 assert_true( cas_content_ui_is_hub_styled(), 'cas_content_ui_is_hub_styled() must enable Hub theme on cas-bunny-dashboard' );
 unset( $_GET['page'] );
 
-// UK & HK timestamps and conditional Estimated Purge assertions.
+// UK & HK timestamps and conditional Est. Purge assertions.
 assert_true( str_contains( $html, '24 Dec 2026, 13:28 GMT' ), 'UK upload time rendered' );
 assert_true( str_contains( $html, '24 Dec 2026, 21:28 HKT' ), 'HK upload time rendered' );
-assert_true( str_contains( $html, 'in 6 days' ), 'Unassociated row shows relative purge countdown' );
 assert_true( str_contains( $html, $pg['uk'] ) && str_contains( $html, $pg['hk'] ), 'Unassociated row shows UK & HK purge timestamps' );
 assert_true( str_contains( $html, 'data-purge-uk=""' ), 'Associated rows carry empty data-purge-uk' );
 assert_true( str_contains( $html, 'token=signedtok123' ), 'Ready video includes server-signed preview URL' );
@@ -390,8 +564,8 @@ $list_render_inv = array(
 $list_render_html = CAS_Bunny_Dashboard::render_markup( $list_render_inv, '#', '#', false );
 assert_true( str_contains( $list_render_html, 'data-cas-status="ready"' ), 'Item 379: Ready row renders data-cas-status="ready"' );
 assert_true( str_contains( $list_render_html, 'aria-label="Preview Introduction to Sketching Tools"' ), 'Item 379: Ready row renders active Spotlight preview trigger' );
-assert_true( str_contains( $list_render_html, 'cas-bd-pill--status-ready">Ready</span>' ), 'Item 379: Ready row renders Ready pill' );
-assert_true( str_contains( $list_render_html, 'cas-bd-pill--status-processing">Processing (75%)</span>' ), 'Item 379: Half-encoded row renders Processing (75%) pill' );
+assert_true( str_contains( $list_render_html, 'cas-bd-status--ready' ) && str_contains( $list_render_html, 'Ready' ), 'Item 379: Ready row renders dot-text Ready status' );
+assert_true( str_contains( $list_render_html, 'cas-bd-status--processing' ) && str_contains( $list_render_html, 'Processing (75%)' ), 'Item 379: Half-encoded row renders dot-text Processing (75%) status' );
 assert_true( 1 === substr_count( $list_render_html, 'Preview unavailable' ), 'Item 379: Exactly one row (the half-encoded video) renders Preview unavailable' );
 
-echo "PASS: read-only Bunny Video Dashboard access control, secret-free markup, UK/HK purge display, and Courses Hub card link\n";
+echo "PASS: Bunny Video Dashboard decluttered table, single role badge, Action states, modal markup, access control, and Courses Hub card link\n";

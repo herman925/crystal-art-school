@@ -62,7 +62,7 @@ Uploading and previewing prepare a selection. **The lesson’s save is what puts
 
 To replace a film, choose **Upload video** and follow the same steps. The currently saved film stays in use while the replacement uploads or processes. Once the new film is Ready, preview it and click **Update** (top right) to save the lesson. **Cancel change** abandons a proposed replacement (or **Clear** removes a selection when no film is saved yet).
 
-**Remove from lesson** stages removal from this lesson; save to apply it. Unassociated films that are no longer linked anywhere on the website are kept for **7 days** and then automatically purged from Bunny. You can check which films are in use or scheduled for removal in the read-only [Bunny Video Dashboard](/courses#view-bunny-video-dashboard).
+**Remove from lesson** stages removal from this lesson; save to apply it. Unassociated films that are no longer linked anywhere on the website are kept for **7 days** and then automatically purged from Bunny. You can inspect, reassign, or unlink Ready films in the [Bunny Video Dashboard](/courses#view-bunny-video-dashboard).
 
 ## If the upload stops
 

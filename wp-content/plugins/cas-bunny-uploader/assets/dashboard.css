@@ -1,4 +1,5 @@
 /* Bunny Video Dashboard — aligned with Content Hub's stitched-leather, warm parchment & editorial typography system.
+ * Decluttered table design: the only pill in each table row is the single understated role badge in Associated Course.
  * Inherits --cas-paper, --cas-ink, --cas-muted, --cas-copper, --cas-marine, --cas-marine-ink,
  * --cas-leather, --cas-leather-ink, --cas-body, --cas-display, --cas-script, --cas-label, and .cas-leather
  * from hello-elementor-child/css/cas-content-materials.css and cas-content-ui.css. */
@@ -35,7 +36,7 @@ body.cas-bunny-dashboard-screen #wpbody-content {
   justify-content: space-between;
   align-items: flex-end;
   gap: 18px 28px;
-  margin-bottom: 28px;
+  margin-bottom: 24px;
 }
 .cas-bd-back {
   display: inline-block;
@@ -64,9 +65,9 @@ body.cas-bunny-dashboard-screen #wpbody-content {
 }
 .cas-bd-subtitle {
   margin: 10px 0 0;
-  max-width: 68ch;
+  max-width: 72ch;
   color: var(--cas-ink);
-  font-size: 16px;
+  font-size: 15.5px;
   line-height: 1.6;
 }
 .cas-bd-readonly-pill {
@@ -111,6 +112,55 @@ body.cas-bunny-dashboard-screen #wpbody-content {
   opacity: 0.55;
 }
 
+/* Post-save calm confirmation banner */
+.cas-bd-notice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 13px 18px;
+  border-radius: 10px;
+  border: 1px solid #96bfa4;
+  border-left: 4px solid #2d7a4d;
+  background: #eef6f0;
+  color: #19442b;
+  box-shadow: 0 4px 12px #2b1d1010;
+}
+.cas-bd-notice[hidden] {
+  display: none;
+}
+.cas-bd-notice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cas-bd-notice-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.cas-bd-notice-note {
+  font-size: 13px;
+  color: #365f46;
+  line-height: 1.45;
+}
+.cas-bd-notice-dismiss {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid #96bfa4;
+  background: transparent;
+  color: #19442b;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cas-bd-notice-dismiss:hover {
+  background: #dcece1;
+}
+
 /* Error state */
 .cas-bd-error-card {
   padding: 24px 28px;
@@ -136,7 +186,7 @@ body.cas-bunny-dashboard-screen #wpbody-content {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 18px;
-  margin-bottom: 26px;
+  margin-bottom: 24px;
 }
 .cas-bd-kpi {
   position: relative;
@@ -351,33 +401,33 @@ body.cas-bunny-dashboard-screen #wpbody-content {
   transition: background-color 0.14s ease;
 }
 .cas-bd-table tbody tr:nth-child(even) {
-  background: #f5eee0;
+  background: #f6f0e3;
 }
 .cas-bd-table tbody td {
-  padding: 12px 12px;
-  border-bottom: 1px solid #7e4c2726;
+  padding: 13px 12px;
+  border-bottom: 1px solid #7e4c2724;
   vertical-align: middle;
 }
 .cas-bd-table tbody tr:last-child td {
   border-bottom: 0;
 }
 .cas-bd-table tbody tr:hover {
-  background: #eee3cf;
+  background: #efe5d4;
 }
 .cas-bd-table tbody tr.is-unassociated {
-  background: #f9ecd2;
+  background: #faf3e4;
 }
 .cas-bd-table tbody tr.is-unassociated td:first-child {
-  box-shadow: inset 4px 0 0 #9c5618;
+  box-shadow: inset 3px 0 0 #b06722;
 }
 .cas-bd-table tbody tr.is-unassociated:hover {
-  background: #f5e2bc;
+  background: #f4e8d2;
 }
 .cas-bd-table [hidden] {
   display: none;
 }
 
-/* Video Cell & Tactile Leather-Framed Play Emblem */
+/* 1. Video Cell & Tactile Leather-Framed Play Emblem */
 .cas-bd-video-item {
   display: flex;
   align-items: center;
@@ -387,15 +437,15 @@ body.cas-bunny-dashboard-screen #wpbody-content {
 .cas-bd-thumb-btn,
 .cas-bd-thumb-box {
   position: relative;
-  flex: 0 0 74px;
-  width: 74px;
-  height: 44px;
+  flex: 0 0 70px;
+  width: 70px;
+  height: 42px;
   padding: 0;
   border: 1px solid #59391f;
-  border-radius: 8px;
+  border-radius: 7px;
   overflow: hidden;
   background: #2b1d10;
-  box-shadow: 0 3px 8px #2b1d1026, inset 0 1px 0 #fff0d438;
+  box-shadow: 0 2px 6px #2b1d1024, inset 0 1px 0 #fff0d438;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -436,30 +486,30 @@ body.cas-bunny-dashboard-screen #wpbody-content {
   content: '';
   position: absolute;
   inset: 4px;
-  border: 1px dashed rgba(255, 240, 212, 0.34);
-  border-radius: 5px;
+  border: 1px dashed rgba(255, 240, 212, 0.3);
+  border-radius: 4px;
   pointer-events: none;
 }
 .cas-bd-play-glyph {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   padding-left: 2px;
   border-radius: 50%;
-  background: rgba(243, 237, 225, 0.9);
+  background: rgba(243, 237, 225, 0.92);
   color: #2b1d10;
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
   transition: transform 0.16s ease, background-color 0.16s ease, color 0.16s ease;
 }
 .cas-bd-video-meta {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
+  gap: 2px;
   min-width: 0;
 }
 .cas-bd-video-title {
@@ -468,55 +518,77 @@ body.cas-bunny-dashboard-screen #wpbody-content {
   line-height: 1.35;
   word-break: break-word;
 }
-.cas-bd-preview-link {
-  padding: 2px 11px;
-  border-radius: 5px;
-  border: 1px solid #4b7482;
-  background: #e3eef1;
-  color: #163b47;
-  font: 500 12px/1.5 var(--cas-label);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-.cas-bd-preview-link:hover {
-  background: var(--cas-marine);
-  border-color: var(--cas-marine);
-  color: var(--cas-marine-ink);
-}
 .cas-bd-no-preview {
   font-size: 12px;
   color: var(--cas-muted);
 }
 
-/* Course & Placement */
+/* 2. Associated Course — clean typography + single understated role pill */
 .cas-bd-cell-course {
-  min-width: 155px;
-  max-width: 220px;
+  min-width: 170px;
+  max-width: 240px;
+}
+.cas-bd-course-line {
+  display: block;
+  line-height: 1.38;
+  margin-bottom: 5px;
 }
 .cas-bd-course-name {
-  display: block;
   font-weight: 500;
   color: var(--cas-leather-ink);
-  margin-bottom: 4px;
 }
-.cas-bd-subnote {
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  color: #7c5633;
+.cas-bd-status-note {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--cas-muted);
+  white-space: nowrap;
 }
-.cas-bd-cell-placement {
-  min-width: 155px;
-  max-width: 215px;
-}
-.cas-bd-placement-text.is-muted {
+.cas-bd-not-linked {
   color: var(--cas-muted);
   font-style: italic;
+  font-size: 13.5px;
 }
 
-/* Timezones & Purge */
+/* Single understated role badge in each row */
+.cas-bd-role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font: 500 11px/1.55 var(--cas-body);
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+}
+.cas-bd-role-badge--highlights {
+  background: #e1ecef;
+  border: 1px solid #b1cbd2;
+  color: #1f4a57;
+}
+.cas-bd-role-badge--lesson {
+  background: #ede4d5;
+  border: 1px solid #d3c0a3;
+  color: #5b3e1f;
+}
+.cas-bd-role-badge--external {
+  background: #eae6de;
+  border: 1px solid #cfc8ba;
+  color: #5a5347;
+}
+
+/* 3. Associated Lesson — plain exact title, em-dash when Highlights or unlinked */
+.cas-bd-cell-lesson {
+  min-width: 155px;
+  max-width: 225px;
+  line-height: 1.4;
+}
+.cas-bd-lesson-title {
+  color: var(--cas-ink);
+}
+.cas-bd-dash {
+  color: #a69984;
+}
+
+/* 4 & 5. Uploaded & Est. Purge (plain warm-accent countdown text, NO pill!) */
 .cas-bd-cell-tz,
 .cas-bd-cell-purge {
   white-space: nowrap;
@@ -524,78 +596,102 @@ body.cas-bunny-dashboard-screen #wpbody-content {
 }
 .cas-bd-tz-line {
   font-size: 12.5px;
-  line-height: 1.5;
+  line-height: 1.48;
   color: var(--cas-ink);
 }
 .cas-bd-tz-tag {
   display: inline-block;
-  min-width: 24px;
+  min-width: 23px;
   font: 600 11px/1.2 var(--cas-label);
   color: var(--cas-copper);
   letter-spacing: 0.04em;
 }
-.cas-bd-inuse-dash {
-  color: #a1937d;
-  font-size: 16px;
+.cas-bd-purge-rel {
+  margin-bottom: 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #8a4412;
+  line-height: 1.3;
+}
+.cas-bd-trash-protected {
+  font-size: 12.5px;
+  color: var(--cas-muted);
 }
 
-/* Earthy Studio Pills */
-.cas-bd-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font: 600 11px/1.45 var(--cas-body);
+/* 6. Status — small colored dot + plain text (NO pill background or border!) */
+.cas-bd-cell-status {
   white-space: nowrap;
 }
-.cas-bd-pill--course-publish {
-  background: #dcece1;
-  border: 1px solid #9cc4aa;
-  color: #1c4c2f;
+.cas-bd-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--cas-ink);
 }
-.cas-bd-pill--course-draft,
-.cas-bd-pill--course-pending,
-.cas-bd-pill--course-auto-draft {
-  background: #ebe2d2;
-  border: 1px solid #cbbba1;
-  color: #564836;
+.cas-bd-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 8px;
+  background: #8a8275;
 }
-.cas-bd-pill--course-private {
-  background: #dfe9ee;
-  border: 1px solid #a4c0cc;
-  color: #1f4554;
+.cas-bd-status--ready .cas-bd-status-dot {
+  background: #2d7a4d;
 }
-.cas-bd-pill--unassociated {
-  background: #f5dbb3;
-  border: 1px solid #c9924d;
-  color: #6b3508;
+.cas-bd-status--ready {
+  color: #214932;
 }
-.cas-bd-pill--purge {
-  background: #f8e4c1;
-  border: 1px solid #c2853e;
-  color: #6b3406;
-  margin-bottom: 4px;
+.cas-bd-status--processing .cas-bd-status-dot {
+  background: #3d7991;
 }
-.cas-bd-pill--status-ready {
-  background: #dcece1;
-  border: 1px solid #9cc4aa;
-  color: #1a4b2e;
+.cas-bd-status--processing {
+  color: #214e61;
 }
-.cas-bd-pill--status-processing {
-  background: #ddebf0;
-  border: 1px solid #97bcc9;
-  color: #1b495c;
+.cas-bd-status--failed .cas-bd-status-dot {
+  background: #a8342b;
 }
-.cas-bd-pill--status-failed {
-  background: #f6deda;
-  border: 1px solid #d49a92;
-  color: #842219;
+.cas-bd-status--failed {
+  color: #7f221b;
 }
 
+/* 7. Duration & numeric columns */
 .cas-bd-num {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* 8. Action Column — subtle Content Hub secondary button or muted text */
+.cas-bd-cell-action {
+  white-space: nowrap;
+}
+.cas-bd-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 13px;
+  border-radius: 6px;
+  border: 1px solid #7e4c2759;
+  background: #fbf7ef;
+  color: var(--cas-copper);
+  font: 500 13px/1.3 var(--cas-label);
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.cas-bd-action-btn:hover {
+  background: #ede1d0;
+  border-color: var(--cas-copper);
+  color: #3d1410;
+}
+.cas-bd-action-muted {
+  font-size: 12.5px;
+  color: var(--cas-muted);
+}
+
+/* Optional GUID column */
 .cas-bd-guid-wrap {
   display: inline-flex;
   align-items: center;
@@ -633,7 +729,7 @@ body.cas-bunny-dashboard-screen #wpbody-content {
   margin: 0;
 }
 
-/* Warm Studio-Framed Spotlight Video Player Modal (Read-Only) */
+/* Shared Modal Overlay */
 .cas-bd-modal {
   position: fixed;
   inset: 0;
@@ -649,9 +745,11 @@ body.cas-bunny-dashboard-screen #wpbody-content {
 .cas-bd-modal-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(24, 17, 11, 0.8);
+  background: rgba(24, 17, 11, 0.72);
   backdrop-filter: blur(3px);
 }
+
+/* Warm Studio-Framed Spotlight Video Player Modal */
 .cas-bd-modal-dialog {
   position: relative;
   z-index: 2;
@@ -752,6 +850,261 @@ body.cas-bunny-dashboard-screen #wpbody-content {
 }
 .cas-bd-modal-meta [hidden] {
   display: none;
+}
+
+/* Content Hub–Styled "Change Association" Modal */
+.cas-bd-assoc-dialog {
+  position: relative;
+  z-index: 2;
+  width: min(600px, 95vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  border-radius: 15px;
+  background: #fbf6ec;
+  color: var(--cas-ink);
+  border: 1px solid #69452680;
+  box-shadow: 0 24px 60px rgba(24, 15, 7, 0.45), inset 0 1px 0 #fffaf1;
+}
+.cas-bd-assoc-head {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 18px 22px;
+  border-bottom: 1.5px dashed #fff0d480;
+  box-shadow: inset 0 -2px 0 #26150a47;
+}
+.cas-bd-assoc-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cas-bd-assoc-kicker {
+  font: 500 11px/1.2 var(--cas-label);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--cas-leather-ink);
+  opacity: 0.85;
+}
+.cas-content-ui .cas-bd-assoc-head h2 {
+  margin: 0;
+  color: var(--cas-leather-ink);
+  font: 500 24px/1.2 var(--cas-display);
+}
+.cas-bd-assoc-close {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  border: 1px solid #2b1d1047;
+  background: rgba(255, 250, 241, 0.42);
+  color: var(--cas-leather-ink);
+  font-size: 21px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cas-bd-assoc-close:hover {
+  background: rgba(255, 250, 241, 0.72);
+}
+.cas-bd-assoc-body {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.cas-bd-assoc-summary {
+  padding: 12px 15px;
+  border-radius: 9px;
+  background: #f3ead9;
+  border: 1px solid #7e4c2733;
+}
+.cas-bd-assoc-video-title {
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--cas-leather-ink);
+  line-height: 1.35;
+}
+.cas-bd-assoc-video-meta {
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--cas-muted);
+}
+.cas-bd-assoc-modes {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 9px;
+}
+.cas-bd-assoc-legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font: 500 12.5px/1.3 var(--cas-label);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--cas-copper);
+}
+.cas-bd-mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 14px;
+  border-radius: 9px;
+  border: 1px solid #7e4c2740;
+  background: #fffaf1;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+.cas-bd-mode-option[hidden] {
+  display: none;
+}
+.cas-bd-mode-option:hover {
+  border-color: var(--cas-copper);
+  background: #f7efe0;
+}
+.cas-bd-mode-option.is-selected {
+  border-color: var(--cas-marine);
+  background: #eef4f6;
+  box-shadow: inset 0 0 0 1px var(--cas-marine);
+}
+.cas-bd-mode-option--unlink.is-selected {
+  border-color: #a45b1f;
+  background: #fbf1e2;
+  box-shadow: inset 0 0 0 1px #a45b1f;
+}
+.cas-bd-mode-option input[type="radio"] {
+  margin: 3px 0 0;
+  flex: 0 0 auto;
+}
+.cas-bd-mode-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cas-bd-mode-content strong {
+  font-size: 14px;
+  color: var(--cas-leather-ink);
+  line-height: 1.3;
+}
+.cas-bd-mode-content span {
+  font-size: 12.5px;
+  color: var(--cas-muted);
+  line-height: 1.4;
+}
+
+.cas-bd-assoc-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.cas-bd-assoc-panel[hidden] {
+  display: none;
+}
+.cas-bd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.cas-bd-field label {
+  font: 500 12.5px/1.3 var(--cas-label);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cas-copper);
+}
+.cas-bd-select {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #7e4c2759;
+  background: #fffaf1;
+  color: var(--cas-ink);
+  font: 14px/1.4 var(--cas-body);
+}
+.cas-bd-select:focus-visible {
+  outline: 3px solid #3d1410;
+  outline-offset: 2px;
+}
+
+.cas-bd-consent-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  border: 1px solid #96b8c4;
+  background: #edf4f6;
+  color: #193e4a;
+  font-size: 13.5px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.cas-bd-consent-box input[type="checkbox"] {
+  margin: 3px 0 0;
+  flex: 0 0 auto;
+}
+
+.cas-bd-unlink-note {
+  padding: 12px 14px;
+  border-radius: 9px;
+  border: 1px solid #d4b07e;
+  background: #fbf1df;
+  color: #5e310c;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.cas-bd-assoc-warning {
+  padding: 12px 14px;
+  border-radius: 9px;
+  border: 1px solid #cf9e5c;
+  border-left: 4px solid #a45b1f;
+  background: #fcf2e0;
+  color: #5e3009;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.cas-bd-assoc-warning[hidden] {
+  display: none;
+}
+
+.cas-bd-assoc-error {
+  padding: 12px 14px;
+  border-radius: 9px;
+  border: 1px solid #cf948c;
+  border-left: 4px solid #8f2d27;
+  background: #fbeee9;
+  color: #5d1c17;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.cas-bd-assoc-error[hidden] {
+  display: none;
+}
+.cas-bd-assoc-error-text {
+  margin: 0;
+}
+.cas-bd-assoc-error-actions {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cas-bd-assoc-error-actions[hidden],
+.cas-bd-assoc-retry-btn[hidden],
+.cas-bd-assoc-reload-btn[hidden] {
+  display: none;
+}
+
+.cas-bd-assoc-foot {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 22px;
+  border-top: 1px solid #7e4c272e;
+  background: #f4ece0;
 }
 
 @media (max-width: 1180px) {

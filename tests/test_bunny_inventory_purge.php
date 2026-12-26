@@ -735,4 +735,31 @@ try {
 	assert_true( 'Reopen the course before choosing another video.' === $d[1], 'U8: expired course selection must say course (got: ' . $d[1] . ')' );
 }
 
-echo "PASS: server-side Choose existing denial + Bunny inventory classifier, M5/L2/U6/U7/U8 hardening & fail-closed 7-day auto-purge\n";
+// 4. Item 381: Shared public purge lock helper & immediate unassociated-tracker sync.
+$wpdb->lock_log    = array();
+$wpdb->lock_return = 1;
+$shared_lock       = CAS_Bunny_Inventory::acquire_purge_lock( $t0, 5 );
+assert_true( is_array( $shared_lock ) && 'mysql' === $shared_lock['type'], 'Item 381: Public acquire_purge_lock returns mysql lock descriptor' );
+assert_true( str_contains( $wpdb->lock_log[0] ?? '', ', 5)' ), 'Item 381: acquire_purge_lock forwards wait seconds' );
+CAS_Bunny_Inventory::release_purge_lock( $shared_lock );
+assert_true( str_contains( end( $wpdb->lock_log ), 'RELEASE_LOCK' ), 'Item 381: Public release_purge_lock releases MySQL lock' );
+
+$g_now_linked   = '55555555-5555-4555-8555-555555555551';
+$g_now_unlinked = '55555555-5555-4555-8555-555555555552';
+$GLOBALS['test_options'][ CAS_Bunny_Inventory::OPTION_UNASSOCIATED ] = array( $g_now_linked => $t0 - 3600 );
+set_transient( CAS_Bunny_Inventory::TRANSIENT_CACHE, array( 'stale' => true ), 60 );
+$wpdb->video_rows = array(
+	(object) array(
+		'ID' => 501, 'post_type' => 'lesson', 'post_status' => 'publish', 'post_title' => 'Linked Lesson',
+		'meta_value' => 'https://iframe.mediadelivery.net/embed/734616/' . $g_now_linked,
+		'topic_id' => 500, 'topic_status' => 'publish', 'course_id' => 34, 'course_status' => 'publish', 'course_title' => 'Watercolour Trees',
+	),
+);
+$wpdb->free_rows = $wpdb->content_rows = $wpdb->elementor_rows = $wpdb->option_rows = $wpdb->job_rows = $wpdb->ctx_rows = array();
+$synced_tracker  = CAS_Bunny_Inventory::sync_unassociated_tracker_for_guids( array( $g_now_linked, $g_now_unlinked ), $t0 );
+assert_true( ! is_wp_error( $synced_tracker ), 'Item 381: sync_unassociated_tracker_for_guids succeeds' );
+assert_true( ! isset( $synced_tracker[ $g_now_linked ] ), 'Item 381: Newly linked GUID immediately removed from tracker' );
+assert_true( $t0 === (int) ( $synced_tracker[ $g_now_unlinked ] ?? 0 ), 'Item 381: Newly unlinked GUID immediately starts 7-day grace window' );
+assert_true( false === get_transient( CAS_Bunny_Inventory::TRANSIENT_CACHE ), 'Item 381: Inventory cache transient immediately cleared' );
+
+echo "PASS: server-side Choose existing denial + Bunny inventory classifier, M5/L2/U6/U7/U8 hardening, Item 381 shared lock/tracker sync & fail-closed 7-day auto-purge\n";
