@@ -81,7 +81,7 @@ Selecting a replacement does not save it until you save its page, course or less
 a selection removes that use of the file; for images and documents it does not normally delete
 the upload itself. For Bunny lesson and highlight videos, any film that is no longer linked
 anywhere on the website is kept for **7 days** and then automatically purged from Bunny (you can
-inspect in-use and unassociated films in **Content Hub → Courses → View Bunny Video Dashboard**).
+inspect in-use and unassociated films in **Content Hub → Courses → View Bunny Video Dashboard**, explained on the [Bunny Video Dashboard](/bunny-video-dashboard) page).
 
 For lesson files, remove the old selection, add the new version and save. Give versions
 distinct names, then check the student's actual materials list. An old protected download

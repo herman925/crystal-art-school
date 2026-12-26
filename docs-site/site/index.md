@@ -43,6 +43,7 @@ payment settings and refunds stay with the site administrator.
 | Edit a course or its five photographs | [Courses](/courses) |
 | Upload or replace a public course highlight | [Course Highlights](/courses#course-highlights-video-public-preview) |
 | Upload or replace a lesson film | [Lesson videos](/lessons#upload-a-lesson-video) |
+| Preview, assign, move or unlink a course video | [Bunny Video Dashboard](/bunny-video-dashboard) |
 | Edit a lesson or add notes and reference photos | [Lessons and files](/lessons) |
 | Add a painting and its Etsy link | [Gallery](/gallery) |
 | Publish a student's work or comment | [Student work](/showcase) · [Student comments](/testimonials) |

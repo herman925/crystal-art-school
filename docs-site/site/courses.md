@@ -211,14 +211,14 @@ The highlight duration is separate from total course runtime. Lesson films still
 
 ## View Bunny Video Dashboard
 
-On **Content Hub**, open the **Courses** card and select **View Bunny Video Dashboard**. This gives you an overview of every video hosted in your Bunny Stream library, where you can safely preview, assign, move, or unlink **Ready** videos. New videos are still uploaded inside Course Builder, and you cannot delete or rename files directly from this screen.
+On **Content Hub**, open the **Courses** card and select **View Bunny Video Dashboard**. It lists every film in your Bunny Stream library and lets you safely preview, assign, move, replace or unlink **Ready** films. New films are still uploaded inside Course Builder.
 
-- **Status and association**: see each video’s **Associated Course** (with its **Highlights** or **Lesson** tag) and **Associated Lesson**, filter by **All**, **In Use**, **Unassociated**, or **Processing / Failed**, and search by video title, course, lesson, or video ID.
-- **Assign, move, or unlink Ready videos**: select **Assign** (for unlinked films) or **Change** (for linked films) in the **Action** column to link a **Ready** film to a lesson, set it as **Course Highlights** (with public-playback confirmation), or unlink it (**Not linked (Disassociate)**). Moving or replacing a film warns you before saving and updates total course duration automatically. Videos embedded on public pages or Free Videos show **Managed on page** and stay protected.
-- **UK and Hong Kong times**: upload times and **Est. Purge** dates are shown in both **UK (GMT/BST)** and **HK (HKT)**.
-- **Automatic 7-day cleanup**: any video that is not linked to an active course, lesson, draft, or upload in progress shows an **Est. Purge** countdown 7 days after it became unused. Videos currently in use (or in WordPress Trash) are protected.
-- **Columns chooser**: use **Columns** to toggle optional details such as **Status**, **Duration**, **Storage Size**, **Resolution & Encoding**, **Format / Extension**, **Bunny Video ID (GUID)**, and **Views**.
-- **Spotlight preview**: select the video thumbnail on any **Ready** film to watch it inside the dashboard’s dark preview window. Use **Refresh List** to fetch the latest status from Bunny.
+- **At a glance**: summary cards show total films, films in use, unassociated films counting down to removal, total storage and the next automatic cleanup.
+- **Find a film**: filter by **All**, **In Use**, **Unassociated** or **Processing / Failed**, search by title, course, lesson or video ID, or open **Columns** for optional details.
+- **Change where a film is used**: choose **Assign** or **Change** in the **Action** column. The dialog warns you before replacing a film or leaving a slot empty, and updates course total duration automatically.
+- **Protected films**: films used on public pages or Free Videos show **Managed on page** and cannot be changed here. Films linked to a trashed course or lesson stay protected until Trash is emptied.
+
+The full walkthrough, column guide, screenshots and safety notices are on the [Bunny Video Dashboard](/bunny-video-dashboard) page.
 
 ## New or replacement lesson films
 
