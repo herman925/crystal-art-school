@@ -805,15 +805,23 @@ final class CAS_Bunny_Inventory {
 	 * 0 = Created, 1 = Uploaded, 2 = Processing, 3 = Transcoding, 4 = Finished (Ready),
 	 * 5 = Error, 6 = UploadFailed.
 	 *
+	 * Bunny Stream's List Videos endpoint (`GET /library/{id}/videos`) returns
+	 * `outputCodecs: null` even on fully finished playable videos (whereas Get Video
+	 * `GET /library/{id}/videos/{guid}` populates `outputCodecs`, e.g. `"x264"`).
+	 * Readiness therefore checks the fields populated on List Videos:
+	 * `status === 4`, `encodeProgress === 100`, `length > 0`, and non-empty
+	 * `availableResolutions`.
+	 *
 	 * @param array $item Raw Bunny item.
 	 * @return array{key:string,label:string}
 	 */
 	public static function classify_status( $item ) {
-		$code     = (int) ( $item['status'] ?? -1 );
-		$progress = max( 0, min( 100, (int) ( $item['encodeProgress'] ?? 0 ) ) );
-		$length   = max( 0, (int) ( $item['length'] ?? 0 ) );
+		$code        = (int) ( $item['status'] ?? -1 );
+		$progress    = max( 0, min( 100, (int) ( $item['encodeProgress'] ?? 0 ) ) );
+		$length      = max( 0, (int) ( $item['length'] ?? 0 ) );
+		$resolutions = is_string( $item['availableResolutions'] ?? null ) ? trim( $item['availableResolutions'] ) : '';
 
-		if ( 4 === $code && $length > 0 && ! empty( $item['availableResolutions'] ) && ! empty( $item['outputCodecs'] ) ) {
+		if ( 4 === $code && 100 === $progress && $length > 0 && '' !== $resolutions ) {
 			return array(
 				'key'   => 'ready',
 				'label' => 'Ready',
