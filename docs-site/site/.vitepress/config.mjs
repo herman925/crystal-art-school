@@ -38,7 +38,8 @@ export default defineConfig({
       ] },
       { text: 'Courses and lessons', items: [
         { text: 'Course content and photographs', link: '/courses' },
-        { text: 'Lessons, notes and reference photos', link: '/lessons' }
+        { text: 'Lessons, notes and reference photos', link: '/lessons' },
+        { text: 'Bunny Video Dashboard', link: '/bunny-video-dashboard' }
       ] },
       { text: 'Prices and student help', items: [
         { text: 'Prices, orders and access', link: '/money-guide' },

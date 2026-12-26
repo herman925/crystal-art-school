@@ -28,6 +28,7 @@ Never include passwords, card details or a confirmation link.
 | A student has not received an email | Ask the site administrator to check delivery; repeating an order/access action is not a way to send mail |
 | A video shows a permission message | Check that browser's **Privacy choices → External video players**, then return to the film |
 | Upload is at 100% but not Ready | Keep the current lesson film; wait for processing and use **Check status** |
+| A Ready film is not where you expect, or is about to be removed | Check [Bunny Video Dashboard](/bunny-video-dashboard) for its course, lesson and **Est. Purge** date before assigning or unlinking |
 
 For price, coupon or access warnings, see [money and access help](/money-help).
 For the review-session report format, use [Record each result](/website-review#record-each-result).

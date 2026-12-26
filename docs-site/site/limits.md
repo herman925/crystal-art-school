@@ -25,7 +25,9 @@ You can also manage [your certificates, their order and the pinned highlight](/c
 Tutor's course and lesson editors open inside WordPress using your usual website login.
 The upload control sends lesson films and public course highlights to Bunny behind the scenes;
 you do not need a separate Bunny login or any video embed code. Free Videos keeps its
-YouTube-link workflow.
+YouTube-link workflow. The [Bunny Video Dashboard](/bunny-video-dashboard) lets you preview and
+move Ready films between courses and lessons; uploads and the Bunny account itself stay with
+Course Builder and the site administrator.
 
 WordPress, Tutor LMS, Elementor Pro and other plugin updates stay with the site administrator,
 along with licences, backups and compatibility checks. If an update notice appears, send it

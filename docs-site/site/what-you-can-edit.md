@@ -18,6 +18,7 @@ Start from **Content Hub**. Choose the page you want to change, then its editing
 | Student comments | **Testimonials** |
 | Course words, photographs and curriculum | **Courses → Manage Courses → course title** |
 | A lesson and its files | **course → Lessons → lesson's pencil** |
+| Which course or lesson uses a Ready film, or a public course highlight | **Courses → View Bunny Video Dashboard** |
 | Agreed course prices | **Course Prices** |
 | Coupons, orders or a student's course access | **Coupons**, **Sales** or **Course Access** |
 
